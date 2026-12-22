@@ -30,6 +30,16 @@
 extern "C" {
 #endif
 
+/* whether the processor this runs on is big-endian. The work RAM and the RAM the sound program shares keep each
+   value in the host's order at the width the program reaches it, as the C's lvalues over them do; the video RAM
+   and the sprite RAM keep the V60's bytes on any processor (the bus and the video read and write them by the
+   byte); the palette and the mixer are 16-bit values in the host's order */
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define S32_HOST_BIG_ENDIAN 1
+#else
+#define S32_HOST_BIG_ENDIAN 0
+#endif
+
 #define S32_CPU_CLOCK        16107950u    /* 32.2159 MHz crystal / 2 */
 #define S32_FRAME_RATE       60
 #define S32_LINES_PER_FRAME  262
@@ -114,6 +124,9 @@ typedef struct s32_eeprom
 typedef struct s32_machine
 {
 	const uint8_t *program;                        /* V60 program image (2 MB), owned by the caller */
+	/* a byte of the image as the chips hold it, where the game's loader put its values in a big-endian host's
+	   order (game/data_order.h); NULL: the image is the chips' */
+	uint8_t (*program_byte)(uint32_t address);
 	uint8_t work_ram[S32_WORK_RAM_SIZE];
 	uint8_t video_ram[S32_VIDEO_RAM_SIZE];          /* 16-bit words, little endian */
 	uint8_t sprite_ram[S32_SPRITE_RAM_SIZE];        /* 16-bit words, little endian */
@@ -171,6 +184,9 @@ typedef struct s32_machine
 	void (*sound_irq_changed)(bool asserted, uint8_t vector);   /* interrupt line to the Z80 */
 	void (*sound_reset_changed)(bool held);         /* the I/O chip's CNT2 output holds the Z80 in reset */
 	void (*log)(const char *message);
+	/* the video, sprite and palette memories kept elsewhere (SONIC_VIDEO_NATIVE): NULL, the board's own */
+	uint16_t (*video_read)(uint32_t address);
+	void (*video_write)(uint32_t address, uint16_t data, uint16_t mask);
 } s32_machine;
 
 extern s32_machine s32_board;
@@ -185,6 +201,12 @@ void s32_write8(uint32_t address, uint8_t data);
 void s32_write16(uint32_t address, uint16_t data);
 void s32_write32(uint32_t address, uint32_t data);
 
+/* the sprite chip by what is set: its screen turned, the wide screen, the four settings the game starts it with,
+   its status */
+void s32_sprites_set_flip(uint8_t value);
+void s32_sprites_set_wide(uint8_t value);
+void s32_sprites_set_setting(uint32_t setting, uint8_t value);
+uint8_t s32_sprites_status(void);
 void s32_signal_irq(int source);
 bool s32_irq_asserted(void);
 uint8_t s32_irq_acknowledge(void);

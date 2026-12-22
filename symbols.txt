@@ -139,6 +139,8 @@
 09C4E2  file  system/main              # system modes 0, 1 and 7
 09C5C0  file  system/settings          # what the board keeps when it is off: the settings in the 93C46 EEPROM and the bookkeeping in the backup RAM, with their checksums
 09C8EC  file  system/test_mode         # the test mode: the menu, the memory, input and sound tests, the CRT test, the game and coin assignments, the bookkeeping screen, the backup clear, the output test, the exit
+09CDC9  file  arcade/board_memory_tests  # the test mode's RAM tests of the board's chips (work, video, sprite, palette and sound RAM): they test the board
+09D289  file  system/test_mode         # the test mode: the menu, the memory, input and sound tests, the CRT test, the game and coin assignments, the bookkeeping screen, the backup clear, the output test, the exit
 09F500  file  system/main              # the interrupt handlers
 09F6B7  file  system/coins             # coins and credits: the coin inputs and counters, the credits and start prompts drawn outside a game
 09F9DD  file  system/settings          # the bookkeeping
@@ -937,7 +939,7 @@ elements sprite_control_settings u8      # sprite_control_init's bytes: init_spr
 20F110  var   sprite_list_end_command  u16   # FFFF (command 3, end of list), written after the last entry by draw_queued_strings
 20F112  var   sprite_frames  u32 rom       # 0x130000: sprite_frame_records, the base sprite_frame points into (09A27B, 08E8F8, 0953BF)
 20FA00  var   sprite_buckets_end  u16  # FFFF below the first bucket: build_sprite_list stops when a bucket holds a value above its own address
-20FA02  var   sprite_buckets  u16      # 256 list heads, linked through draw_next; an empty bucket holds its own address
+20FA02  var   sprite_buckets[257]  u16      # 256 list heads, linked through draw_next; an empty bucket holds its own address
 20C800  var   string_count  s16        # strings queued this frame (queue_string adds, draw_queued_strings empties)
 20C802  var   string_queue  u16        # 12-byte records: x, y, palette, scale, u32 string pointer
 130000  data  sprite_frame_records     # 4 words per frame: width in pixels, height (low byte) and address bits (high byte), bank bits, address low
@@ -12704,7 +12706,7 @@ local animate_all_parts 00E13A,00E140 r11 part sprite_part  # past the count (00
 local clear_sprite_buckets 099FAB,099FB4 r11 bucket object  # each bucket head from 20FA02 ("neg.h #1, [R11+]" past sprite_buckets_end, then "mov.h R11, [R11+]"): a list head linked through draw_next, read as the draw_next (00) of an object that is not there, as build_sprite_list reads it through R24 (OBJECT(last_object)->draw_next) and empties it; empty = its own address
 local queue_sprite_at_depth 099FEB r0 bucket_head object  # 099FEB "movea.h 7A02[R25](R0), R0": sprite_buckets + (FF - key) x 2: the bucket head, the draw_next of a list head (as clear_sprite_buckets): "mov.h [R0], [R20]; mov.h R20, [R0]" pushes the object
 local queue_sprite_in_layer 09A004 r0 bucket_head object  # sprite_buckets + sprite_layer * 2: the object goes in front of that bucket's list (the head read and written as draw_next)
-local queue_sprite_in_bucket 09A01C r0 bucket_head object  # sprite_buckets + bucket * 2 (the head read and written as draw_next)
+local queue_sprite_in_bucket 09A01C r0 bucket_head  # sprite_buckets + bucket * 2 (the head read and written as draw_next)
 local queue_sprite_at_floor 09A066 r0 bucket_head object  # sprite_buckets + (0xFF - depth) * 2 (the head read and written as draw_next)
 local queue_sprite_at_previous_floor 09A0B0 r0 bucket_head object  # sprite_buckets + (0xFF - depth) * 2 (the head read and written as draw_next)
 local queue_sprite_at_base 09A0F4 r0 bucket_head object  # sprite_buckets + (0xFF - depth) * 2 (the head read and written as draw_next)
@@ -16001,3 +16003,105 @@ comment save_bitmap_rect Unused: meant to save the rectangle left, top to right,
 # ======== stack slots ========
 local boot 000043 s100004 initial_psw                    # 0, written to the stack and loaded into the PSW
 local spawn_grate_step_debris 08BC09 s4 saved_record     # the piece's record, 8 bytes on, kept across next_random
+
+# -- R14 as a parameter or a result of the functions that are no global users of it (core 6180863) --
+param face_object R14 target
+param distance_to_object R14 target
+param direction_to_object R14 target
+param distance_xy_to_object R14 target
+param drop_rings R14 release_delay
+param spawn_debris R14 piece
+param build_sprite_list R14 part_cursor
+param wall_update_list_and_draw R14 edge_x
+param spiked_roller_burst_out R14 burst_y
+param ram_target_burst R14 unused_value
+param flame_machine_arm_draw R14 rod_depth
+param spear_trap_draw R14 spear_height
+param centipede_move R14 chase
+param draw_mine_with_bubbles R14 bubble_depth
+param geyser_front_spawn_geyser_row R14 row_z
+param spawn_geyser R14 z
+param start_ranking_entry R14 rank
+param enter_ranking_initials R14 record
+param enter_ranking_initials_count_down R14 record
+param enter_ranking_initials_save_record R14 record
+param read_picture_size R14 height
+param unpack_picture_pixels R14 height
+param fill_triangle_sorted R14 row_bytes
+param fill_flat_top_triangle R14 row_bytes
+param plot_circle_point_4bpp R14 window_left
+param plot_circle_point_8bpp R14 window_left
+param flood_fill_span_fill_run R14 fill_start
+param fill_span_at_point_fill_run R14 fill_start
+param draw_queued_strings R14 string_started
+param spawn_listed_geyser R14 geyser_z
+param update_scroll R14 player_block_3
+param update_stage_05_event R14 rock_y
+local enter_ranking_initials 08ECA0 r14 object
+local fill_triangle_sorted 09B210 r14 span_pitch
+local fill_flat_top_triangle 09B2AF r14 span_pitch
+local flame_jet_burn 011114,01112C,011134,01113A r14 flame_step_x
+
+# ======== links: the cursors over the program's data, typed where they are loaded (22-12-2026) ========
+# (each value the instruction writes is the start of a record of the type: the walk then keeps a typed pointer)
+local advance_scroll 016AC8 r2 limit_y_cursor section_camera_limits
+local advance_scroll 016AD8 r2 limit_x_cursor section_camera_limits
+local advance_scroll 016AE8 r2 mode_script_cursor scroll_mode_step
+local advance_scroll 016B0B r0 direction_y_list section_directions
+local blink_current_map_marker 096723 r7 record map_marker_blink
+local build_sprite_list 09A285 r12 frame_data sprite_frame_record
+local build_wall_parts 091126 r10 record wall_kind_parts
+local compute_bridge_sag 002238 r11 clear_dest bridge_sag_depths
+local draw_queued_strings 08E914 r12 frame_record sprite_frame_record
+local draw_queued_strings 08E932 r5 text sprite_string_chars
+local event_0f_show_messages 09465D r10 cursor event_0f_message
+local game_mode_stage_clear 000DA3 r10 banner_record stage_name_banner
+local get_floor_z_at_point 00C870 r12 bounds floor_block
+local get_ledge_side 00B3B5 r10 bound_cursor floor_block
+local init_sprite_hardware 099F3B r10 control_init sprite_control_settings
+local init_stage_view 01595C r2 tile_set_cursor stage_start_tile_sets
+local init_stage_view 015C84 r0 direction_y_list section_directions
+local load_camera_start_section 01A994 r2 limit_y_cursor section_camera_limits
+local load_camera_start_section 01AA02 r2 direction_y_cursor section_directions
+local move_input_test_cursors 09D722 r10 bottom_limit input_test_cursor_limits
+local move_input_test_cursors 09D74A r10 top_limit input_test_cursor_limits
+local repeat_palette_block 09A523 r0 repeat_counts palette_repeat_counts
+local select_nbg3_pages 01B9C5 r10 map_cursor nbg3_block_pages
+local spawn_door_rollers 0829E8 r10 layout_record door_roller_spawn
+local spawn_object_groups 09123F r10 record group_spawn_record
+local spawn_object_groups_2 09388D r10 record group_spawn_record
+local spawn_object_groups_2_build_group 0939C8 r12 member_record stage_object_record_2
+local spawn_object_groups_build_group 0913AC r12 member_record stage_object_record
+local spawn_objects_by_type 08DC6D r10 record type_spawn_record
+local spawn_ring_rows 01E39C r10 row_cursor ring_row
+local spawn_ring_rows 01E400 r12 template_cursor stage_object_template
+local spawn_walls 090DD0 r10 kind_record wall_kind_offsets
+local test_crt 09D8DC r12 bar_record crt_test_color_bar_row
+local test_crt 09D990 r13 line_record crt_test_line
+local test_inputs 09D4D1 r10 text_entry input_test_texts
+local test_memory 09CCD2 r10 offset_entry memory_test_result_offsets
+local title_smoke_puff_animate 09750E r0 puff_frame title_smoke_puff_sprites
+local update_scroll 01694B r2 mode_script_cursor scroll_mode_step
+local update_stage_05_event 094B49 r12 piece_record rock_debris_piece
+# (one register over records of two types: the second web gets its own name, so that each is typed)
+local set_fall_sprite_priority 00D83E,00D858 r10 priority_sides fall_sprite_priority_sides
+local spiked_roller_start 0802AD r10 part_cursor spiked_roller_part
+local spiked_roller_start 0802B2,0802B7,0802BC,0802C1,0802C7 r10 part_cursor
+local brick_wall_wait 08A93E r12 dust_record brick_dust_puff
+local brick_wall_wait 08A94B,08A954,08A95D,08A962 r12 dust_record
+local spike_panel_update 00F321 r1 part_offset_record spike_panel_part_offset
+local spike_panel_update 00F324 r1 part_offset_record
+local find_floor 00C6F2,00C7E4 r12 type_record floor_block_type
+local machine_fire_update 08367D r12 spawn_entry machine_fireball_spawn
+local machine_fire_update 083697,0836A1,0836AB,0836B1,0836B7,0836C1 r12 spawn_entry
+local ending_portrait_show 01CA57 r10 palette_step ending_timed_palette
+local ending_portrait_show 01CA66 r10 palette_step
+local spawn_grate_step_debris 08BB86 r10 step_list grate_step_debris_list
+local spawn_grate_step_debris 08BBEA,08BBF0 r10 step_list
+local crawler_init 012819,012874 r0 offset_record crawler_piece_offset
+local crawler_init 01283E,01289E r0 box_record hitbox_size_and_offset
+local crawler_init 012844,012849,0128A4,0128A9 r0 box_record
+local fence_post_init 0138FC r0 box_record fence_post_box
+local fence_post_init 01390C r0 box_offset_record fence_post_box_offset
+local fence_post_init 013986 r0 offset_record fence_offset
+local load_stage_goal 00D016 r12 range_record stage_goal_line_range

@@ -8,6 +8,7 @@
  *
  *    license:BSD-3-Clause
  */
+#include "s32/byte_order.h"
 #include "s32/script.h"
 #include "s32/machine.h"
 
@@ -67,6 +68,7 @@ typedef struct script_event
 	int32_t dy;
 	uint32_t frames;       /* press: frames held */
 	uint32_t address;      /* poke */
+	uint32_t halfword;     /* poke: the halfword the byte is one of, or ~0 for a byte of its own */
 	uint8_t value;         /* poke: byte; dip: 1 = on */
 } script_event;
 
@@ -212,15 +214,19 @@ static bool parse_event(const char *line, uint64_t previous, script_event *event
 	{
 		uint64_t value;
 
+		uint64_t halfword = 0;
+
 		event->action = ACTION_POKE;
-		if (fields != 4 || !parse_unsigned(words[2], 16, &number) || number > 0xffffff
-			|| !parse_unsigned(words[3], 16, &value) || value > 0xff)
+		if (fields < 4 || fields > 5 || !parse_unsigned(words[2], 16, &number) || number > 0xffffff
+			|| !parse_unsigned(words[3], 16, &value) || value > 0xff
+			|| (fields == 5 && (!parse_unsigned(words[4], 16, &halfword) || number - halfword > 1)))
 		{
-			snprintf(error, error_size, "expected 'poke ADDRESS VALUE' in hexadecimal, a 24-bit address and a byte");
+			snprintf(error, error_size, "expected 'poke ADDRESS VALUE [HALFWORD]' in hexadecimal: a 24-bit address, a byte, the halfword it is a byte of");
 			return false;
 		}
 		event->address = (uint32_t)number;
 		event->value = (uint8_t)value;
+		event->halfword = fields == 5 ? (uint32_t)halfword : ~0u;
 		return true;
 	}
 	if (strcmp(words[1], "end") == 0)
@@ -358,8 +364,37 @@ static void run_event(s32_script *script, const script_event *event, uint64_t fr
 				s32_board.input.port_f |= (uint8_t)(1u << event->target);
 			break;
 		case ACTION_POKE:
-			s32_write8(event->address, event->value);
+		{
+			/* a poke names the V60's byte: where the order check knows the value it is part of, the host's byte
+			   of it (a big-endian host's work RAM and shared RAM) */
+			const uint32_t area = event->address >> 20;
+			uint8_t *memory = area == 2 ? s32_board.work_ram : area == 7 ? s32_board.shared_ram : NULL;
+
+			if (memory)
+			{
+				const size_t offset = event->address & (area == 2 ? S32_WORK_RAM_SIZE - 1 : S32_SHARED_RAM_SIZE - 1);
+				const size_t host = s32_order_byte(memory, offset);
+
+				if (host != offset)
+				{
+					memory[host] = event->value;
+					break;
+				}
+			}
+			if (event->halfword != ~0u)
+			{
+				/* (a byte of a halfword: the halfword with that byte changed, as the memory keeps a value in its
+				   processor's order) */
+				const unsigned shift = 8u * (event->address - event->halfword);
+				const uint16_t whole = s32_read16(event->halfword);
+
+				s32_write16(event->halfword,
+					(uint16_t)((whole & ~(0xffu << shift)) | (uint32_t)event->value << shift));
+			}
+			else
+				s32_write8(event->address, event->value);
 			break;
+		}
 	}
 }
 

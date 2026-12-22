@@ -1031,8 +1031,7 @@ const pack_piece pack_pieces[] = {
 	{ 0, 0, 0x00, 0x113EC0u, 0x20u, "heading_speed_factors" },
 	{ 0, 0, 0x00, 0x113EE0u, 0x12u, "screen_edge_push_directions" },
 	{ 0, 0, 0x00, 0x113EF2u, 0x1Eu, "max_health_by_setting" },
-	{ 0, 0, 0x00, 0x113F10u, 0x2u, "hud_gauge_positions_3p" },
-	{ 0, 0, 0x00, 0x113F12u, 0xAu, "hud_gauge_positions_3p_y" },
+	{ 0, 0, 0x00, 0x113F10u, 0xCu, "hud_gauge_positions_3p" },
 	{ 0, 0, 0x00, 0x113F1Cu, 0x8u, "hud_gauge_positions_2p" },
 	{ 0, 0, 0x00, 0x113F24u, 0xCu, "hud_portrait_positions_3p" },
 	{ 0, 0, 0x00, 0x113F30u, 0x8u, "hud_portrait_positions_2p" },
@@ -8607,6 +8606,7 @@ const pack_piece pack_pieces[] = {
 	{ 0, 3, 0x00, 0x3BC900u, 0x4907u, "sample_A8" },
 	{ 0, 3, 0x00, 0x3C1300u, 0x929u, "sample_A9" },
 	{ 0, 3, 0x00, 0x3C1D00u, 0x42BDu, "sample_AA" },
+	{ 0, 4, 0x00, 0x000000u, 0x33E60u, "synth_bank" },
 };
 
 const uint32_t pack_piece_count = 8593u;

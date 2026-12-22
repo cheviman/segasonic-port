@@ -3,7 +3,7 @@
  *    Description: the game modes (run_game_mode) and what a stage frame runs: starting a stage, layer blending, the stage clear check, the player summary, stage slots and events, restart points, the player objects, the GAME OVER banner and the demo prompt
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    26-10-2026
+ *    Modified:    22-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
@@ -13,9 +13,11 @@
 
 /* One frame of the game: runs the mode game_mode names (0x21, past the table, runs game_mode_start_game
    too). A mode that changes game_mode runs the new one in the same frame (run_game_mode again). */
-void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void run_game_mode(uint16_t pressed, uint32_t position, uint32_t speed, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
-	switch (game_mode)
+	uint32_t ignored = 0, ignored_2 = 0;
+
+	switch (game->game_mode)
 	{
 	case 0:
 	case 33:
@@ -25,7 +27,7 @@ void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t
 		game_mode_intro(position, speed, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	case 2:
-		start_stage(next_scroll_position, &position, &speed, p_speed_value, p_count, p_cycle, p_list_cursor, &object);
+		start_stage(next_scroll_position, &ignored, &ignored_2, p_speed_value, p_count, p_cycle, p_list_cursor, &object);
 		return;
 	case 3:
 	case 5:
@@ -67,13 +69,13 @@ void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t
 		game_mode_screen_wipe(position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	case 18:
-		game_mode_event_12(pressed, position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+		game_mode_event_12(pressed, position, speed, next_scroll_position, pointer_if_any(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	case 19:
 		game_mode_event_13(pressed, position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	case 20:
-		game_mode_event_14(pressed, position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+		game_mode_event_14(pressed, position, speed, next_scroll_position, pointer_if_any(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	case 21:
 		game_mode_event_15(pressed, position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
@@ -111,8 +113,6 @@ void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t
 	case 32:
 		game_mode_you_failed(pressed, position, speed, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
-	default:
-		invalid_jump(0x65Fu + game_mode * 3u);
 	}
 }
 
@@ -123,47 +123,47 @@ void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t
 void game_mode_start_game(uint32_t *p_count, uint32_t *p_list_cursor)
 {
 	uint8_t mode = 0, next_game_mode = 0;
+	uint16_t count = 0, handler_cursor = 0;
 	uint32_t control_register = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-	uint8_t new_game_cnt_bits = 0;
 
-	display_off_frames = 2u;
-	new_game_cnt_bits = mem_read8(io_cnt);
-	mem_write8(io_cnt, new_game_cnt_bits & ~2u);
-	clear_text_layer(&ignored, &ignored_2, &ignored_3);
+	game->display_off_frames = 2u;
+	video_display_off();
+	{
+		video_text_place text_at = {0};
+		clear_text_layer(&ignored, &ignored_2, &text_at);
+	}
 	clear_page_0_and_scroll();
-	if ((int8_t)game_in_progress < 0)
+	if ((int8_t)game->game_in_progress < 0)
 	{
 		mem_write16(cleared_stages_ADDRESS, 0u);
-		current_screen = 6u;
-		game_frames = 0u;
+		game->current_screen = 6u;
+		game->game_frames = 0u;
 	}
 	else
-		stage = DEMO_HEADER(demo_input)->stage_number;
-	stage_start_kind = 0u;
-	player_status[0] = 0u;
-	player_2_status = 0u;
-	player_3_status = 0u;
-	player_status_spare = 0xFFu;
-	stage_init_flags = 0u;
-	intro_character = -1;
-	players_in_play = 0;
+		game->stage = game_demo_input(game)->stage_number;
+	game->stage_start_kind = 0u;
+	game->player_status[0] = 0u;
+	game->player_2_status = 0u;
+	game->player_3_status = 0u;
+	game->player_status_spare = 0xFFu;
+	game->stage_init_flags = 0u;
+	game->intro_character = -1;
+	game->players_in_play = 0;
 	mode = 0u;
 	control_register = set_screen_mode(mode);
-	*p_count = clear_player_blocks();
-	*p_list_cursor = start_player_objects(control_register);
+	count = clear_player_blocks();
+	handler_cursor = start_player_objects(control_register);
 	next_game_mode = 0x1Bu;
-	if ((int8_t)game_in_progress < 0)
+	if ((int8_t)game->game_in_progress >= 0)
 	{
-		game_mode = next_game_mode;
-		current_game_mode = 0u;
-		reset_linked_objects_flag();
-		return;
+		next_game_mode = 2u;
+		game->stage_start_kind = 0xFFu;
 	}
-	next_game_mode = 2u;
-	stage_start_kind = 0xFFu;
-	game_mode = next_game_mode;
-	current_game_mode = 0u;
+	game->game_mode = next_game_mode;
+	game->current_game_mode = 0u;
 	reset_linked_objects_flag();
+	*p_count = count;
+	*p_list_cursor = handler_cursor;
 }
 
 /* Game mode 2, a stage starts: cleared_stages + 1 (at most 0xE) if stage_start_kind is 0, player objects
@@ -172,108 +172,110 @@ void game_mode_start_game(uint32_t *p_count, uint32_t *p_list_cursor)
    In a game, cabinet_events 0x15 (0x14 when cleared_stages - 2 is odd). */
 void start_stage(uint32_t stage_offset, uint32_t *p_write_index_address, uint32_t *p_floor_block, uint32_t *p_bounds_offset, uint32_t *p_corners_left, uint32_t *p_palette_record, uint32_t *p_source, uint32_t *p_object)
 {
-	uint8_t cabinet_event = 0, sound_id = 0, stages_past_2 = 0;
+	uint8_t cabinet_event = 0, sound_id = 0, stages_past = 0;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
 	uint16_t cleared_count = 0;
 
-	if (stage_start_kind == 0u)
+	if (game->stage_start_kind == 0u)
 	{
-		mem_write16(cleared_stages_ADDRESS, cleared_stages + 1u);
-		if ((int8_t)(uint8_t)cleared_stages > 0xE)
+		mem_write16(cleared_stages_ADDRESS, game->cleared_stages + 1u);
+		if ((int8_t)(uint8_t)game->cleared_stages > 0xE)
 			mem_write8(cleared_stages_ADDRESS, 0xEu);
 	}
-	if ((int8_t)stage_start_kind >= 0)
+	if ((int8_t)game->stage_start_kind >= 0)
 		*p_floor_block = start_player_objects_alt(*p_object);
-	hitter_list = 0xFFFFu;
-	touchable_list = 0xFFFFu;
-	platform_list = 0xFFFFu;
-	rider_list = 0xFFFFu;
-	wall_list = 0xFFFFu;
-	zone_list = 0xFFFFu;
-	skip_player_summary = 0xFFu;
-	unused_game_byte = 0u;
-	camera_ground_speed_vx = 0u;
-	camera_ground_speed_vy = 0u;
-	camera_slope_speed_vx = 0u;
-	camera_slope_speed_vy = 0u;
-	scroll_drift_vx = 0u;
-	scroll_drift_vy = 0u;
-	camera_slope_speed = 0u;
-	camera_slope_direction = 0u;
-	scroll_drift_speed = 0u;
-	scroll_drift_direction = 0u;
-	camera_scroll_direction = 0u;
-	unused_camera_speed_word = 0u;
-	player_dropping_in = 0u;
-	player_dropping_in_before = 0u;
-	grey_screen_active = 0u;
-	grey_screen_ended = 0u;
-	player_mishap = 0u;
-	all_players_path_request = 0u;
-	players_finished[0] = 0u;
-	players_finished[1] = 0u;
-	players_finished[2] = 0u;
-	goal_unlocked = 0u;
-	unused_player_flags[0] = 0u;
-	unused_player_flags[1] = 0u;
-	unused_player_flags[2] = 0u;
-	unused_player_flags[3] = 0u;
-	unused_stage_byte = 0u;
-	map_screen_active = 0u;
-	per_player_view_mode = 0u;
-	players_pulled = 0u;
-	handle_rod_drop_players = 0u;
-	stage_exit_started = 0u;
-	chaser_object = 0u;
-	scroll_resume_request = 0u;
-	demo_prompt_shown = 0u;
-	event_0d_active = 0u;
-	players_frozen = 0u;
-	rope_bridge_collapsing = 0u;
-	barred_gate_closing = 0u;
-	event_1c_riding = 0u;
-	event_1c_ride_phase = 0u;
-	ending_finished = 0u;
-	event_12_fast_scroll = 0u;
-	group_leader_0_held = 0u;
-	group_leaders_1_3_held = 0u;
-	sand_block_leader_active = 0u;
-	chaser_stopped = 0u;
-	sliding_door_opened = 0u;
-	stage_b_sound_done = 0u;
-	spiked_press_object = 0u;
-	icicle_dropper_ready = 0xFFu;
+	game->hitter_list = OBJECT_NONE;
+	game->touchable_list = OBJECT_NONE;
+	game->platform_list = OBJECT_NONE;
+	game->rider_list = OBJECT_NONE;
+	game->wall_list = OBJECT_NONE;
+	game->zone_list = OBJECT_NONE;
+	game->skip_player_summary = 0xFFu;
+	game->unused_game_byte = 0u;
+	game->camera_ground_speed_vx = 0u;
+	game->camera_ground_speed_vy = 0u;
+	game->camera_slope_speed_vx = 0u;
+	game->camera_slope_speed_vy = 0u;
+	game->scroll_drift_vx = 0u;
+	game->scroll_drift_vy = 0u;
+	game->camera_slope_speed = 0u;
+	game->camera_slope_direction = 0u;
+	game->scroll_drift_speed = 0u;
+	game->scroll_drift_direction = 0u;
+	game->camera_scroll_direction = 0u;
+	game->unused_camera_speed_word = 0u;
+	game->player_dropping_in = 0u;
+	game->player_dropping_in_before = 0u;
+	game->grey_screen_active = 0u;
+	game->grey_screen_ended = 0u;
+	game->player_mishap = 0u;
+	game->all_players_path_request = 0u;
+	game->players_finished[0] = 0u;
+	game->players_finished[1] = 0u;
+	game->players_finished[2] = 0u;
+	game->goal_unlocked = 0u;
+	game->unused_player_flags[0] = 0u;
+	game->unused_player_flags[1] = 0u;
+	game->unused_player_flags[2] = 0u;
+	game->unused_player_flags[3] = 0u;
+	game->unused_stage_byte = 0u;
+	game->map_screen_active = 0u;
+	game->per_player_view_mode = 0u;
+	game->players_pulled = 0u;
+	game->handle_rod_drop_players = 0u;
+	game->stage_exit_started = 0u;
+	game->chaser_object = 0u;
+	game->scroll_resume_request = 0u;
+	game->demo_prompt_shown = 0u;
+	game->event_0d_active = 0u;
+	game->players_frozen = 0u;
+	game->rope_bridge_collapsing = 0u;
+	game->barred_gate_closing = 0u;
+	game->event_1c_riding = 0u;
+	game->event_1c_ride_phase = 0u;
+	game->ending_finished = 0u;
+	game->event_12_fast_scroll = 0u;
+	game->group_leader_0_held = 0u;
+	game->group_leaders_1_3_held = 0u;
+	game->sand_block_leader_active = 0u;
+	game->chaser_stopped = 0u;
+	game->sliding_door_opened = 0u;
+	game->stage_b_sound_done = 0u;
+	game->spiked_press_object = 0u;
+	game->icicle_dropper_ready = 0xFFu;
 	apply_stage_layer_blending(p_write_index_address, p_corners_left);
 	start_stage_view(p_write_index_address, p_floor_block, p_bounds_offset, &ignored);
-	if ((int8_t)game_in_progress >= 0)
+	if ((int8_t)game->game_in_progress >= 0)
 	{
-		stage_start_section = DEMO_HEADER(demo_input)->start_section;
+		game->stage_start_section = game_demo_input(game)->start_section;
 		move_camera_to_start_section(p_write_index_address, p_floor_block, &ignored);
-		demo_input += 0x10u;
+		game->demo_input += 0x10u;
 	}
 	load_stage_map_pointers(&ignored_2, &ignored_3);
 	load_stage_goal();
 	find_nearby_floor_blocks(&ignored_2, p_floor_block, p_bounds_offset, &ignored, p_corners_left, &ignored_3, &ignored_4);
 	start_spawns_by_type();
-	sound_id = stage_start_sounds[stage];
+	sound_id = stage_start_sounds[game->stage];
 	play_sound(sound_id, &ignored_2, p_write_index_address);
-	game_mode = 3u;
-	current_game_mode = 2u;
-	stage_start_kind = 0u;
-	if (game_in_progress == 0u)
+	game->game_mode = 3u;
+	game->current_game_mode = 2u;
+	game->stage_start_kind = 0u;
+	if (game->game_in_progress != 0u)
 	{
-		load_stage_palette(p_palette_record, p_source, p_object);
-		return;
+		cleared_count = game->cleared_stages;
+		stages_past = (uint8_t)(uint16_t)(cleared_count - 2u);
+		if ((int16_t)cleared_count < 2)
+			stages_past = 0u;
+		cabinet_event = 0x14u;
+		if ((stages_past & 1u) == 0u)
+			cabinet_event = 0x15u;
+		io_write8(cabinet_events, cabinet_event);
 	}
-	cleared_count = cleared_stages;
-	stages_past_2 = (uint8_t)(uint16_t)(cleared_count - 2u);
-	if ((int16_t)cleared_count < 2)
-		stages_past_2 = 0u;
-	cabinet_event = 0x14u;
-	if ((stages_past_2 & 1u) == 0u)
-		cabinet_event = 0x15u;
-	mem_write8(cabinet_events, cabinet_event);
-	load_stage_palette(p_palette_record, p_source, p_object);
+	{
+		video_colour_place colour_at = video_colour_place_of(*p_object);
+		load_stage_palette(p_palette_record, p_source, &colour_at);
+		*p_object = video_colour_number(colour_at);
+	}
 }
 
 /* Game modes 3, 5 and 6, a frame of play: update_player_summary (on stage 0xB in a game it also closes
@@ -282,53 +284,67 @@ void start_stage(uint32_t stage_offset, uint32_t *p_write_index_address, uint32_
    runs the new mode at once. */
 void game_mode_play_stage(uint32_t pressed, uint32_t position, uint32_t in_play_count, uint32_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
-	uint32_t box_edge = 0, ignored = 0, speed = 0;
+	uint32_t ignored = 0;
 
-	current_game_mode = 3u;
-	next_stage_slot_request = 0u;
+	game->current_game_mode = 3u;
+	game->next_stage_slot_request = 0u;
 	update_player_summary(&in_play_count, p_count, p_list_cursor, &object);
-	if (game_in_progress != 0u && joining_closed == 0u && stage == 0xBu)
+	if (game->game_in_progress != 0u && game->joining_closed == 0u && game->stage == 0xBu)
 	{
-		joining_closed = 0xFFu;
-		player_1_hud_message_shown = 0u;
-		player_2_hud_message_shown = 0u;
-		player_3_hud_message_shown = 0u;
+		game->joining_closed = 0xFFu;
+		game->players[0].hud_message_shown = 0u;
+		game->players[1].hud_message_shown = 0u;
+		game->players[2].hud_message_shown = 0u;
 	}
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) == 0u)
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) != 0u)
 	{
-		saved_game_mode = game_mode;
-		game_mode = 7u;
-		game_mode_timer = 0;
-		run_game_mode(pressed, position, in_play_count, (uint16_t)next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
-		return;
+		check_stage_clear(p_count, p_list_cursor, &object);
+		if (game->game_mode != 3u)
+			run_game_mode((uint16_t)pressed, position, in_play_count, (uint16_t)next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+		else
+		{
+			in_play_count = update_grey_screen();
+			{
+				struct object unwritten;
+				struct object *made_count = &unwritten;
+				struct object *made_cycle = &unwritten;
+				update_scroll(&position, &in_play_count, p_speed_value, &next_scroll_position, &made_count, &made_cycle, &ignored, &object, &r14);
+				if (made_count != &unwritten)
+					*p_count = address_of(made_count);
+				if (made_cycle != &unwritten)
+					*p_cycle = address_of(made_cycle);
+			}
+			update_stage_tile_layers(&pressed, &position, &in_play_count, p_speed_value, &next_scroll_position, p_count, p_cycle, &ignored, &object);
+			find_nearby_floor_blocks(&pressed, &in_play_count, p_speed_value, &next_scroll_position, p_count, &ignored, &object);
+			continue_to_next_stage_slot(&pressed, &ignored, &object);
+			*p_speed_value = update_restart_point(*p_speed_value);
+			{
+				struct object unwritten;
+				struct object *made_pressed = &unwritten;
+				spawn_objects_by_type(&made_pressed, &position, &in_play_count, p_speed_value, &next_scroll_position, p_count, &object);
+				if (made_pressed != &unwritten)
+					pressed = address_of(made_pressed);
+			}
+			spawn_ring_rows(&pressed, &position, &in_play_count, &object);
+			spawn_walls(&pressed, &position, &next_scroll_position, p_count, p_cycle, &object);
+			spawn_object_groups_2(&pressed, p_count, &object);
+			spawn_object_groups(&pressed, &position, &in_play_count, p_count, &object);
+			spawn_objects_by_handler(&pressed, &ignored, &object);
+			pressed = check_zones((uint16_t)pressed);
+			check_hits(&pressed, &position, &in_play_count, p_speed_value, &next_scroll_position, p_count, &object);
+			pressed = check_walls((uint16_t)pressed);
+			check_platforms(&pressed, &position, &in_play_count, p_speed_value, &next_scroll_position, p_count, p_cycle, &ignored, &object);
+			run_stage_events(&pressed, p_list_cursor);
+			if (game->game_mode != 3u)
+				run_game_mode((uint16_t)pressed, position, in_play_count, (uint16_t)next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+		}
 	}
-	check_stage_clear(p_count, p_list_cursor, &object);
-	if (game_mode != 3u)
+	else
 	{
-		run_game_mode(pressed, position, in_play_count, (uint16_t)next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
-		return;
-	}
-	speed = update_grey_screen();
-	update_scroll(&position, &speed, p_speed_value, &next_scroll_position, p_count, p_cycle, &ignored, &object);
-	update_stage_tile_layers(&box_edge, &position, &speed, p_speed_value, &next_scroll_position, p_count, p_cycle, &ignored, &object);
-	find_nearby_floor_blocks(&box_edge, &speed, p_speed_value, &next_scroll_position, p_count, &ignored, &object);
-	continue_to_next_stage_slot(&box_edge, &ignored, &object);
-	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&box_edge, &position, &speed, p_speed_value, &next_scroll_position, p_count, &object);
-	spawn_ring_rows(&box_edge, &position, &speed, &object);
-	spawn_walls(&box_edge, &position, &next_scroll_position, p_count, p_cycle, &object);
-	spawn_object_groups_2(&box_edge, p_count, &object);
-	spawn_object_groups(&box_edge, &position, &speed, p_count, &object);
-	spawn_objects_by_handler(&box_edge, &ignored, &object);
-	box_edge = check_zones(box_edge);
-	check_hits(&box_edge, &position, &speed, p_speed_value, &next_scroll_position, p_count, &object);
-	box_edge = check_walls(box_edge);
-	check_platforms(&box_edge, &position, &speed, p_speed_value, &next_scroll_position, p_count, p_cycle, &ignored, &object);
-	run_stage_events(&box_edge, p_list_cursor);
-	if (game_mode != 3u)
-	{
-		run_game_mode(box_edge, position, speed, (uint16_t)next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
-		return;
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
+		run_game_mode((uint16_t)pressed, position, in_play_count, (uint16_t)next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 	}
 }
 
@@ -338,82 +354,96 @@ void game_mode_play_stage(uint32_t pressed, uint32_t position, uint32_t in_play_
    button or game_mode_timer reaches 0x21C: game_mode 2. */
 void game_mode_intro(uint32_t position, uint32_t speed, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint8_t sound_id = 0;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 	uint8_t p2_status = 0, p3_status = 0;
 	uint32_t intro_init_flags = 0;
 
-	intro_init_flags = stage_init_flags;
-	stage_init_flags = intro_init_flags | 0x2000u;
+	intro_init_flags = game->stage_init_flags;
+	game->stage_init_flags = intro_init_flags | 0x2000u;
 	if ((intro_init_flags & 0x2000u) == 0u)
 	{
-		hitter_list = 0xFFFFu;
-		touchable_list = 0xFFFFu;
-		platform_list = 0xFFFFu;
-		rider_list = 0xFFFFu;
-		wall_list = 0xFFFFu;
-		zone_list = 0xFFFFu;
-		unused_game_byte = 0u;
-		camera_ground_speed_vx = 0u;
-		camera_ground_speed_vy = 0u;
-		camera_slope_speed_vx = 0u;
-		camera_slope_speed_vy = 0u;
-		camera_slope_speed = 0u;
-		camera_slope_direction = 0u;
-		camera_scroll_direction = 0u;
-		unused_camera_speed_word = 0u;
-		player_dropping_in = 0u;
-		player_dropping_in_before = 0u;
-		grey_screen_active = 0u;
-		grey_screen_ended = 0u;
-		player_mishap = 0u;
-		all_players_path_request = 0u;
-		game_mode_timer = 0;
-		players_pulled_word = 0u;
-		stage_exit_started = 0u;
-		stage_06_shake = 0u;
+		game->hitter_list = OBJECT_NONE;
+		game->touchable_list = OBJECT_NONE;
+		game->platform_list = OBJECT_NONE;
+		game->rider_list = OBJECT_NONE;
+		game->wall_list = OBJECT_NONE;
+		game->zone_list = OBJECT_NONE;
+		game->unused_game_byte = 0u;
+		game->camera_ground_speed_vx = 0u;
+		game->camera_ground_speed_vy = 0u;
+		game->camera_slope_speed_vx = 0u;
+		game->camera_slope_speed_vy = 0u;
+		game->camera_slope_speed = 0u;
+		game->camera_slope_direction = 0u;
+		game->camera_scroll_direction = 0u;
+		game->unused_camera_speed_word = 0u;
+		game->player_dropping_in = 0u;
+		game->player_dropping_in_before = 0u;
+		game->grey_screen_active = 0u;
+		game->grey_screen_ended = 0u;
+		game->player_mishap = 0u;
+		game->all_players_path_request = 0u;
+		game->game_mode_timer = 0;
+		game->players_pulled_word = 0u;
+		game->stage_exit_started = 0u;
+		game->stage_06_shake = 0u;
 		start_stage_view(&ignored, &ignored_2, p_speed_value, &ignored_3);
-		stage_start_section = 6u;
+		game->stage_start_section = 6u;
 		move_camera_to_start_section(&position, &speed, &ignored_3);
 		load_stage_map_pointers(&ignored_4, &ignored_5);
 		load_stage_goal();
 		find_nearby_floor_blocks(&ignored_4, &speed, p_speed_value, &ignored_3, p_count, &ignored_5, &ignored_6);
 		start_spawns_by_type();
-		load_stage_palette(p_cycle, &ignored_5, &object);
-		current_game_mode = 1u;
-		sound_id = stage_start_sounds[stage];
+		{
+			video_colour_place colour_at = video_colour_place_of(object);
+			load_stage_palette(p_cycle, &ignored_5, &colour_at);
+			object = video_colour_number(colour_at);
+		}
+		game->current_game_mode = 1u;
+		sound_id = stage_start_sounds[game->stage];
 		play_sound(sound_id, &ignored_4, &position);
 	}
-	update_scroll(&position, &speed, p_speed_value, &ignored_3, p_count, p_cycle, &ignored_5, &object);
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &speed, p_speed_value, &ignored_3, &made_count, &made_cycle, &ignored_5, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_4, &position, &speed, p_speed_value, &ignored_3, p_count, p_cycle, &ignored_5, &object);
 	find_nearby_floor_blocks(&ignored_4, &speed, p_speed_value, &ignored_3, p_count, &ignored_5, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_4, &position, &speed, p_speed_value, &ignored_3, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &speed, p_speed_value, &ignored_3, p_count, &object);
 	spawn_objects_by_handler(&ignored_4, &ignored_5, &object);
 	check_hits(&ignored_4, &position, &ignored_2, p_speed_value, &ignored_3, p_count, &ignored_6);
-	check_walls(ignored_4);
+	check_walls((uint16_t)ignored_4);
 	check_platforms(&ignored_4, &ignored, &ignored_2, p_speed_value, &ignored_3, p_count, p_cycle, &ignored_5, &ignored_6);
 	*p_list_cursor = player_2_status_ADDRESS;
-	if (player_status[0] != 0xFFu || (inputs_pressed & 0x10000u) == 0u)
+	if (game->player_status[0] != 0xFFu || (game->inputs_pressed & 0x10000u) == 0u)
 	{
-		p2_status = player_2_status;
+		p2_status = game->player_2_status;
 		(*p_list_cursor)++;
-		if (p2_status != 0xFFu || (inputs_pressed & 0x1000000u) == 0u)
+		if (p2_status != 0xFFu || (game->inputs_pressed & 0x1000000u) == 0u)
 		{
-			p3_status = player_3_status;
+			p3_status = game->player_3_status;
 			(*p_list_cursor)++;
-			if (p3_status != 0xFFu || (inputs_pressed & 0x40000u) == 0u)
+			if (p3_status != 0xFFu || (game->inputs_pressed & 0x40000u) == 0u)
 			{
-				game_mode_timer++;
-				if (game_mode_timer < 0x21C)
+				game->game_mode_timer++;
+				if (game->game_mode_timer < 0x21C)
 				{
 					return;
 				}
 			}
 		}
 	}
-	game_mode = 2u;
-	system_mode_step = 0u;
+	game->game_mode = 2u;
+	game->system_mode_step = 0u;
 }
 
 /* Game mode 0xE, which nothing sets: CONTINUE ? (printed while continue_count is 9) and continue_count
@@ -423,147 +453,150 @@ void game_mode_intro(uint32_t position, uint32_t speed, uint32_t object, uint32_
 void game_mode_continue(uint32_t position, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
 	uint32_t speed_value = *p_speed_value;
+	uint8_t value = 0;
 	uint16_t attribute = 0, cell = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, text = 0, text_position = 0, value = 0;
+	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, text = 0;
+	video_text_place text_position = {0};
 	uint8_t old_continue_count = 0;
 
-	if (continue_count == 9u)
+	if (game->continue_count == 9u)
 	{
 		text = continue_text_ADDRESS;
-		print_text(&text, &ignored);
+		{
+			video_text_place text_at = {0};
+			print_text(&text, &text_at);
+		}
 	}
-	current_game_mode = 0xEu;
-	ignored_2 = check_zones(0u);
+	game->current_game_mode = 0xEu;
+	check_zones(0u);
 	check_hits(&ignored_2, &position, &ignored_3, &speed_value, &ignored_4, p_count, &ignored);
-	check_walls(ignored_2);
+	check_walls((uint16_t)ignored_2);
 	check_platforms(&ignored_2, &ignored_5, &ignored_3, &speed_value, &ignored_4, p_count, p_cycle, p_list_cursor, &ignored);
-	if ((inputs_pressed & 0x10000u) != 0u || (inputs_pressed & 0x1000000u) != 0u || (inputs_pressed & 0x40000u) != 0u)
-		continue_second_frames = 0x3C;
-	continue_second_frames++;
-	if (continue_second_frames >= 0x3C)
+	if ((game->inputs_pressed & 0x10000u) != 0u || (game->inputs_pressed & 0x1000000u) != 0u || (game->inputs_pressed & 0x40000u) != 0u)
+		game->continue_second_frames = 0x3C;
+	game->continue_second_frames++;
+	if (game->continue_second_frames >= 0x3C)
 	{
-		continue_second_frames = 0;
-		old_continue_count = continue_count;
-		continue_count = old_continue_count - 1u;
+		game->continue_second_frames = 0;
+		old_continue_count = game->continue_count;
+		game->continue_count = old_continue_count - 1u;
 		if ((int8_t)old_continue_count <= 1)
 		{
-			game_mode = 7u;
-			game_mode_timer = 0;
+			game->game_mode = 7u;
+			game->game_mode_timer = 0;
 			text = continue_text_ADDRESS;
 			erase_text(text);
 			cell = 0u;
 			*p_list_cursor = continue_text_ADDRESS + 0x2u;
-			text_position = TEXT_CELL(24, 14);
+			text_position = video_text_cell(24, 14);
 			erase_text_here(cell, p_list_cursor, &text_position);
 			*p_speed_value = (*p_speed_value & 0xFFFF0000u) | (speed_value & 0xFFFFu);
 			return;
 		}
 	}
-	value = continue_count;
+	value = game->continue_count;
 	attribute = 0u;
-	text_position = TEXT_CELL(24, 14);
+	text_position = video_text_cell(24, 14);
 	draw_hex_2(value, attribute, text_position);
-	switch (cabinet_config)
+	switch (game->cabinet_config)
 	{
 	case 0:
 	case 1:
 	case 4:
-		if (p1_credits == 0u || ((inputs_pressed & 0x10u) == 0u && (inputs_pressed & 0x20u) == 0u && (inputs_pressed & 0x80u) == 0u))
+		if (game->p1_credits == 0u || ((game->inputs_pressed & 0x10u) == 0u && (game->inputs_pressed & 0x20u) == 0u && (game->inputs_pressed & 0x80u) == 0u))
 		{
 			*p_speed_value = (*p_speed_value & 0xFFFF0000u) | (speed_value & 0xFFFFu);
 			return;
 		}
-		game_mode = saved_game_mode;
-		player_status[0] = 0u;
-		player_2_status = 0u;
-		player_3_status = 0u;
-		player_status_spare = 0xFFu;
-		hitter_list = 0xFFFFu;
-		touchable_list = 0xFFFFu;
-		wall_list = 0xFFFFu;
-		rider_list = 0xFFFFu;
-		platform_list = 0xFFFFu;
-		zone_list = 0xFFFFu;
+		game->game_mode = game->saved_game_mode;
+		game->player_status[0] = 0u;
+		game->player_2_status = 0u;
+		game->player_3_status = 0u;
+		game->player_status_spare = 0xFFu;
+		game->hitter_list = OBJECT_NONE;
+		game->touchable_list = OBJECT_NONE;
+		game->wall_list = OBJECT_NONE;
+		game->rider_list = OBJECT_NONE;
+		game->platform_list = OBJECT_NONE;
+		game->zone_list = OBJECT_NONE;
 		text = continue_text_ADDRESS;
 		erase_text(text);
 		cell = 0u;
 		*p_list_cursor = continue_text_ADDRESS + 0x2u;
-		text_position = TEXT_CELL(24, 14);
+		text_position = video_text_cell(24, 14);
 		erase_text_here(cell, p_list_cursor, &text_position);
 		*p_speed_value = (*p_speed_value & 0xFFFF0000u) | (speed_value & 0xFFFFu);
 		return;
 	case 2:
-		if ((p2_credits == 0u || (inputs_pressed & 0x20u) == 0u) && (p1_credits == 0u || (inputs_pressed & 0x10u) == 0u))
+		if ((game->p2_credits == 0u || (game->inputs_pressed & 0x20u) == 0u) && (game->p1_credits == 0u || (game->inputs_pressed & 0x10u) == 0u))
 		{
 			*p_speed_value = (*p_speed_value & 0xFFFF0000u) | (speed_value & 0xFFFFu);
 			return;
 		}
-		game_mode = saved_game_mode;
-		player_status[0] = 0u;
-		player_2_status = 0u;
-		player_3_status = 0u;
-		player_status_spare = 0xFFu;
-		hitter_list = 0xFFFFu;
-		touchable_list = 0xFFFFu;
-		wall_list = 0xFFFFu;
-		rider_list = 0xFFFFu;
-		platform_list = 0xFFFFu;
-		zone_list = 0xFFFFu;
+		game->game_mode = game->saved_game_mode;
+		game->player_status[0] = 0u;
+		game->player_2_status = 0u;
+		game->player_3_status = 0u;
+		game->player_status_spare = 0xFFu;
+		game->hitter_list = OBJECT_NONE;
+		game->touchable_list = OBJECT_NONE;
+		game->wall_list = OBJECT_NONE;
+		game->rider_list = OBJECT_NONE;
+		game->platform_list = OBJECT_NONE;
+		game->zone_list = OBJECT_NONE;
 		text = continue_text_ADDRESS;
 		erase_text(text);
 		cell = 0u;
 		*p_list_cursor = continue_text_ADDRESS + 0x2u;
-		text_position = TEXT_CELL(24, 14);
+		text_position = video_text_cell(24, 14);
 		erase_text_here(cell, p_list_cursor, &text_position);
 		*p_speed_value = (*p_speed_value & 0xFFFF0000u) | (speed_value & 0xFFFFu);
 		return;
 	case 3:
-		if (p3_credits == 0u || (inputs_pressed & 0x80u) == 0u)
+		if (game->p3_credits == 0u || (game->inputs_pressed & 0x80u) == 0u)
 		{
-			if ((p2_credits != 0u && (inputs_pressed & 0x20u) != 0u) || (p1_credits != 0u && (inputs_pressed & 0x10u) != 0u))
+			if ((game->p2_credits != 0u && (game->inputs_pressed & 0x20u) != 0u) || (game->p1_credits != 0u && (game->inputs_pressed & 0x10u) != 0u))
 			{
-				game_mode = saved_game_mode;
-				player_status[0] = 0u;
-				player_2_status = 0u;
-				player_3_status = 0u;
-				player_status_spare = 0xFFu;
-				hitter_list = 0xFFFFu;
-				touchable_list = 0xFFFFu;
-				wall_list = 0xFFFFu;
-				rider_list = 0xFFFFu;
-				platform_list = 0xFFFFu;
-				zone_list = 0xFFFFu;
+				game->game_mode = game->saved_game_mode;
+				game->player_status[0] = 0u;
+				game->player_2_status = 0u;
+				game->player_3_status = 0u;
+				game->player_status_spare = 0xFFu;
+				game->hitter_list = OBJECT_NONE;
+				game->touchable_list = OBJECT_NONE;
+				game->wall_list = OBJECT_NONE;
+				game->rider_list = OBJECT_NONE;
+				game->platform_list = OBJECT_NONE;
+				game->zone_list = OBJECT_NONE;
 				text = continue_text_ADDRESS;
 				erase_text(text);
 				cell = 0u;
 				*p_list_cursor = continue_text_ADDRESS + 0x2u;
-				text_position = TEXT_CELL(24, 14);
+				text_position = video_text_cell(24, 14);
 				erase_text_here(cell, p_list_cursor, &text_position);
 			}
 			*p_speed_value = (*p_speed_value & 0xFFFF0000u) | (speed_value & 0xFFFFu);
 			return;
 		}
-		game_mode = saved_game_mode;
-		player_status[0] = 0u;
-		player_2_status = 0u;
-		player_3_status = 0u;
-		player_status_spare = 0xFFu;
-		hitter_list = 0xFFFFu;
-		touchable_list = 0xFFFFu;
-		wall_list = 0xFFFFu;
-		rider_list = 0xFFFFu;
-		platform_list = 0xFFFFu;
-		zone_list = 0xFFFFu;
+		game->game_mode = game->saved_game_mode;
+		game->player_status[0] = 0u;
+		game->player_2_status = 0u;
+		game->player_3_status = 0u;
+		game->player_status_spare = 0xFFu;
+		game->hitter_list = OBJECT_NONE;
+		game->touchable_list = OBJECT_NONE;
+		game->wall_list = OBJECT_NONE;
+		game->rider_list = OBJECT_NONE;
+		game->platform_list = OBJECT_NONE;
+		game->zone_list = OBJECT_NONE;
 		text = continue_text_ADDRESS;
 		erase_text(text);
 		cell = 0u;
 		*p_list_cursor = continue_text_ADDRESS + 0x2u;
-		text_position = TEXT_CELL(24, 14);
+		text_position = video_text_cell(24, 14);
 		erase_text_here(cell, p_list_cursor, &text_position);
 		*p_speed_value = (*p_speed_value & 0xFFFF0000u) | (speed_value & 0xFFFFu);
 		return;
-	default:
-		invalid_jump(0xBDCu + cabinet_config * 2u);
 	}
 }
 
@@ -575,19 +608,19 @@ uint32_t game_mode_stage_end_fade(uint32_t bottom_speed, uint32_t object)
 	uint8_t sound_id = 0;
 	uint32_t ignored = 0, ignored_2 = 0;
 
-	if (current_game_mode != 4u)
+	if (game->current_game_mode != 4u)
 	{
 		sound_id = 0x95u;
 		play_sound(sound_id, &ignored, &ignored_2);
 		sound_id = 3u;
 		play_sound(sound_id, &ignored, &ignored_2);
 	}
-	current_game_mode = 4u;
-	mixer_blend &= 0xF7FFu;
+	game->current_game_mode = 4u;
+	game->mixer_blend &= 0xF7FFu;
 	bottom_speed = run_map_screen(bottom_speed, object);
-	map_screen_active = 0xFFu;
-	if (map_screen_step == 5u)
-		game_mode = 2u;
+	game->map_screen_active = 0xFFu;
+	if (game->map_screen_step == 5u)
+		game->game_mode = 2u;
 	return bottom_speed;
 }
 
@@ -596,31 +629,38 @@ uint32_t game_mode_stage_end_fade(uint32_t bottom_speed, uint32_t object)
    all four edges in place (0xF). */
 void game_mode_screen_wipe(uint32_t position, uint32_t speed, uint32_t edges_done, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
 
-	current_game_mode = 0x11u;
-	if (stage == 4u)
-		scroll_mode = 1u;
-	update_scroll(&position, &speed, p_speed_value, &edges_done, p_count, p_cycle, &ignored, &object);
+	game->current_game_mode = 0x11u;
+	if (game->stage == 4u)
+		game->scroll_mode = 1u;
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &speed, p_speed_value, &edges_done, &made_count, &made_cycle, &ignored, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_2, &position, &speed, p_speed_value, &edges_done, p_count, p_cycle, &ignored, &object);
 	find_nearby_floor_blocks(&ignored_2, &speed, p_speed_value, &edges_done, p_count, &ignored, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_2, &position, &speed, p_speed_value, &edges_done, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &speed, p_speed_value, &edges_done, p_count, &object);
 	spawn_ring_rows(&ignored_2, &position, &ignored_3, &object);
 	spawn_walls(&ignored_2, &position, &edges_done, p_count, p_cycle, &object);
 	spawn_object_groups_2(&ignored_2, p_count, &object);
 	spawn_object_groups(&ignored_2, &position, &ignored_3, p_count, &object);
 	spawn_objects_by_handler(&ignored_2, &ignored, &object);
-	ignored_2 = check_zones(ignored_2);
+	check_zones((uint16_t)ignored_2);
 	check_hits(&ignored_2, &position, &ignored_3, p_speed_value, &edges_done, p_count, &ignored_4);
-	check_walls(ignored_2);
+	check_walls((uint16_t)ignored_2);
 	check_platforms(&ignored_2, &ignored_5, &ignored_3, p_speed_value, &edges_done, p_count, p_cycle, p_list_cursor, &ignored_4);
 	update_screen_wipe(&ignored_2, &ignored_5, &ignored_3, &edges_done);
-	if ((edges_done & 0xFu) != 0xFu)
-	{
-		return;
-	}
-	game_mode = 3u;
+	if ((uint8_t)edges_done == 0xFu)
+		game->game_mode = 3u;
 }
 
 /* Game mode 0x17, a stage cleared: once, stage_clear_timer 0x14A and two banners, the stage's name
@@ -629,47 +669,60 @@ void game_mode_screen_wipe(uint32_t position, uint32_t speed, uint32_t edges_don
    results (game_mode 0x1D). */
 void game_mode_stage_clear(uint32_t position, uint32_t speed, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint8_t sound_id = 0;
-	uint32_t banner_record = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
+	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
+	const struct stage_name_banner *banner_record = NULL;
 	uint16_t old_clear_timer = 0;
 	uint32_t stage_clear_init_flags = 0;
 
-	stage_clear_init_flags = stage_init_flags;
-	stage_init_flags = stage_clear_init_flags | 0x4000u;
+	stage_clear_init_flags = game->stage_init_flags;
+	game->stage_init_flags = stage_clear_init_flags | 0x4000u;
 	if ((stage_clear_init_flags & 0x4000u) == 0u)
 	{
-		stage_name_shown = 0u;
-		cleared_shown = 0u;
-		banner_break = 0u;
-		stage_clear_timer = 0x14Au;
-		stage_exit_started = 0u;
-		allocate_object_outside_loop(&free_count, &object);
+		game->stage_name_shown = 0u;
+		game->cleared_shown = 0u;
+		game->banner_break = 0u;
+		game->stage_clear_timer = 0x14Au;
+		game->stage_exit_started = 0u;
+		{
+			struct object unwritten;
+			struct object *made_object = &unwritten;
+			allocate_object_outside_loop(&free_count, &made_object);
+			if (made_object != &unwritten)
+				object = address_of(made_object);
+		}
 		if (free_count != 0u)
 		{
 			OBJECT(object)->sprite_flags = 0x1002u;
 			OBJECT(object)->sprite_palette = 0x89A0u;
-			OBJECT(object)->handler = stage_clear_banner_reveal_ADDRESS;
+			object_set_handler(OBJECT(object), FUNCTION_stage_clear_banner_reveal);
 			OBJECT(object)->flags = 0u;
 			OBJECT(object)->stage_clear_banner.sparkle_offset = 0x10u;
-			banner_record = stage_name_banners[(uint8_t)stage] + stage_name_banners_ADDRESS;
-			OBJECT(object)->screen_x = STAGE_NAME_BANNER(banner_record)->screen_x;
-			banner_record += 2u;
-			OBJECT(object)->screen_y = STAGE_NAME_BANNER(banner_record - 0x2u)->screen_y;
-			OBJECT(object)->animation = banner_record + 2u;
+			banner_record = record_at(stage_name_banners_data, stage_name_banners[(uint8_t)game->stage]);
+			OBJECT(object)->screen_x = banner_record->screen_x;
+			OBJECT(object)->screen_y = banner_record->screen_y;
+			OBJECT(object)->animation = address_of(&banner_record->screen_y) + 2u;
 			OBJECT(object)->animation_frame = 0xFFu;
 			OBJECT(object)->animation_speed = 4u;
 			OBJECT(object)->animation_timer = 4;
-			allocate_object_outside_loop(&free_count, &object);
+			{
+				struct object unwritten;
+				struct object *made_object = &unwritten;
+				allocate_object_outside_loop(&free_count, &made_object);
+				if (made_object != &unwritten)
+					object = address_of(made_object);
+			}
 			if (free_count != 0u)
 			{
 				OBJECT(object)->sprite_flags = 0x1002u;
 				OBJECT(object)->sprite_palette = 0x89A0u;
-				OBJECT(object)->handler = cleared_banner_wait_ADDRESS;
+				object_set_handler(OBJECT(object), FUNCTION_cleared_banner_wait);
 				OBJECT(object)->flags = 1u;
 				OBJECT(object)->stage_clear_banner.sparkle_offset = 0x10u;
 				OBJECT(object)->screen_x = cleared_banner_x;
 				OBJECT(object)->screen_y = cleared_banner_y;
-				OBJECT(object)->animation = cleared_banner_animation_ADDRESS;
+				object_set_animation(OBJECT(object), cleared_banner_animation_data);
 				OBJECT(object)->animation_frame = 0xFFu;
 				OBJECT(object)->animation_speed = 4u;
 				OBJECT(object)->animation_timer = 4;
@@ -680,31 +733,37 @@ void game_mode_stage_clear(uint32_t position, uint32_t speed, uint32_t object, u
 			}
 		}
 	}
-	if ((int16_t)stage_clear_timer <= 0x78)
-		banner_break = 0xFFu;
-	current_game_mode = 0x17u;
-	next_stage_slot_request = 0u;
-	update_scroll(&position, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object);
+	if ((int16_t)game->stage_clear_timer <= 0x78)
+		game->banner_break = 0xFFu;
+	game->current_game_mode = 0x17u;
+	game->next_stage_slot_request = 0u;
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &speed, p_speed_value, &ignored_2, &made_count, &made_cycle, &ignored_3, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored, &position, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object);
 	find_nearby_floor_blocks(&ignored, &speed, p_speed_value, &ignored_2, p_count, &ignored_3, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored, &position, &speed, p_speed_value, &ignored_2, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &speed, p_speed_value, &ignored_2, p_count, &object);
 	spawn_ring_rows(&ignored, &position, &ignored_4, &object);
 	spawn_walls(&ignored, &position, &ignored_2, p_count, p_cycle, &object);
 	spawn_object_groups_2(&ignored, p_count, &object);
 	spawn_object_groups(&ignored, &position, &ignored_4, p_count, &object);
 	spawn_objects_by_handler(&ignored, &ignored_3, &object);
-	ignored = check_zones(ignored);
+	check_zones((uint16_t)ignored);
 	check_hits(&ignored, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-	check_walls(ignored);
+	check_walls((uint16_t)ignored);
 	check_platforms(&ignored, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-	old_clear_timer = stage_clear_timer;
-	stage_clear_timer = old_clear_timer - 1u;
-	if ((int16_t)old_clear_timer > 1)
-	{
-		return;
-	}
-	game_mode = 0x1Du;
+	old_clear_timer = game->stage_clear_timer;
+	game->stage_clear_timer = old_clear_timer - 1u;
+	if ((int16_t)old_clear_timer <= 1)
+		game->game_mode = 0x1Du;
 }
 
 /* Game mode 7, game over: on its first frame sounds 0x94 and 0x73 (0x76 on stage 0x11) and
@@ -715,101 +774,88 @@ void game_mode_game_over(uint32_t box_edge, uint32_t position, uint16_t scale, u
 {
 	uint8_t credits_needed = 0, sound_id = 0;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, record = 0;
-	uint8_t game_over_cnt_bits = 0;
 
-	if ((uint16_t)game_mode_timer == 0u)
+	if ((uint16_t)game->game_mode_timer == 0u)
 	{
 		sound_id = 0x94u;
 		queue_sound(sound_id, &ignored, &ignored_2);
 		sound_id = 0x73u;
-		if (stage == 0x11u)
+		if (game->stage == 0x11u)
 			sound_id = 0x76u;
 		queue_sound(sound_id, &box_edge, &position);
-		joining_closed = 0u;
-		character_select_timer = 0;
-		mem_write8(cabinet_events, 0x1Fu);
+		game->joining_closed = 0u;
+		game->character_select_timer = 0;
+		io_write8(cabinet_events, 0x1Fu);
 	}
-	current_game_mode = 7u;
-	if (ending_finished == 0u)
+	game->current_game_mode = 7u;
+	if (game->ending_finished == 0u)
 		draw_game_over_banner();
 	else
 	{
 		record = game_over_string_ADDRESS;
 		queue_string_record(record, (uint16_t)box_edge, scale, &position, p_speed_value);
 	}
-	box_edge = check_zones(box_edge);
-	check_hits(&box_edge, &position, &ignored_3, p_speed_value, &ignored_4, p_count, &ignored_5);
-	check_walls(box_edge);
+	check_zones((uint16_t)box_edge);
+	check_hits(&ignored, &position, &ignored_3, p_speed_value, &ignored_4, p_count, &ignored_5);
+	check_walls((uint16_t)ignored);
 	check_platforms(&ignored, &ignored_2, &ignored_3, p_speed_value, &ignored_4, p_count, p_cycle, p_list_cursor, &ignored_5);
-	game_mode_timer++;
-	if (game_mode_timer >= 0x78)
+	game->game_mode_timer++;
+	if (game->game_mode_timer >= 0x78)
 	{
-		game_in_progress = 0u;
-		attract_step = 0u;
-		demo_prompt_shown = 0u;
-		stage_init_flags &= ~0x8000u;
+		game->game_in_progress = 0u;
+		game->attract_step = 0u;
+		game->demo_prompt_shown = 0u;
+		game->stage_init_flags &= ~0x8000u;
 		advance_attract_screen();
-		display_off_frames = 2u;
-		game_over_cnt_bits = mem_read8(io_cnt);
-		mem_write8(io_cnt, game_over_cnt_bits & ~2u);
-		mixer_text_blend &= 0xBFFFu;
-		mixer_nbg0_blend &= 0xBFFFu;
-		mixer_nbg1_blend &= 0xBFFFu;
-		mixer_nbg2_blend &= 0xBFFFu;
-		mixer_nbg3_blend &= 0xBFFFu;
-		mixer_sprite_control &= ~0x8000u;
-		color_offset_red = 0u;
-		color_offset_green = 0u;
-		color_offset_blue = 0u;
+		game->display_off_frames = 2u;
+		video_display_off();
+		game->mixer_text_blend &= 0xBFFFu;
+		game->mixer_nbg0_blend &= 0xBFFFu;
+		game->mixer_nbg1_blend &= 0xBFFFu;
+		game->mixer_nbg2_blend &= 0xBFFFu;
+		game->mixer_nbg3_blend &= 0xBFFFu;
+		set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) & (~0x8000u));
+		game->color_offset_red = 0u;
+		game->color_offset_green = 0u;
+		game->color_offset_blue = 0u;
 	}
-	credits_needed = (uint8_t)credits_per_start;
-	if (free_play != 0u)
+	credits_needed = (uint8_t)game->credits_per_start;
+	if (game->free_play != 0u)
 		credits_needed = 0u;
-	switch (cabinet_config)
+	switch (game->cabinet_config)
 	{
 	case 0:
 	case 1:
 	case 4:
-		if (p1_credits < (uint8_t)credits_needed || ((inputs_pressed & 0x10u) == 0u && (inputs_pressed & 0x20u) == 0u && (inputs_pressed & 0x80u) == 0u))
+		if ((uint8_t)credits_needed <= game->p1_credits && ((game->inputs_pressed & 0x10u) != 0u || (game->inputs_pressed & 0x20u) != 0u || (game->inputs_pressed & 0x80u) != 0u))
 		{
-			return;
+			game->system_mode = 6u;
+			game->game_mode = 0u;
+			game->system_mode_step = 0u;
+			game_mode_start_game(p_count, p_list_cursor);
 		}
-		system_mode = 6u;
-		game_mode = 0u;
-		system_mode_step = 0u;
-		game_mode_start_game(p_count, p_list_cursor);
 		return;
 	case 2:
-		if ((p2_credits < (uint8_t)credits_needed || (inputs_pressed & 0x20u) == 0u) && (p1_credits < (uint8_t)credits_needed || (inputs_pressed & 0x10u) == 0u))
-		{
-			return;
-		}
-		system_mode = 6u;
-		game_mode = 0u;
-		system_mode_step = 0u;
-		game_mode_start_game(p_count, p_list_cursor);
-		return;
+		break;
 	case 3:
-		if ((uint8_t)credits_needed <= p3_credits && (inputs_pressed & 0x80u) != 0u)
+		if ((uint8_t)credits_needed <= game->p3_credits && (game->inputs_pressed & 0x80u) != 0u)
 		{
-			system_mode = 6u;
-			game_mode = 0u;
-			system_mode_step = 0u;
+			game->system_mode = 6u;
+			game->game_mode = 0u;
+			game->system_mode_step = 0u;
 			game_mode_start_game(p_count, p_list_cursor);
 			return;
 		}
-		if ((p2_credits < (uint8_t)credits_needed || (inputs_pressed & 0x20u) == 0u) && (p1_credits < (uint8_t)credits_needed || (inputs_pressed & 0x10u) == 0u))
-		{
-			return;
-		}
-		system_mode = 6u;
-		game_mode = 0u;
-		system_mode_step = 0u;
-		game_mode_start_game(p_count, p_list_cursor);
-		return;
-	default:
-		invalid_jump(0xF8Fu + cabinet_config * 2u);
+		break;
 	}
+	if ((game->p2_credits < (uint8_t)credits_needed || (game->inputs_pressed & 0x20u) == 0u) && (game->p1_credits < (uint8_t)credits_needed || (game->inputs_pressed & 0x10u) == 0u))
+	{
+		return;
+	}
+	game->system_mode = 6u;
+	game->game_mode = 0u;
+	game->system_mode_step = 0u;
+	game_mode_start_game(p_count, p_list_cursor);
 }
 
 /* Game mode 0x1B, choosing characters at a game's start: set up once (stage_init_flags bit 16: contact
@@ -818,61 +864,65 @@ void game_mode_game_over(uint32_t box_edge, uint32_t position, uint16_t scale, u
    least 3 frames, once character_select_timer is 0. */
 void game_mode_character_select(uint32_t position, uint32_t speed, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 	uint32_t character_select_init_flags = 0;
 
-	character_select_init_flags = stage_init_flags;
-	stage_init_flags = character_select_init_flags | 0x10000u;
+	character_select_init_flags = game->stage_init_flags;
+	game->stage_init_flags = character_select_init_flags | 0x10000u;
 	if ((character_select_init_flags & 0x10000u) == 0u)
 	{
-		hitter_list = 0xFFFFu;
-		touchable_list = 0xFFFFu;
-		platform_list = 0xFFFFu;
-		rider_list = 0xFFFFu;
-		wall_list = 0xFFFFu;
-		zone_list = 0xFFFFu;
-		unused_game_byte = 0u;
-		camera_ground_speed_vx = 0u;
-		camera_ground_speed_vy = 0u;
-		camera_slope_speed_vx = 0u;
-		camera_slope_speed_vy = 0u;
-		camera_slope_speed = 0u;
-		camera_slope_direction = 0u;
-		camera_scroll_direction = 0u;
-		unused_camera_speed_word = 0u;
-		player_dropping_in = 0u;
-		player_dropping_in_before = 0u;
-		grey_screen_active = 0u;
-		grey_screen_ended = 0u;
-		player_mishap = 0u;
-		all_players_path_request = 0u;
-		game_mode_timer = 0;
-		players_pulled_word = 0u;
-		stage_exit_started = 0u;
-		stage_06_shake = 0u;
-		nearby_floor_block_count = 0u;
-		characters_taken = 0u;
+		game->hitter_list = OBJECT_NONE;
+		game->touchable_list = OBJECT_NONE;
+		game->platform_list = OBJECT_NONE;
+		game->rider_list = OBJECT_NONE;
+		game->wall_list = OBJECT_NONE;
+		game->zone_list = OBJECT_NONE;
+		game->unused_game_byte = 0u;
+		game->camera_ground_speed_vx = 0u;
+		game->camera_ground_speed_vy = 0u;
+		game->camera_slope_speed_vx = 0u;
+		game->camera_slope_speed_vy = 0u;
+		game->camera_slope_speed = 0u;
+		game->camera_slope_direction = 0u;
+		game->camera_scroll_direction = 0u;
+		game->unused_camera_speed_word = 0u;
+		game->player_dropping_in = 0u;
+		game->player_dropping_in_before = 0u;
+		game->grey_screen_active = 0u;
+		game->grey_screen_ended = 0u;
+		game->player_mishap = 0u;
+		game->all_players_path_request = 0u;
+		game->game_mode_timer = 0;
+		game->players_pulled_word = 0u;
+		game->stage_exit_started = 0u;
+		game->stage_06_shake = 0u;
+		game->nearby_floor_block_count = 0u;
+		game->characters_taken = 0u;
 		start_stage_view(&position, &speed, p_speed_value, &ignored);
 		load_stage_map_pointers(&ignored_2, &ignored_3);
 		load_stage_goal();
 		start_spawns_by_type();
-		load_stage_palette(p_cycle, &ignored_3, &object);
-		current_game_mode = 0x1Bu;
-		mem_write8(cabinet_events, 0x15u);
+		{
+			video_colour_place colour_at = video_colour_place_of(object);
+			load_stage_palette(p_cycle, &ignored_3, &colour_at);
+			object = video_colour_number(colour_at);
+		}
+		game->current_game_mode = 0x1Bu;
+		io_write8(cabinet_events, 0x15u);
 	}
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_2, &position, &speed, p_speed_value, &ignored, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &speed, p_speed_value, &ignored, p_count, &object);
 	spawn_objects_by_handler(&ignored_2, &ignored_3, &object);
 	check_hits(&ignored_2, &position, &ignored_4, p_speed_value, &ignored, p_count, &ignored_5);
-	check_walls(ignored_2);
+	check_walls((uint16_t)ignored_2);
 	check_platforms(&ignored_2, &ignored_6, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_5);
-	game_mode_timer++;
-	if ((uint16_t)game_mode_timer < 3u || (uint16_t)character_select_timer != 0u)
+	game->game_mode_timer++;
+	if ((uint16_t)game->game_mode_timer >= 3u && (uint16_t)game->character_select_timer == 0u)
 	{
-		return;
+		game->game_mode = 1u;
+		game->system_mode_step = 0u;
 	}
-	game_mode = 1u;
-	system_mode_step = 0u;
 }
 
 /* Game mode 0x1D, the stage's results: once, game_mode_timer 0x1E0 and the ring tally
@@ -880,155 +930,204 @@ void game_mode_character_select(uint32_t position, uint32_t speed, uint32_t obje
    screen). */
 void game_mode_stage_results(uint32_t position, uint32_t speed, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 	uint32_t stage_results_init_flags = 0;
 
-	stage_results_init_flags = stage_init_flags;
-	stage_init_flags = stage_results_init_flags | 0x20000u;
+	stage_results_init_flags = game->stage_init_flags;
+	game->stage_init_flags = stage_results_init_flags | 0x20000u;
 	if ((stage_results_init_flags & 0x20000u) == 0u)
 	{
-		game_mode_timer = 0x1E0;
-		start_ring_tally(&position, &speed, p_speed_value, p_count, p_cycle, &object);
+		game->game_mode_timer = 0x1E0;
+		{
+			struct object unwritten;
+			struct object *made_count = &unwritten;
+			struct object *made_cycle = &unwritten;
+			struct object *made_object = &unwritten;
+			start_ring_tally(&position, &speed, p_speed_value, &made_count, &made_cycle, &made_object);
+			if (made_count != &unwritten)
+				*p_count = address_of(made_count);
+			if (made_cycle != &unwritten)
+				*p_cycle = address_of(made_cycle);
+			if (made_object != &unwritten)
+				object = address_of(made_object);
+		}
 	}
-	current_game_mode = 0x1Du;
-	next_stage_slot_request = 0u;
-	update_scroll(&position, &speed, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
+	game->current_game_mode = 0x1Du;
+	game->next_stage_slot_request = 0u;
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &speed, p_speed_value, &ignored, &made_count, &made_cycle, &ignored_2, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_3, &position, &speed, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
 	find_nearby_floor_blocks(&ignored_3, &speed, p_speed_value, &ignored, p_count, &ignored_2, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_3, &position, &speed, p_speed_value, &ignored, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &speed, p_speed_value, &ignored, p_count, &object);
 	spawn_ring_rows(&ignored_3, &position, &ignored_4, &object);
 	spawn_walls(&ignored_3, &position, &ignored, p_count, p_cycle, &object);
 	spawn_object_groups_2(&ignored_3, p_count, &object);
 	spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &object);
 	spawn_objects_by_handler(&ignored_3, &ignored_2, &object);
-	ignored_3 = check_zones(ignored_3);
+	check_zones((uint16_t)ignored_3);
 	check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, &ignored_5);
-	check_walls(ignored_3);
+	check_walls((uint16_t)ignored_3);
 	check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_5);
-	if (stage_results_done == 0u)
+	if (game->stage_results_done != 0u)
 	{
-		return;
+		game->game_mode = 4u;
+		game->game_mode_timer = 0;
 	}
-	game_mode = 4u;
-	game_mode_timer = 0;
 }
 
 /* Game mode 0x1E (check_stage_clear on stages 0xB-0xF): fades to black (update_fade) with the stage
    frame going on, then starts the next stage (start_stage) and fades it in from black (game_mode_timer
    -1) before game_mode 3; on stage 0x11 it goes to game_mode 3 straight after start_stage. The layers'
    colour offsets are on during the fades. */
-void game_mode_stage_change_fade(uint32_t delta, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_stage_change_fade(uint16_t delta, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 
-	if ((uint16_t)game_mode_timer == 0u)
+	if ((uint16_t)game->game_mode_timer == 0u)
 	{
-		game_mode_timer = 1;
-		fade_step = 0u;
-		mixer_text_blend |= 0x4000u;
-		mixer_nbg0_blend |= 0x4000u;
-		mixer_nbg1_blend |= 0x4000u;
-		mixer_nbg2_blend |= 0x4000u;
-		mixer_nbg3_blend |= 0x4000u;
-		mixer_bitmap_blend |= 0x4000u;
-		mixer_sprite_control |= 0x8000u;
+		game->game_mode_timer = 1;
+		game->fade_step = 0u;
+		game->mixer_text_blend |= 0x4000u;
+		game->mixer_nbg0_blend |= 0x4000u;
+		game->mixer_nbg1_blend |= 0x4000u;
+		game->mixer_nbg2_blend |= 0x4000u;
+		game->mixer_nbg3_blend |= 0x4000u;
+		game->mixer_bitmap_blend |= 0x4000u;
+		set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) | (0x8000u));
 	}
-	if (game_mode_timer < 0)
+	if (game->game_mode_timer < 0)
 	{
-		fade_kind = 2;
+		game->fade_kind = 2;
 		delta = update_fade(delta);
-		if (fade_kind >= 0)
+		if (game->fade_kind >= 0)
 		{
-			current_game_mode = 0x1Eu;
-			next_stage_slot_request = 0u;
+			game->current_game_mode = 0x1Eu;
+			game->next_stage_slot_request = 0u;
 			update_player_summary(&in_play_count, p_count, &ignored, &object);
-			update_scroll(&position, &in_play_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
+			{
+				struct object unwritten;
+				struct object *made_count = &unwritten;
+				struct object *made_cycle = &unwritten;
+				update_scroll(&position, &in_play_count, p_speed_value, &ignored_2, &made_count, &made_cycle, &ignored, &object, &r14);
+				if (made_count != &unwritten)
+					*p_count = address_of(made_count);
+				if (made_cycle != &unwritten)
+					*p_cycle = address_of(made_cycle);
+			}
 			update_stage_tile_layers(&ignored_3, &position, &in_play_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
 			find_nearby_floor_blocks(&ignored_3, &in_play_count, p_speed_value, &ignored_2, p_count, &ignored, &object);
 			continue_to_next_stage_slot(&ignored_3, &ignored, &object);
 			*p_speed_value = update_restart_point(*p_speed_value);
-			spawn_objects_by_type(&ignored_3, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
+			spawn_objects_by_type(&ignored_object, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
 			spawn_ring_rows(&ignored_3, &position, &ignored_4, &object);
 			spawn_walls(&ignored_3, &position, &ignored_2, p_count, p_cycle, &object);
 			spawn_object_groups_2(&ignored_3, p_count, &object);
 			spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &object);
 			spawn_objects_by_handler(&ignored_3, &ignored, &object);
-			ignored_3 = check_zones(ignored_3);
+			check_zones((uint16_t)ignored_3);
 			check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-			check_walls(ignored_3);
+			check_walls((uint16_t)ignored_3);
 			check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
 			return;
 		}
-		game_mode = 3u;
-		mixer_text_blend &= 0xBFFFu;
-		mixer_nbg0_blend &= 0xBFFFu;
-		mixer_nbg1_blend &= 0xBFFFu;
-		mixer_nbg2_blend &= 0xBFFFu;
-		mixer_nbg3_blend &= 0xBFFFu;
-		mixer_bitmap_blend &= 0xBFFFu;
-		mixer_sprite_control &= ~0x8000u;
+		game->game_mode = 3u;
+		game->mixer_text_blend &= 0xBFFFu;
+		game->mixer_nbg0_blend &= 0xBFFFu;
+		game->mixer_nbg1_blend &= 0xBFFFu;
+		game->mixer_nbg2_blend &= 0xBFFFu;
+		game->mixer_nbg3_blend &= 0xBFFFu;
+		game->mixer_bitmap_blend &= 0xBFFFu;
+		set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) & (~0x8000u));
 		run_game_mode(delta, position, in_play_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
-	fade_kind = 0;
+	game->fade_kind = 0;
 	update_fade(delta);
-	if (fade_kind >= 0)
+	if (game->fade_kind >= 0)
 	{
-		current_game_mode = 0x1Eu;
-		next_stage_slot_request = 0u;
+		game->current_game_mode = 0x1Eu;
+		game->next_stage_slot_request = 0u;
 		update_player_summary(&in_play_count, p_count, &ignored, &object);
-		update_scroll(&position, &in_play_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
+		{
+			struct object unwritten;
+			struct object *made_count = &unwritten;
+			struct object *made_cycle = &unwritten;
+			update_scroll(&position, &in_play_count, p_speed_value, &ignored_2, &made_count, &made_cycle, &ignored, &object, &r14);
+			if (made_count != &unwritten)
+				*p_count = address_of(made_count);
+			if (made_cycle != &unwritten)
+				*p_cycle = address_of(made_cycle);
+		}
 		update_stage_tile_layers(&ignored_3, &position, &in_play_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
 		find_nearby_floor_blocks(&ignored_3, &in_play_count, p_speed_value, &ignored_2, p_count, &ignored, &object);
 		continue_to_next_stage_slot(&ignored_3, &ignored, &object);
 		*p_speed_value = update_restart_point(*p_speed_value);
-		spawn_objects_by_type(&ignored_3, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
+		spawn_objects_by_type(&ignored_object, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
 		spawn_ring_rows(&ignored_3, &position, &ignored_4, &object);
 		spawn_walls(&ignored_3, &position, &ignored_2, p_count, p_cycle, &object);
 		spawn_object_groups_2(&ignored_3, p_count, &object);
 		spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &object);
 		spawn_objects_by_handler(&ignored_3, &ignored, &object);
-		ignored_3 = check_zones(ignored_3);
+		check_zones((uint16_t)ignored_3);
 		check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-		check_walls(ignored_3);
+		check_walls((uint16_t)ignored_3);
 		check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
 		return;
 	}
 	start_stage(next_scroll_position, &position, &in_play_count, p_speed_value, p_count, p_cycle, p_list_cursor, &object);
-	game_mode = 0x1Eu;
-	game_mode_timer = -1;
-	fade_step = 0u;
-	mixer_text_blend |= 0x4000u;
-	mixer_nbg0_blend |= 0x4000u;
-	mixer_nbg1_blend |= 0x4000u;
-	mixer_nbg2_blend |= 0x4000u;
-	mixer_nbg3_blend |= 0x4000u;
-	mixer_bitmap_blend |= 0x4000u;
-	mixer_sprite_control |= 0x8000u;
-	if (stage != 0x11u)
+	game->game_mode = 0x1Eu;
+	game->game_mode_timer = -1;
+	game->fade_step = 0u;
+	game->mixer_text_blend |= 0x4000u;
+	game->mixer_nbg0_blend |= 0x4000u;
+	game->mixer_nbg1_blend |= 0x4000u;
+	game->mixer_nbg2_blend |= 0x4000u;
+	game->mixer_nbg3_blend |= 0x4000u;
+	game->mixer_bitmap_blend |= 0x4000u;
+	set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) | (0x8000u));
+	if (game->stage != 0x11u)
 	{
-		current_game_mode = 0x1Eu;
-		next_stage_slot_request = 0u;
+		game->current_game_mode = 0x1Eu;
+		game->next_stage_slot_request = 0u;
 		update_player_summary(&in_play_count, p_count, &ignored, &object);
-		update_scroll(&position, &in_play_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
+		{
+			struct object unwritten;
+			struct object *made_count = &unwritten;
+			struct object *made_cycle = &unwritten;
+			update_scroll(&position, &in_play_count, p_speed_value, &ignored_2, &made_count, &made_cycle, &ignored, &object, &r14);
+			if (made_count != &unwritten)
+				*p_count = address_of(made_count);
+			if (made_cycle != &unwritten)
+				*p_cycle = address_of(made_cycle);
+		}
 		update_stage_tile_layers(&ignored_3, &position, &in_play_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
 		find_nearby_floor_blocks(&ignored_3, &in_play_count, p_speed_value, &ignored_2, p_count, &ignored, &object);
 		continue_to_next_stage_slot(&ignored_3, &ignored, &object);
 		*p_speed_value = update_restart_point(*p_speed_value);
-		spawn_objects_by_type(&ignored_3, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
+		spawn_objects_by_type(&ignored_object, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
 		spawn_ring_rows(&ignored_3, &position, &ignored_4, &object);
 		spawn_walls(&ignored_3, &position, &ignored_2, p_count, p_cycle, &object);
 		spawn_object_groups_2(&ignored_3, p_count, &object);
 		spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &object);
 		spawn_objects_by_handler(&ignored_3, &ignored, &object);
-		ignored_3 = check_zones(ignored_3);
+		check_zones((uint16_t)ignored_3);
 		check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-		check_walls(ignored_3);
+		check_walls((uint16_t)ignored_3);
 		check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
 		return;
 	}
-	game_mode = 3u;
+	game->game_mode = 3u;
 }
 
 /* Game mode 0x20, YOU FAILED (from the stage 0xB escape): once, sound 0x94 and the colour offsets on;
@@ -1040,84 +1139,89 @@ void game_mode_you_failed(uint32_t box_edge, uint32_t position, uint32_t in_play
 	uint8_t sound_id = 0;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, record = 0;
 
-	if ((uint16_t)game_mode_timer == 0u)
+	if ((uint16_t)game->game_mode_timer == 0u)
 	{
-		game_mode_timer++;
-		current_game_mode = 0x20u;
-		you_failed_done = 0u;
-		you_failed_fade_red = 0u;
-		you_failed_fade_green = 0u;
-		you_failed_fade_blue = 0u;
-		color_offset_red = 0u;
-		color_offset_green = 0u;
-		color_offset_blue = 0u;
-		mixer_nbg0_blend |= 0x4000u;
-		mixer_nbg1_blend |= 0x4000u;
-		mixer_nbg2_blend |= 0x4000u;
-		mixer_nbg3_blend |= 0x4000u;
-		mixer_sprite_control |= 0x8000u;
+		game->game_mode_timer++;
+		game->current_game_mode = 0x20u;
+		game->you_failed_done = 0u;
+		game->you_failed_fade_red = 0u;
+		game->you_failed_fade_green = 0u;
+		game->you_failed_fade_blue = 0u;
+		game->color_offset_red = 0u;
+		game->color_offset_green = 0u;
+		game->color_offset_blue = 0u;
+		game->mixer_nbg0_blend |= 0x4000u;
+		game->mixer_nbg1_blend |= 0x4000u;
+		game->mixer_nbg2_blend |= 0x4000u;
+		game->mixer_nbg3_blend |= 0x4000u;
+		set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) | (0x8000u));
 		sound_id = 0x94u;
 		queue_sound(sound_id, &box_edge, &position);
 	}
-	next_stage_slot_request = 0u;
+	game->next_stage_slot_request = 0u;
 	update_player_summary(&in_play_count, p_count, &ignored, &object);
 	find_nearby_floor_blocks(&box_edge, &in_play_count, p_speed_value, &ignored_2, p_count, &ignored, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&box_edge, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
+	{
+		struct object unwritten;
+		struct object *made_box_edge = &unwritten;
+		spawn_objects_by_type(&made_box_edge, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
+		if (made_box_edge != &unwritten)
+			box_edge = address_of(made_box_edge);
+	}
 	spawn_ring_rows(&box_edge, &position, &in_play_count, &object);
 	spawn_walls(&box_edge, &position, &ignored_2, p_count, p_cycle, &object);
 	spawn_object_groups_2(&box_edge, p_count, &object);
 	spawn_object_groups(&box_edge, &position, &in_play_count, p_count, &object);
 	spawn_objects_by_handler(&box_edge, &ignored, &object);
-	box_edge = check_zones(box_edge);
+	box_edge = check_zones((uint16_t)box_edge);
 	check_hits(&box_edge, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &ignored_3);
-	box_edge = check_walls(box_edge);
+	box_edge = check_walls((uint16_t)box_edge);
 	check_platforms(&box_edge, &position, &in_play_count, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_3);
-	if ((int16_t)color_offset_red < 0x1F)
+	if ((int16_t)game->color_offset_red < 0x1F)
 	{
-		you_failed_fade_red++;
-		color_offset_red = you_failed_fade_red >> 2;
+		game->you_failed_fade_red++;
+		game->color_offset_red = game->you_failed_fade_red >> 2;
 	}
-	if ((int16_t)color_offset_green < 0x1F)
+	if ((int16_t)game->color_offset_green < 0x1F)
 	{
-		you_failed_fade_green++;
-		color_offset_green = you_failed_fade_green >> 2;
+		game->you_failed_fade_green++;
+		game->color_offset_green = game->you_failed_fade_green >> 2;
 	}
-	if ((int16_t)color_offset_blue < 0x1F)
+	if ((int16_t)game->color_offset_blue < 0x1F)
 	{
-		you_failed_fade_blue++;
-		color_offset_blue = you_failed_fade_blue >> 2;
+		game->you_failed_fade_blue++;
+		game->color_offset_blue = game->you_failed_fade_blue >> 2;
 	}
-	if (you_failed_done == 0u && (int16_t)color_offset_red >= 0x1F && (int16_t)color_offset_green >= 0x1F && (int16_t)color_offset_blue >= 0x1F)
-		game_mode_timer++;
-	if ((uint16_t)game_mode_timer == 2u)
+	if (game->you_failed_done == 0u && (int16_t)game->color_offset_red >= 0x1F && (int16_t)game->color_offset_green >= 0x1F && (int16_t)game->color_offset_blue >= 0x1F)
+		game->game_mode_timer++;
+	if ((uint16_t)game->game_mode_timer == 2u)
 	{
 		sound_id = 0x85u;
 		play_sound(sound_id, &box_edge, &position);
 	}
-	if (game_mode_timer >= 0x78)
+	if (game->game_mode_timer >= 0x78)
 	{
 		record = you_failed_string_ADDRESS;
 		queue_string_record(record, (uint16_t)box_edge, in_play_count, &position, p_speed_value);
-		mixer_sprite_control &= ~0x8000u;
+		set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) & (~0x8000u));
 	}
-	if (game_mode_timer >= 0x12C)
-		you_failed_done = 0xFFu;
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) != 0u)
+	if (game->game_mode_timer >= 0x12C)
+		game->you_failed_done = 0xFFu;
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) == 0u)
 	{
-		return;
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
 	}
-	saved_game_mode = game_mode;
-	game_mode = 7u;
-	game_mode_timer = 0;
 }
 
 /* Unused: while the service button is held (input_ports_active bit 0), player 1's button pressed sets
    game_mode 8, the debug stage select (written as the halfword game_mode_word). */
 void check_stage_select_buttons(void)
 {
-	if ((input_ports_active & 1u) != 0u && (inputs_pressed & 0x10000u) != 0u)
-		game_mode_word = 8u;
+	if ((game->input_ports_active & 1u) != 0u && (game->inputs_pressed & 0x10000u) != 0u)
+		set_bytes16(&game->game_mode_word, 8u);
 }
 
 /* Game mode 8, the debug stage select (only the unused check_stage_select_buttons sets it): once, stage
@@ -1126,94 +1230,73 @@ void check_stage_select_buttons(void)
    starts it (game_mode 2, stage_start_kind 1). */
 void game_mode_stage_select(uint32_t *p_count, uint32_t *p_list_cursor)
 {
-	uint16_t cell = 0;
-	uint32_t attribute = 0, clear_dest = 0, fill_word = 0, ignored = 0, new_stage = 0, player_number = 0, text_position = 0, value = 0;
+	uint16_t cell = 0, value = 0;
+	uint32_t attribute = 0, fill_word = 0, ignored = 0, new_stage = 0, player_number = 0, text = 0;
+	video_cell_place clear_dest = {0};
+	video_text_place text_position = {0};
 	uint32_t stage_select_init_flags = 0;
 
-	stage_select_init_flags = stage_init_flags;
-	stage_init_flags = stage_select_init_flags | 0x40u;
+	stage_select_init_flags = game->stage_init_flags;
+	game->stage_init_flags = stage_select_init_flags | 0x40u;
 	if ((stage_select_init_flags & 0x40u) == 0u)
 	{
-		stage = 3u;
-		*p_list_cursor = stage_select_mode_text_ADDRESS;
-		text_position = TEXT_CELL(14, 20);
-		print_text_here(&ignored, p_list_cursor, &text_position);
-		*p_list_cursor = stage_number_text_ADDRESS;
-		text_position = TEXT_CELL(18, 21);
-		print_text_here(&ignored, p_list_cursor, &text_position);
+		game->stage = 3u;
+		text = stage_select_mode_text_ADDRESS;
+		text_position = video_text_cell(14, 20);
+		print_text_here(&ignored, &text, &text_position);
+		text = stage_number_text_ADDRESS;
+		text_position = video_text_cell(18, 21);
+		print_text_here(&ignored, &text, &text_position);
 		player_number = 0u;
 		reset_trackball_step(player_number);
-		clear_dest = VIDEO_RAM + 0xE000u;
+		clear_dest = video_cell_at(0x38u, 0u, 0u);
 		*p_count = 0xE00u;
 		fill_word = 0u;
 		do
 		{
-			mem_write32(clear_dest, fill_word);
-			clear_dest += 4u;
-			mem_write32(clear_dest, fill_word);
-			clear_dest += 4u;
-			mem_write32(clear_dest, fill_word);
-			clear_dest += 4u;
-			mem_write32(clear_dest, fill_word);
+			video_tile_words(clear_dest, (uint16_t)fill_word, (uint16_t)(fill_word >> 16));
+			video_cell_move(&clear_dest, 2u);
+			video_tile_words(clear_dest, (uint16_t)fill_word, (uint16_t)(fill_word >> 16));
+			video_cell_move(&clear_dest, 2u);
+			video_tile_words(clear_dest, (uint16_t)fill_word, (uint16_t)(fill_word >> 16));
+			video_cell_move(&clear_dest, 2u);
+			video_tile_words(clear_dest, (uint16_t)fill_word, (uint16_t)(fill_word >> 16));
 			(*p_count)--;
-			clear_dest += 4u;
+			video_cell_move(&clear_dest, 2u);
 		} while (*p_count != 0u);
 	}
 	new_stage = 0u;
 	read_trackball_step(&new_stage, p_list_cursor);
-	if ((uint16_t)new_stage == 0u)
+	if (new_stage != 0u)
 	{
-		value = stage;
-		attribute = 0u;
-		text_position = TEXT_CELL(24, 21);
-		draw_hex_4(&value, &attribute, &text_position);
-		if ((inputs_pressed & 0x10u) == 0u)
-		{
-			return;
-		}
-		mem_write16(cleared_stages_ADDRESS, stage_select_cleared_values[stage]);
-		game_mode = 2u;
-		stage_init_flags &= ~0x40u;
-		stage_start_kind = 1u;
-		*p_list_cursor = stage_select_mode_text_ADDRESS;
-		text_position = TEXT_CELL(14, 20);
-		cell = 0u;
-		erase_text_here(cell, p_list_cursor, &text_position);
-		*p_list_cursor = stage_number_text_ADDRESS;
-		text_position = TEXT_CELL(18, 21);
-		erase_text_here(cell, p_list_cursor, &text_position);
-		*p_list_cursor = stage_number_text_ADDRESS;
-		text_position = TEXT_CELL(24, 21);
-		erase_text_here(cell, p_list_cursor, &text_position);
-		return;
+		new_stage = (uint16_t)(new_stage + game->stage);
+		if ((int16_t)new_stage < 0)
+			new_stage = 0x11u;
+		if ((int16_t)new_stage > 0x11)
+			new_stage = 0u;
+		game->stage = new_stage;
 	}
-	new_stage = (uint16_t)(new_stage + stage);
-	if ((int16_t)new_stage < 0)
-		new_stage = 0x11u;
-	if ((int16_t)new_stage > 0x11)
-		new_stage = 0u;
-	stage = new_stage;
-	value = stage;
+	value = game->stage;
 	attribute = 0u;
-	text_position = TEXT_CELL(24, 21);
-	draw_hex_4(&value, &attribute, &text_position);
-	if ((inputs_pressed & 0x10u) == 0u)
+	text_position = video_text_cell(24, 21);
+	draw_hex_4(value, &attribute, &text_position);
+	if ((game->inputs_pressed & 0x10u) == 0u)
 	{
 		return;
 	}
-	mem_write16(cleared_stages_ADDRESS, stage_select_cleared_values[stage]);
-	game_mode = 2u;
-	stage_init_flags &= ~0x40u;
-	stage_start_kind = 1u;
-	*p_list_cursor = stage_select_mode_text_ADDRESS;
-	text_position = TEXT_CELL(14, 20);
+	mem_write16(cleared_stages_ADDRESS, stage_select_cleared_values[game->stage]);
+	game->game_mode = 2u;
+	game->stage_init_flags &= ~0x40u;
+	game->stage_start_kind = 1u;
+	text = stage_select_mode_text_ADDRESS;
+	text_position = video_text_cell(14, 20);
 	cell = 0u;
-	erase_text_here(cell, p_list_cursor, &text_position);
+	erase_text_here(cell, &text, &text_position);
+	text = stage_number_text_ADDRESS;
+	text_position = video_text_cell(18, 21);
+	erase_text_here(cell, &text, &text_position);
 	*p_list_cursor = stage_number_text_ADDRESS;
-	text_position = TEXT_CELL(18, 21);
-	erase_text_here(cell, p_list_cursor, &text_position);
-	*p_list_cursor = stage_number_text_ADDRESS;
-	text_position = TEXT_CELL(24, 21);
+	text_position = video_text_cell(24, 21);
 	erase_text_here(cell, p_list_cursor, &text_position);
 }
 
@@ -1223,7 +1306,16 @@ void game_mode_event_09(uint32_t speed, uint32_t object, uint32_t *p_speed_value
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
 
-	update_scroll(&ignored, &speed, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &object);
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&ignored, &speed, p_speed_value, &ignored_2, &made_count, &made_cycle, p_list_cursor, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_3, &ignored, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &object);
 	continue_to_next_stage_slot(&ignored_3, p_list_cursor, &ignored_5);
 	find_nearby_floor_blocks(&ignored_3, &ignored_4, p_speed_value, &ignored_2, p_count, p_list_cursor, &ignored_5);
@@ -1231,17 +1323,17 @@ void game_mode_event_09(uint32_t speed, uint32_t object, uint32_t *p_speed_value
 
 /* Game modes 0xA and 0xB (only 0xA is ever set: stage 5's event at scroll 0x100): with a player left,
    stage 5's switch event (update_stage_05_event); with none, game_mode 7 at once, game_mode saved. */
-void game_mode_event_0A(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_0A(uint16_t pressed, uint32_t position, uint32_t speed, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
-	current_game_mode = 0xAu;
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) != 0u)
+	game->current_game_mode = 0xAu;
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) != 0u)
 	{
-		update_stage_05_event(position, speed, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+		update_stage_05_event(position, speed, object, p_speed_value, p_count, p_cycle, p_list_cursor, &r14);
 		return;
 	}
-	saved_game_mode = game_mode;
-	game_mode = 7u;
-	game_mode_timer = 0;
+	game->saved_game_mode = game->game_mode;
+	game->game_mode = 7u;
+	game->game_mode_timer = 0;
 	run_game_mode(pressed, position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 }
 
@@ -1252,8 +1344,8 @@ void game_mode_event_0C(uint32_t position, uint32_t speed, uint32_t object, uint
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 
-	current_game_mode = 0xCu;
-	switch (scene_step)
+	game->current_game_mode = 0xCu;
+	switch (game->scene_step)
 	{
 	case 0:
 		event_0c_start(&position, &speed, &object);
@@ -1270,14 +1362,21 @@ void game_mode_event_0C(uint32_t position, uint32_t speed, uint32_t object, uint
 	case 4:
 		event_0c_start(&position, &speed, &object);
 		break;
-	default:
-		invalid_jump(0x9487Cu + scene_step * 3u);
 	}
-	update_scroll(&position, &speed, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &speed, p_speed_value, &ignored, &made_count, &made_cycle, &ignored_2, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
 	check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, &ignored_5);
-	check_walls(ignored_3);
+	check_walls((uint16_t)ignored_3);
 	check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_5);
 }
 
@@ -1286,163 +1385,163 @@ void game_mode_event_0C(uint32_t position, uint32_t speed, uint32_t object, uint
    zones), at scroll_position 0xA00 game_mode 3, the players free and scroll mode 7. */
 void game_mode_event_0D(uint32_t position, uint32_t speed, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 	uint16_t event_0d_timer = 0;
 
-	current_game_mode = 0xDu;
-	switch (scene_step)
+	game->current_game_mode = 0xDu;
+	switch (game->scene_step)
 	{
 	case 0:
 	case 3:
-		scene_timer = 0xB4;
-		event_0d_active = 0xFFu;
-		players_frozen = 0xFFu;
-		scene_step++;
+		game->scene_timer = 0xB4;
+		game->event_0d_active = 0xFFu;
+		game->players_frozen = 0xFFu;
+		game->scene_step++;
 		break;
 	case 1:
 	case 2:
 		break;
-	default:
-		invalid_jump(0x946A8u + scene_step * 2u);
 	}
-	if (scene_step != 2u)
+	if (game->scene_step == 2u)
 	{
-		event_0d_timer = scene_timer;
-		scene_timer = event_0d_timer - 1u;
-		if ((int16_t)event_0d_timer > 1)
-		{
-			find_nearby_floor_blocks(&ignored, &speed, p_speed_value, &ignored_2, p_count, &ignored_3, &object);
-			update_scroll(&position, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object);
-			update_stage_tile_layers(&ignored, &position, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object);
-			spawn_objects_by_type(&ignored, &position, &speed, p_speed_value, &ignored_2, p_count, &object);
-			spawn_ring_rows(&ignored, &position, &ignored_4, &object);
-			spawn_walls(&ignored, &position, &ignored_2, p_count, p_cycle, &object);
-			spawn_object_groups_2(&ignored, p_count, &object);
-			spawn_object_groups(&ignored, &position, &ignored_4, p_count, &object);
-			spawn_objects_by_handler(&ignored, &ignored_3, &object);
-			check_hits(&ignored, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-			check_walls(ignored);
-			check_platforms(&ignored, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-			if (scroll_position < 0xA00u)
-			{
-				return;
-			}
-			game_mode = 3u;
-			event_0d_active = 0u;
-			players_frozen = 0u;
-			scroll_mode = 7u;
-			return;
-		}
-		scene_step++;
+		game->scroll_mode = 0u;
+		game->scroll_speed = 0x1Cu;
 	}
-	scroll_mode = 0u;
-	scroll_speed = 0x1Cu;
+	else
+	{
+		event_0d_timer = game->scene_timer;
+		game->scene_timer = event_0d_timer - 1u;
+		if ((int16_t)event_0d_timer <= 1)
+		{
+			game->scene_step++;
+			game->scroll_mode = 0u;
+			game->scroll_speed = 0x1Cu;
+		}
+	}
 	find_nearby_floor_blocks(&ignored, &speed, p_speed_value, &ignored_2, p_count, &ignored_3, &object);
-	update_scroll(&position, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object);
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &speed, p_speed_value, &ignored_2, &made_count, &made_cycle, &ignored_3, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored, &position, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object);
-	spawn_objects_by_type(&ignored, &position, &speed, p_speed_value, &ignored_2, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &speed, p_speed_value, &ignored_2, p_count, &object);
 	spawn_ring_rows(&ignored, &position, &ignored_4, &object);
 	spawn_walls(&ignored, &position, &ignored_2, p_count, p_cycle, &object);
 	spawn_object_groups_2(&ignored, p_count, &object);
 	spawn_object_groups(&ignored, &position, &ignored_4, p_count, &object);
 	spawn_objects_by_handler(&ignored, &ignored_3, &object);
 	check_hits(&ignored, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-	check_walls(ignored);
+	check_walls((uint16_t)ignored);
 	check_platforms(&ignored, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-	if (scroll_position < 0xA00u)
+	if (game->scroll_position >= 0xA00u)
 	{
-		return;
+		game->game_mode = 3u;
+		game->event_0d_active = 0u;
+		game->players_frozen = 0u;
+		game->scroll_mode = 7u;
 	}
-	game_mode = 3u;
-	event_0d_active = 0u;
-	players_frozen = 0u;
-	scroll_mode = 7u;
 }
 
 /* Game mode 0x1A, stage 8's event at scroll 0x3100: set up on scene_step 0, then each
    event_1a_scroll_script entry gives the scroll its mode and speed once scroll_position reaches its
    position (an 0xFFFF one: once seesaw_launched is set and scene_timer runs out). The stage frame; game
    over with no player left; at scroll 0x6080 game_mode 3, scroll mode 7, speed 5. */
-void game_mode_event_1A(uint32_t pressed, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_1A(uint16_t pressed, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, scroll_script = 0;
+	struct object *ignored_object = NULL;
+	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 	uint16_t event_1a_timer = 0;
 
-	current_game_mode = 0x1Au;
-	if (scene_step == 0u)
+	game->current_game_mode = 0x1Au;
+	if (game->scene_step == 0u)
 	{
-		scene_step++;
-		player_1_sequence_step = 0u;
-		player_2_sequence_step = 0u;
-		player_3_sequence_step = 0u;
-		event_1a_scroll_mode = event_1a_first_scroll_mode;
-		event_1a_scroll_speed = event_1a_first_scroll_speed;
-		seesaw_launched = 0u;
-		scene_timer = 0x1E;
-		scene_object = 0xFFFFu;
+		game->scene_step++;
+		game->players[0].sequence_step = 0u;
+		game->players[1].sequence_step = 0u;
+		game->players[2].sequence_step = 0u;
+		game->event_1a_scroll_mode = event_1a_first_scroll_mode;
+		game->event_1a_scroll_speed = event_1a_first_scroll_speed;
+		game->seesaw_launched = 0u;
+		game->scene_timer = 0x1E;
+		game->scene_object = OBJECT_NONE;
 		object = event_1a_scroll_script_step_1_ADDRESS;
 	}
-	next_stage_slot_request = 0u;
+	game->next_stage_slot_request = 0u;
 	update_player_summary(&in_play_count, p_count, p_list_cursor, &object);
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) == 0u)
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) == 0u)
 	{
-		saved_game_mode = game_mode;
-		game_mode = 7u;
-		game_mode_timer = 0;
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
 		run_game_mode(pressed, position, in_play_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
-	scroll_script = event_1a_scroll_script_ADDRESS + scene_step * 3u * 2u;
-	if (scroll_position < EVENT_1A_SCROLL_STEP(scroll_script)->position)
+	object = event_1a_scroll_script_ADDRESS + game->scene_step * 3u * 2u;
+	if (game->scroll_position < EVENT_1A_SCROLL_STEP(object)->position)
 	{
-		if ((int16_t)EVENT_1A_SCROLL_STEP(scroll_script)->position < 0 && seesaw_launched != 0u)
+		if ((int16_t)EVENT_1A_SCROLL_STEP(object)->position < 0 && game->seesaw_launched != 0u)
 		{
-			event_1a_timer = scene_timer;
-			scene_timer = event_1a_timer - 1u;
+			event_1a_timer = game->scene_timer;
+			game->scene_timer = event_1a_timer - 1u;
 			if ((int16_t)event_1a_timer <= 1)
 			{
-				scene_timer = 0;
-				scroll_script += 2u;
-				event_1a_scroll_mode = EVENT_1A_SCROLL_STEP(scroll_script - 0x2u)->mode;
-				scroll_script += 2u;
-				event_1a_scroll_speed = EVENT_1A_SCROLL_STEP(scroll_script - 0x4u)->speed;
-				scene_step++;
-				scroll_script += 2u;
+				game->scene_timer = 0;
+				object += 2u;
+				game->event_1a_scroll_mode = EVENT_1A_SCROLL_STEP(object - 0x2u)->mode;
+				object += 2u;
+				game->event_1a_scroll_speed = EVENT_1A_SCROLL_STEP(object - 0x4u)->speed;
+				game->scene_step++;
+				object += 2u;
 			}
 		}
 	}
 	else
 	{
-		scroll_script += 2u;
-		event_1a_scroll_mode = EVENT_1A_SCROLL_STEP(scroll_script - 0x2u)->mode;
-		scroll_script += 2u;
-		event_1a_scroll_speed = EVENT_1A_SCROLL_STEP(scroll_script - 0x4u)->speed;
-		scene_step++;
-		scroll_script += 2u;
+		object += 2u;
+		game->event_1a_scroll_mode = EVENT_1A_SCROLL_STEP(object - 0x2u)->mode;
+		object += 2u;
+		game->event_1a_scroll_speed = EVENT_1A_SCROLL_STEP(object - 0x4u)->speed;
+		game->scene_step++;
+		object += 2u;
 	}
-	scroll_mode = event_1a_scroll_mode;
-	scroll_speed = event_1a_scroll_speed;
-	update_scroll(&position, &in_play_count, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &scroll_script);
-	update_stage_tile_layers(&ignored_3, &position, &in_play_count, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &scroll_script);
-	find_nearby_floor_blocks(&ignored_3, &in_play_count, p_speed_value, &ignored, p_count, &ignored_2, &scroll_script);
-	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_3, &position, &in_play_count, p_speed_value, &ignored, p_count, &scroll_script);
-	spawn_ring_rows(&ignored_3, &position, &ignored_4, &scroll_script);
-	spawn_walls(&ignored_3, &position, &ignored, p_count, p_cycle, &scroll_script);
-	spawn_object_groups_2(&ignored_3, p_count, &scroll_script);
-	spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &scroll_script);
-	spawn_objects_by_handler(&ignored_3, &ignored_2, &scroll_script);
-	ignored_3 = check_zones(ignored_3);
-	check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, &ignored_5);
-	check_walls(ignored_3);
-	check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_5);
-	if (scroll_position < 0x6080u)
+	game->scroll_mode = game->event_1a_scroll_mode;
+	game->scroll_speed = game->event_1a_scroll_speed;
 	{
-		return;
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &in_play_count, p_speed_value, &ignored, &made_count, &made_cycle, &ignored_2, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
 	}
-	game_mode = 3u;
-	scroll_speed_low = 5;
-	scroll_mode_low = 7u;
+	update_stage_tile_layers(&ignored_3, &position, &in_play_count, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
+	find_nearby_floor_blocks(&ignored_3, &in_play_count, p_speed_value, &ignored, p_count, &ignored_2, &object);
+	*p_speed_value = update_restart_point(*p_speed_value);
+	spawn_objects_by_type(&ignored_object, &position, &in_play_count, p_speed_value, &ignored, p_count, &object);
+	spawn_ring_rows(&ignored_3, &position, &ignored_4, &object);
+	spawn_walls(&ignored_3, &position, &ignored, p_count, p_cycle, &object);
+	spawn_object_groups_2(&ignored_3, p_count, &object);
+	spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &object);
+	spawn_objects_by_handler(&ignored_3, &ignored_2, &object);
+	check_zones((uint16_t)ignored_3);
+	check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, &ignored_5);
+	check_walls((uint16_t)ignored_3);
+	check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_5);
+	if (game->scroll_position >= 0x6080u)
+	{
+		game->game_mode = 3u;
+		game->scroll_speed_low = 5;
+		game->scroll_mode_low = 7u;
+	}
 }
 
 /* Game mode 0xF, which no code or stage event sets: by scene_step event_0f_start (also for step 3),
@@ -1452,8 +1551,8 @@ void game_mode_event_0F(uint32_t position, uint32_t speed, uint32_t object, uint
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 
-	current_game_mode = 0xFu;
-	switch (scene_step)
+	game->current_game_mode = 0xFu;
+	switch (game->scene_step)
 	{
 	case 0:
 		event_0f_start();
@@ -1467,15 +1566,22 @@ void game_mode_event_0F(uint32_t position, uint32_t speed, uint32_t object, uint
 	case 3:
 		event_0f_start();
 		break;
-	default:
-		invalid_jump(0x94606u + scene_step * 3u);
 	}
-	update_scroll(&position, &speed, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &speed, p_speed_value, &ignored, &made_count, &made_cycle, &ignored_2, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
 	spawn_walls(&ignored_3, &position, &ignored, p_count, p_cycle, &object);
 	check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, &ignored_5);
-	check_walls(ignored_3);
+	check_walls((uint16_t)ignored_3);
 	check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_5);
 }
 
@@ -1487,82 +1593,72 @@ void game_mode_event_10(uint32_t random_value, uint32_t object, uint32_t *p_roll
 {
 	uint32_t ignored = 0, ignored_2 = 0;
 
-	current_game_mode = 0x10u;
-	switch (scene_step)
+	game->current_game_mode = 0x10u;
+	switch (game->scene_step)
 	{
 	case 0:
 	case 4:
-		scene_step++;
-		scene_timer = 0;
-		scene_timer++;
+		game->scene_step++;
+		game->scene_timer = 0;
+		game->scene_timer++;
 		spawn_objects_by_handler(&ignored, p_list_cursor, &object);
-		if ((uint16_t)scene_timer == 0x168u)
-			stage_06_background_step = 3u;
+		if ((uint16_t)game->scene_timer == 0x168u)
+			game->stage_06_background_step = 3u;
 		update_stage_06_background(random_value, object, p_rolls_left, p_words_left, p_list_cursor);
-		if (scene_timer >= 0xF0 && scene_timer <= 0x12B && (scene_timer & 7u) == 0u)
+		if (game->scene_timer >= 0xF0 && game->scene_timer <= 0x12B && (game->scene_timer & 7u) == 0u)
 		{
-			mixer_sprite_control |= 0x8000u;
-			color_offset_red--;
-			color_offset_green--;
-			color_offset_blue--;
+			set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) | (0x8000u));
+			game->color_offset_red--;
+			game->color_offset_green--;
+			game->color_offset_blue--;
 		}
-		if (scene_timer < 0x1A4)
+		if (game->scene_timer >= 0x1A4)
 		{
-			return;
+			game->scene_step++;
+			game->stage_06_background_step = 5u;
 		}
-		scene_step++;
-		stage_06_background_step = 5u;
-		return;
+		break;
 	case 1:
-		scene_timer++;
+		game->scene_timer++;
 		spawn_objects_by_handler(&ignored, p_list_cursor, &object);
-		if ((uint16_t)scene_timer == 0x168u)
-			stage_06_background_step = 3u;
+		if ((uint16_t)game->scene_timer == 0x168u)
+			game->stage_06_background_step = 3u;
 		update_stage_06_background(random_value, object, p_rolls_left, p_words_left, p_list_cursor);
-		if (scene_timer >= 0xF0 && scene_timer <= 0x12B && (scene_timer & 7u) == 0u)
+		if (game->scene_timer >= 0xF0 && game->scene_timer <= 0x12B && (game->scene_timer & 7u) == 0u)
 		{
-			mixer_sprite_control |= 0x8000u;
-			color_offset_red--;
-			color_offset_green--;
-			color_offset_blue--;
+			set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) | (0x8000u));
+			game->color_offset_red--;
+			game->color_offset_green--;
+			game->color_offset_blue--;
 		}
-		if (scene_timer < 0x1A4)
+		if (game->scene_timer >= 0x1A4)
 		{
-			return;
+			game->scene_step++;
+			game->stage_06_background_step = 5u;
 		}
-		scene_step++;
-		stage_06_background_step = 5u;
 		return;
 	case 2:
-		scene_step++;
-		scene_timer = 0;
-		mixer_sprite_control &= ~0x8000u;
-		color_offset_red = 0u;
-		color_offset_green = 0u;
-		color_offset_blue = 0u;
-		scene_timer++;
+		game->scene_step++;
+		game->scene_timer = 0;
+		set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) & (~0x8000u));
+		game->color_offset_red = 0u;
+		game->color_offset_green = 0u;
+		game->color_offset_blue = 0u;
+		game->scene_timer++;
 		spawn_objects_by_handler(&ignored, &ignored_2, &object);
 		spawn_stage_06_lightning(p_list_cursor, &object);
 		update_stage_06_background(random_value, object, p_rolls_left, p_words_left, p_list_cursor);
-		if (scene_timer < 0x12C)
-		{
-			return;
-		}
-		game_mode = 2u;
-		return;
+		if (game->scene_timer >= 0x12C)
+			game->game_mode = 2u;
+		break;
 	case 3:
-		scene_timer++;
+		game->scene_timer++;
 		spawn_objects_by_handler(&ignored, &ignored_2, &object);
 		spawn_stage_06_lightning(p_list_cursor, &object);
 		update_stage_06_background(random_value, object, p_rolls_left, p_words_left, p_list_cursor);
-		if (scene_timer < 0x12C)
-		{
-			return;
-		}
-		game_mode = 2u;
+		if (game->scene_timer >= 0x12C)
+			game->game_mode = 2u;
 		return;
-	default:
-		invalid_jump(0x94510u + scene_step * 3u);
 	}
 }
 
@@ -1570,134 +1666,134 @@ void game_mode_event_10(uint32_t random_value, uint32_t object, uint32_t *p_roll
    where the scroll stops (scroll_mode 1) until every player is out of play or done drifting
    (drift_done); then a sign (kind 0xF at 0x644, 0x149E), event_12_fast_scroll cleared, scroll mode 7 and
    game_mode 3, run at once. */
-void game_mode_event_12(uint32_t pressed, uint32_t position, uint32_t done_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_12(uint32_t pressed, uint32_t position, uint32_t done_count, uint16_t next_scroll_position, struct player *object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
 	uint16_t kind = 0, x = 0, y = 0;
 	uint8_t event_12_status = 0;
 
-	current_game_mode = 0x12u;
-	if (scroll_position < 0x80B1u)
+	game->current_game_mode = 0x12u;
+	if (game->scroll_position < 0x80B1u)
 	{
-		if (scroll_position < 0x80B1u)
+		if (game->scroll_position < 0x80B1u)
 		{
-			event_12_stage_frame(pressed, position, done_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+			event_12_stage_frame((uint16_t)pressed, position, done_count, next_scroll_position, address_of(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 			return;
 		}
-		scroll_mode = 1u;
-		event_12_stage_frame(pressed, position, done_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+		game->scroll_mode = 1u;
+		event_12_stage_frame((uint16_t)pressed, position, done_count, next_scroll_position, address_of(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
 	done_count &= ~0xFFu;
-	object = PLAYER_BLOCK(1);
+	object = &game->players[0];
 	*p_list_cursor = player_status_ADDRESS;
 	*p_count = 3u;
 	do
 	{
 		event_12_status = mem_read8(*p_list_cursor);
 		(*p_list_cursor)++;
-		if (event_12_status != 0xFFu || PLAYER(object)->drift_done != 0u)
+		if (event_12_status != 0xFFu || object->drift_done != 0u)
 		{
 			done_count = (done_count & ~0xFFu) | (uint8_t)(done_count + 1u);
 		}
-		object += 0x200u;
+		object = object + 1;
 		(*p_count)--;
 	} while (*p_count != 0u);
 	if ((uint8_t)done_count != 3u)
 	{
-		if (scroll_position < 0x80B1u)
+		if (game->scroll_position < 0x80B1u)
 		{
-			event_12_stage_frame(pressed, position, done_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+			event_12_stage_frame((uint16_t)pressed, position, done_count, next_scroll_position, address_of(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 			return;
 		}
-		scroll_mode = 1u;
-		event_12_stage_frame(pressed, position, done_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+		game->scroll_mode = 1u;
+		event_12_stage_frame((uint16_t)pressed, position, done_count, next_scroll_position, address_of(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
 	x = 0x644u;
 	y = 0x149Eu;
 	kind = 0xFu;
 	*p_count = (*p_count & ~0xFFFFu) | 0x168u;
-	spawn_sign(x, y, kind, (uint16_t)*p_count, &pressed, &object);
-	event_12_fast_scroll = 0u;
-	scroll_mode = 7u;
-	game_mode = 3u;
-	run_game_mode(pressed, position, done_count, x, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+	{
+		uint32_t result_object = address_of(object);
+		spawn_sign(x, y, kind, (uint16_t)*p_count, &pressed, &result_object);
+		object = pointer_if_any(result_object);
+	}
+	game->event_12_fast_scroll = 0u;
+	game->scroll_mode = 7u;
+	game->game_mode = 3u;
+	run_game_mode((uint16_t)pressed, position, done_count, x, address_of(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 }
 
 /* Game mode 0x13, stage 9's event at scroll 0: the scroll held (scroll_mode 1) for 0x78 frames
    (scene_timer) while update_screen_wipe opens the screen, then scroll mode 0; event_12_stage_frame
    every frame, and from scroll_position 0x16AC game_mode 3, run at once. */
-void game_mode_event_13(uint32_t pressed, uint32_t position, uint32_t in_play_count, uint32_t edges_done, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_13(uint16_t pressed, uint32_t position, uint32_t in_play_count, uint32_t edges_done, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
 	uint32_t clip_bottom = 0, clip_right = 0, clip_top = 0;
 	uint16_t event_13_timer = 0;
 
-	current_game_mode = 0x13u;
-	switch (scene_step)
+	game->current_game_mode = 0x13u;
+	switch (game->scene_step)
 	{
 	case 0:
 	case 3:
-		scene_step++;
-		scene_timer = 0x78;
+		game->scene_step++;
+		game->scene_timer = 0x78;
 		break;
 	case 1:
 		break;
 	case 2:
-		if (scroll_position < 0x16ACu)
+		if (game->scroll_position < 0x16ACu)
 		{
 			event_12_stage_frame(pressed, position, in_play_count, (uint16_t)edges_done, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 			return;
 		}
-		game_mode = 3u;
+		game->game_mode = 3u;
 		run_game_mode(pressed, position, in_play_count, (uint16_t)edges_done, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
-	default:
-		invalid_jump(0x943A5u + scene_step * 2u);
 	}
-	scroll_mode = 1u;
-	event_13_timer = scene_timer;
-	scene_timer = event_13_timer - 1u;
-	if ((int16_t)event_13_timer > 1)
+	game->scroll_mode = 1u;
+	event_13_timer = game->scene_timer;
+	game->scene_timer = event_13_timer - 1u;
+	if ((int16_t)event_13_timer <= 1)
 	{
-		update_screen_wipe(&clip_right, &clip_top, &clip_bottom, &edges_done);
-		event_12_stage_frame(clip_right, clip_top, clip_bottom, (uint16_t)edges_done, object, p_speed_value, p_count, p_cycle, p_list_cursor);
-		return;
+		game->scene_step++;
+		game->scroll_mode = 0u;
 	}
-	scene_step++;
-	scroll_mode = 0u;
 	update_screen_wipe(&clip_right, &clip_top, &clip_bottom, &edges_done);
-	event_12_stage_frame(clip_right, clip_top, clip_bottom, (uint16_t)edges_done, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+	event_12_stage_frame((uint16_t)clip_right, clip_top, clip_bottom, (uint16_t)edges_done, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 }
 
 /* Game mode 0x14, stage 9's event at scroll 0x1800, the scroll stopped: once a player is in play and
    none in state 0x25 has yet to bounce (sequence_bounced), it spawns an icicle dropper and Eggman's
    speech, and 0x12C frames later scroll mode 7 and game_mode 3; a sign (kind 0xE) at scene_timer 0x3C.
    The stage frame; game over with no player left. */
-void game_mode_event_14(uint32_t pressed, uint32_t position, uint32_t unbounced_count, uint16_t x, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_14(uint32_t pressed, uint32_t position, uint32_t unbounced_count, uint16_t x, struct object *object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
 	uint8_t playing_count = 0;
 	uint16_t kind = 0, y = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0;
+	uint32_t object_2 = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0;
+	struct object *ignored_object = NULL;
 	uint8_t event_14_status = 0;
 	uint16_t event_14_timer = 0;
 
-	current_game_mode = 0x14u;
-	switch (scene_step)
+	game->current_game_mode = 0x14u;
+	switch (game->scene_step)
 	{
 	case 0:
 	case 3:
-		scene_step++;
+		game->scene_step++;
 		break;
 	case 1:
 		unbounced_count &= ~0xFFu;
 		playing_count = 3u;
 		*p_list_cursor = PLAYER_BLOCK(1);
-		object = player_status_ADDRESS;
+		object = pointer_to(player_status_ADDRESS);
 		*p_count = 3u;
 		do
 		{
-			event_14_status = mem_read8(object);
-			object++;
+			event_14_status = mem_read8(address_of(object));
+			object = pointer_to(address_of(object) + 1u);
 			if (event_14_status == 0xFFu)
 			{
 				if (PLAYER(*p_list_cursor)->state == 0x25u && PLAYER(*p_list_cursor)->sequence_bounced == 0u)
@@ -1708,229 +1804,252 @@ void game_mode_event_14(uint32_t pressed, uint32_t position, uint32_t unbounced_
 			*p_list_cursor += 0x200u;
 			(*p_count)--;
 		} while (*p_count != 0u);
-		if (playing_count != 0u && (uint8_t)unbounced_count == 0u && free_object_stack >= 2)
+		if (playing_count != 0u && (uint8_t)unbounced_count == 0u && game->free_object_stack >= 2)
 		{
-			scene_step++;
+			game->scene_step++;
 			allocate_object_outside_loop(&ignored, &object);
-			OBJECT(object)->sprite_frame = 0u;
-			OBJECT(object)->handler = icicle_dropper_start_ADDRESS;
+			object->sprite_frame = 0u;
+			object_set_handler(object, FUNCTION_icicle_dropper_start);
 			allocate_object_outside_loop(&ignored, &object);
-			OBJECT(object)->sprite_frame = 2u;
-			OBJECT(object)->handler = eggman_speech_start_ADDRESS;
-			scene_timer = 0x12C;
-			event_14_timer = scene_timer;
-			scene_timer = event_14_timer - 1u;
+			object->sprite_frame = 2u;
+			object_set_handler(object, FUNCTION_eggman_speech_start);
+			game->scene_timer = 0x12C;
+			event_14_timer = game->scene_timer;
+			game->scene_timer = event_14_timer - 1u;
 			if ((int16_t)event_14_timer <= 1)
 			{
-				scroll_mode = 7u;
-				game_mode = 3u;
-				run_game_mode(pressed, position, unbounced_count, x, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+				game->scroll_mode = 7u;
+				game->game_mode = 3u;
+				run_game_mode((uint16_t)pressed, position, unbounced_count, x, address_of(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 				return;
 			}
 		}
 		break;
 	case 2:
-		event_14_timer = scene_timer;
-		scene_timer = event_14_timer - 1u;
+		event_14_timer = game->scene_timer;
+		game->scene_timer = event_14_timer - 1u;
 		if ((int16_t)event_14_timer <= 1)
 		{
-			scroll_mode = 7u;
-			game_mode = 3u;
-			run_game_mode(pressed, position, unbounced_count, x, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+			game->scroll_mode = 7u;
+			game->game_mode = 3u;
+			run_game_mode((uint16_t)pressed, position, unbounced_count, x, address_of(object), p_speed_value, p_count, p_cycle, p_list_cursor);
 			return;
 		}
 		break;
-	default:
-		invalid_jump(0x94253u + scene_step * 3u);
 	}
-	if ((uint16_t)scene_timer == 0x3Cu)
+	if ((uint16_t)game->scene_timer == 0x3Cu)
 	{
 		x = 0xFDEFu;
 		y = 0xAF0u;
 		kind = 0xEu;
 		*p_count = (*p_count & ~0xFFFFu) | 0x28u;
-		spawn_sign(x, y, kind, (uint16_t)*p_count, &pressed, &object);
+		{
+			uint32_t result_object = address_of(object);
+			spawn_sign(x, y, kind, (uint16_t)*p_count, &pressed, &result_object);
+			object = pointer_if_any(result_object);
+		}
 	}
-	update_player_summary(&unbounced_count, p_count, p_list_cursor, &object);
-	scroll_mode = 1u;
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) == 0u)
+	object_2 = address_of(object);
+	update_player_summary(&unbounced_count, p_count, p_list_cursor, &object_2);
+	game->scroll_mode = 1u;
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) == 0u)
 	{
-		saved_game_mode = game_mode;
-		game_mode = 7u;
-		game_mode_timer = 0;
-		run_game_mode(pressed, position, unbounced_count, x, object, p_speed_value, p_count, p_cycle, p_list_cursor);
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
+		run_game_mode((uint16_t)pressed, position, unbounced_count, x, object_2, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
-	update_scroll(&position, &unbounced_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object);
-	update_stage_tile_layers(&ignored_4, &position, &unbounced_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object);
-	find_nearby_floor_blocks(&ignored_4, &unbounced_count, p_speed_value, &ignored_2, p_count, &ignored_3, &object);
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &unbounced_count, p_speed_value, &ignored_2, &made_count, &made_cycle, &ignored_3, &object_2, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
+	update_stage_tile_layers(&ignored_4, &position, &unbounced_count, p_speed_value, &ignored_2, p_count, p_cycle, &ignored_3, &object_2);
+	find_nearby_floor_blocks(&ignored_4, &unbounced_count, p_speed_value, &ignored_2, p_count, &ignored_3, &object_2);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_4, &position, &unbounced_count, p_speed_value, &ignored_2, p_count, &object);
-	spawn_ring_rows(&ignored_4, &position, &ignored_5, &object);
-	spawn_walls(&ignored_4, &position, &ignored_2, p_count, p_cycle, &object);
-	spawn_object_groups_2(&ignored_4, p_count, &object);
-	spawn_object_groups(&ignored_4, &position, &ignored_5, p_count, &object);
-	spawn_objects_by_handler(&ignored_4, &ignored_3, &object);
-	ignored_4 = check_zones(ignored_4);
+	spawn_objects_by_type(&ignored_object, &position, &unbounced_count, p_speed_value, &ignored_2, p_count, &object_2);
+	spawn_ring_rows(&ignored_4, &position, &ignored_5, &object_2);
+	spawn_walls(&ignored_4, &position, &ignored_2, p_count, p_cycle, &object_2);
+	spawn_object_groups_2(&ignored_4, p_count, &object_2);
+	spawn_object_groups(&ignored_4, &position, &ignored_5, p_count, &object_2);
+	spawn_objects_by_handler(&ignored_4, &ignored_3, &object_2);
+	check_zones((uint16_t)ignored_4);
 	check_hits(&ignored_4, &position, &ignored_5, p_speed_value, &ignored_2, p_count, &ignored_6);
-	check_walls(ignored_4);
+	check_walls((uint16_t)ignored_4);
 	check_platforms(&ignored_4, &ignored_7, &ignored_5, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_6);
 }
 
 /* Game mode 0x15, stage 3's event at scroll 0xA360: the stage frame with the scroll stopped (scroll_mode
    1) until check_stage_clear changes game_mode (run at once); game over with no player left. */
-void game_mode_event_15(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_15(uint16_t pressed, uint32_t position, uint32_t speed, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 
-	current_game_mode = 0x15u;
-	next_stage_slot_request = 0u;
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) == 0u)
+	game->current_game_mode = 0x15u;
+	game->next_stage_slot_request = 0u;
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) == 0u)
 	{
-		saved_game_mode = game_mode;
-		game_mode = 7u;
-		game_mode_timer = 0;
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
 		run_game_mode(pressed, position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
 	check_stage_clear(p_count, p_list_cursor, &object);
-	if (game_mode != 0x15u)
+	if (game->game_mode != 0x15u)
 	{
 		run_game_mode(pressed, position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
-	scroll_mode = 1u;
-	update_scroll(&position, &speed, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
+	game->scroll_mode = 1u;
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &speed, p_speed_value, &ignored, &made_count, &made_cycle, &ignored_2, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_3, &position, &speed, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
 	find_nearby_floor_blocks(&ignored_3, &speed, p_speed_value, &ignored, p_count, &ignored_2, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_3, &position, &speed, p_speed_value, &ignored, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &speed, p_speed_value, &ignored, p_count, &object);
 	spawn_ring_rows(&ignored_3, &position, &ignored_4, &object);
 	spawn_walls(&ignored_3, &position, &ignored, p_count, p_cycle, &object);
 	spawn_object_groups_2(&ignored_3, p_count, &object);
 	spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &object);
 	spawn_objects_by_handler(&ignored_3, &ignored_2, &object);
-	ignored_3 = check_zones(ignored_3);
+	check_zones((uint16_t)ignored_3);
 	check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, &ignored_5);
-	check_walls(ignored_3);
+	check_walls((uint16_t)ignored_3);
 	check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_5);
 }
 
 /* Game mode 0x16, stage 3's event at scroll 0x1B80 and 0x8610: the stage frame without the scroll or
    tile updates until scroll_resume_request is set, then scroll mode 7 and game_mode 3; game over with no
    player left. */
-void game_mode_event_16(uint32_t box_edge, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_16(uint16_t box_edge, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 
-	current_game_mode = 0x16u;
+	game->current_game_mode = 0x16u;
 	update_player_summary(&in_play_count, p_count, p_list_cursor, &object);
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) == 0u)
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) == 0u)
 	{
-		saved_game_mode = game_mode;
-		game_mode = 7u;
-		game_mode_timer = 0;
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
 		run_game_mode(box_edge, position, in_play_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
-	find_nearby_floor_blocks(&box_edge, &in_play_count, p_speed_value, &ignored, p_count, &ignored_2, &object);
+	find_nearby_floor_blocks(&ignored, &in_play_count, p_speed_value, &ignored_2, p_count, &ignored_3, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&box_edge, &position, &in_play_count, p_speed_value, &ignored, p_count, &object);
-	spawn_ring_rows(&box_edge, &position, &ignored_3, &object);
-	spawn_walls(&box_edge, &position, &ignored, p_count, p_cycle, &object);
-	spawn_object_groups_2(&box_edge, p_count, &object);
-	spawn_object_groups(&box_edge, &position, &ignored_3, p_count, &object);
-	spawn_objects_by_handler(&box_edge, &ignored_2, &object);
-	box_edge = check_zones(box_edge);
-	check_hits(&box_edge, &position, &ignored_3, p_speed_value, &ignored, p_count, &ignored_4);
-	check_walls(box_edge);
-	check_platforms(&ignored_5, &ignored_6, &ignored_3, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_4);
-	if (scroll_resume_request == 0u)
+	spawn_objects_by_type(&ignored_object, &position, &in_play_count, p_speed_value, &ignored_2, p_count, &object);
+	spawn_ring_rows(&ignored, &position, &ignored_4, &object);
+	spawn_walls(&ignored, &position, &ignored_2, p_count, p_cycle, &object);
+	spawn_object_groups_2(&ignored, p_count, &object);
+	spawn_object_groups(&ignored, &position, &ignored_4, p_count, &object);
+	spawn_objects_by_handler(&ignored, &ignored_3, &object);
+	check_zones((uint16_t)ignored);
+	check_hits(&ignored, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
+	check_walls((uint16_t)ignored);
+	check_platforms(&ignored, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
+	if (game->scroll_resume_request != 0u)
 	{
-		return;
+		game->scroll_resume_request = 0u;
+		game->scroll_mode = 7u;
+		game->game_mode = 3u;
 	}
-	scroll_resume_request = 0u;
-	scroll_mode = 7u;
-	game_mode = 3u;
 }
 
 /* Game mode 0x18, the last stage's (0x11) event at scroll 0: the ending (update_ending). */
 void game_mode_event_18(uint32_t position, uint32_t speed, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
-	current_game_mode = 0x18u;
+	game->current_game_mode = 0x18u;
 	update_ending(position, speed, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 }
 
 /* Game mode 0x19, stage 0x10's event at scroll 0xC80: update_player_summary (game over with no player
    left); a player in play whose x passes 0x17C sets barred_gate_closing; then
    event_19_check_rope_bridge. */
-void game_mode_event_19(uint32_t pressed, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_19(uint16_t pressed, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
-	uint32_t player_block = 0, player_object = 0, status_cursor = 0;
+	uint32_t status_cursor = 0;
+	struct object *player_object = NULL;
+	struct player *player_block = NULL;
 	uint8_t event_19_status = 0;
 
-	current_game_mode = 0x19u;
-	current_game_mode = 0x19u;
-	next_stage_slot_request = 0u;
+	game->current_game_mode = 0x19u;
+	game->current_game_mode = 0x19u;
+	game->next_stage_slot_request = 0u;
 	update_player_summary(&in_play_count, p_count, p_list_cursor, &object);
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) == 0u)
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) == 0u)
 	{
-		saved_game_mode = game_mode;
-		game_mode = 7u;
-		game_mode_timer = 0;
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
 		run_game_mode(pressed, position, in_play_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
 	status_cursor = player_status_ADDRESS;
-	player_object = player_status_ADDRESS;
-	player_block = PLAYER_BLOCK(1);
+	player_object = pointer_to(player_status_ADDRESS);
+	player_block = &game->players[0];
 	*p_count = 3u;
-	for (;;)
+	do
 	{
 		event_19_status = mem_read8(status_cursor);
 		status_cursor++;
 		if (event_19_status == 0xFFu)
 		{
-			player_object = LINKED(player_object, PLAYER(player_block)->object);
-			if (OBJECT(player_object)->x_int > 0x17C)
-				break;
+			player_object = player_linked_object(player_block);
+			if (player_object->x_int > 0x17C)
+			{
+				game->barred_gate_closing = 0xFFu;
+				event_19_check_rope_bridge(position, in_play_count, address_of(player_block), p_speed_value, p_count, p_cycle, p_list_cursor);
+				return;
+			}
 		}
 		(*p_count)--;
-		player_block += 0x200u;
-		if (*p_count == 0u)
-		{
-			event_19_check_rope_bridge(position, in_play_count, player_block, p_speed_value, p_count, p_cycle, p_list_cursor);
-			return;
-		}
-	}
-	barred_gate_closing = 0xFFu;
-	event_19_check_rope_bridge(position, in_play_count, player_block, p_speed_value, p_count, p_cycle, p_list_cursor);
+		player_block = player_block + 1;
+	} while (*p_count != 0u);
+	event_19_check_rope_bridge(position, in_play_count, address_of(player_block), p_speed_value, p_count, p_cycle, p_list_cursor);
 }
 
 /* Game mode 0x1C, stage 8's riding event at scroll 0x7A8D: by scene_step event_1c_follow (steps 0, 1 and
    4), event_1c_stop, event_1c_scroll; the stage frame; game over with no player left; at scroll_position
    0x84A0 game_mode 3 at scroll speed 5, and bridge_0_plank_count 0. */
-void game_mode_event_1C(uint32_t pressed, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_1C(uint16_t pressed, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 
-	current_game_mode = 0x1Cu;
-	if (scene_step == 0u)
+	game->current_game_mode = 0x1Cu;
+	if (game->scene_step == 0u)
 	{
-		scene_step = 1u;
-		event_1c_riding = 0u;
+		game->scene_step = 1u;
+		game->event_1c_riding = 0u;
 	}
-	next_stage_slot_request = 0u;
+	game->next_stage_slot_request = 0u;
 	update_player_summary(&in_play_count, p_count, p_list_cursor, &object);
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) == 0u)
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) == 0u)
 	{
-		saved_game_mode = game_mode;
-		game_mode = 7u;
-		game_mode_timer = 0;
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
 		run_game_mode(pressed, position, in_play_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
-	switch (scene_step)
+	switch (game->scene_step)
 	{
 	case 0:
 		event_1c_follow();
@@ -1947,142 +2066,154 @@ void game_mode_event_1C(uint32_t pressed, uint32_t position, uint32_t in_play_co
 	case 4:
 		event_1c_follow();
 		break;
-	default:
-		invalid_jump(0x9510Eu + scene_step * 2u);
 	}
-	update_scroll(&position, &in_play_count, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &in_play_count, p_speed_value, &ignored, &made_count, &made_cycle, &ignored_2, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_3, &position, &in_play_count, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
 	find_nearby_floor_blocks(&ignored_3, &in_play_count, p_speed_value, &ignored, p_count, &ignored_2, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_3, &position, &in_play_count, p_speed_value, &ignored, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &in_play_count, p_speed_value, &ignored, p_count, &object);
 	spawn_ring_rows(&ignored_3, &position, &ignored_4, &object);
 	spawn_walls(&ignored_3, &position, &ignored, p_count, p_cycle, &object);
 	spawn_object_groups_2(&ignored_3, p_count, &object);
 	spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &object);
 	spawn_objects_by_handler(&ignored_3, &ignored_2, &object);
-	ignored_3 = check_zones(ignored_3);
+	check_zones((uint16_t)ignored_3);
 	check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, &ignored_5);
-	check_walls(ignored_3);
+	check_walls((uint16_t)ignored_3);
 	check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &ignored_5);
-	if (scroll_position < 0x84A0u)
+	if (game->scroll_position >= 0x84A0u)
 	{
-		return;
+		game->game_mode = 3u;
+		game->scroll_speed_low = 5;
+		game->bridge_0_plank_count = 0u;
 	}
-	game_mode = 3u;
-	scroll_speed_low = 5;
-	bridge_0_plank_count = 0u;
 }
 
 /* Game mode 0x1F, stage 0xB's escape at scroll 0xF00: start_escape_countdown once; the stage frame after
    check_stage_clear (game over with no player left); with escape_started the alarm (flash, shake, sounds
    0xF and 0x7C, 0x7C again at 0x30C); the countdown runs until all have finished (the swap loop marks
    player 1's byte for player 3); at escape_seconds 0 YOU FAILED (0x20). */
-void game_mode_event_1F(uint32_t pressed, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void game_mode_event_1F(uint16_t pressed, uint32_t position, uint32_t in_play_count, uint16_t next_scroll_position, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
 {
+	struct object *ignored_object = NULL;
+	uint32_t list_cursor = *p_list_cursor;
 	uint8_t sound_id = 0;
-	uint32_t exit_status_cursor = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
+	uint32_t exit_status_cursor = 0, finished_flags = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
 
-	current_game_mode = 0x1Fu;
-	if (scene_step == 0u)
+	game->current_game_mode = 0x1Fu;
+	if (game->scene_step == 0u)
 	{
-		scene_step = 0xFFu;
-		unused_escape_byte = 0u;
-		escape_alarm_timer = 0u;
+		game->scene_step = 0xFFu;
+		game->unused_escape_byte = 0u;
+		game->escape_alarm_timer = 0u;
 		start_escape_countdown(&position, p_count, &object);
 	}
-	next_stage_slot_request = 0u;
-	update_player_summary(&in_play_count, p_count, p_list_cursor, &object);
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) == 0u)
+	game->next_stage_slot_request = 0u;
+	update_player_summary(&in_play_count, p_count, &list_cursor, &object);
+	if ((game->player_status[0] | game->player_2_status | game->player_3_status | game->player_status_spare) == 0u)
 	{
-		saved_game_mode = game_mode;
-		game_mode = 7u;
-		game_mode_timer = 0;
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = 7u;
+		game->game_mode_timer = 0;
+		*p_list_cursor = list_cursor;
 		run_game_mode(pressed, position, in_play_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
-	check_stage_clear(p_count, p_list_cursor, &object);
-	if (game_mode != 0x1Fu)
+	check_stage_clear(p_count, &list_cursor, &object);
+	if (game->game_mode != 0x1Fu)
 	{
+		*p_list_cursor = list_cursor;
 		run_game_mode(pressed, position, in_play_count, next_scroll_position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
 		return;
 	}
-	update_scroll(&position, &in_play_count, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
+	{
+		struct object unwritten;
+		struct object *made_count = &unwritten;
+		struct object *made_cycle = &unwritten;
+		update_scroll(&position, &in_play_count, p_speed_value, &ignored, &made_count, &made_cycle, &ignored_2, &object, &r14);
+		if (made_count != &unwritten)
+			*p_count = address_of(made_count);
+		if (made_cycle != &unwritten)
+			*p_cycle = address_of(made_cycle);
+	}
 	update_stage_tile_layers(&ignored_3, &position, &in_play_count, p_speed_value, &ignored, p_count, p_cycle, &ignored_2, &object);
 	find_nearby_floor_blocks(&ignored_3, &in_play_count, p_speed_value, &ignored, p_count, &ignored_2, &object);
 	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored_3, &position, &in_play_count, p_speed_value, &ignored, p_count, &object);
+	spawn_objects_by_type(&ignored_object, &position, &in_play_count, p_speed_value, &ignored, p_count, &object);
 	spawn_ring_rows(&ignored_3, &position, &ignored_4, &object);
 	spawn_walls(&ignored_3, &position, &ignored, p_count, p_cycle, &object);
 	spawn_object_groups_2(&ignored_3, p_count, &object);
 	spawn_object_groups(&ignored_3, &position, &ignored_4, p_count, &object);
 	spawn_objects_by_handler(&ignored_3, &ignored_2, &object);
-	ignored_3 = check_zones(ignored_3);
+	check_zones((uint16_t)ignored_3);
 	check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored, p_count, &object);
-	check_walls(ignored_3);
-	check_platforms(&ignored_3, &ignored_5, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, p_list_cursor, &object);
-	if (escape_started != 0u)
+	check_walls((uint16_t)ignored_3);
+	check_platforms(&ignored_3, &ignored_5, &ignored_4, p_speed_value, &ignored, p_count, p_cycle, &finished_flags, &object);
+	if (game->escape_started != 0u)
 	{
-		escape_alarm_timer++;
-		if (escape_alarm_timer == 0x30Cu)
+		game->escape_alarm_timer++;
+		if (game->escape_alarm_timer == 0x30Cu)
 		{
 			sound_id = 0x7Cu;
 			play_sound(sound_id, &ignored_3, &ignored_5);
 		}
-		else if (escape_alarm_timer == 1u)
+		else if (game->escape_alarm_timer == 1u)
 		{
 			start_escape_alarm_flash(object);
-			camera_shake_active = 1u;
+			game->camera_shake_active = 1u;
 			sound_id = 0xFu;
 			play_sound(sound_id, &ignored_3, &ignored_5);
 			sound_id = 0x7Cu;
 			play_sound(sound_id, &ignored_3, &ignored_5);
 		}
 	}
-	if (stage_exit_started == 0u)
+	if (game->stage_exit_started == 0u)
 	{
-		if (no_player_in_play == 0u)
+		if (game->no_player_in_play == 0u)
 			update_escape_countdown();
 	}
 	else
 	{
 		exit_status_cursor = player_status_ADDRESS;
-		*p_list_cursor = (players_finished[0] | ((uint32_t)players_finished[1] << 8u) | ((uint32_t)players_finished[2] << 16u) | ((uint32_t)goal_unlocked << 24u));
+		finished_flags = (game->players_finished[0] | ((uint32_t)game->players_finished[1] << 8u) | ((uint32_t)game->players_finished[2] << 16u) | ((uint32_t)game->goal_unlocked << 24u));
 		*p_count = (*p_count & ~0xFFu) | 3u;
 		do
 		{
 			if ((int8_t)mem_read8(exit_status_cursor) >= 0)
-				*p_list_cursor = (*p_list_cursor & ~0xFFu) | 0xFFu;
-			*p_list_cursor = (*p_list_cursor & ~0xFFFFu) | (uint16_t)((*p_list_cursor << 8) | ((uint16_t)*p_list_cursor >> 8));
+				finished_flags = (finished_flags & ~0xFFu) | 0xFFu;
+			finished_flags = (finished_flags & ~0xFFFFu) | (uint16_t)((finished_flags << 8) | ((uint16_t)finished_flags >> 8));
 			exit_status_cursor++;
 			(*p_count)--;
 		} while (*p_count != 0u);
-		if (*p_list_cursor != 0xFFFFFFFFu)
+		if (finished_flags != 0xFFFFFFFFu)
 		{
-			if (no_player_in_play == 0u)
+			if (game->no_player_in_play == 0u)
 				update_escape_countdown();
-			if (escape_seconds != 0u)
-			{
-				return;
-			}
-			game_mode = 0x20u;
-			game_mode_timer = 0;
-			return;
 		}
 	}
-	if (escape_seconds != 0u)
+	if (game->escape_seconds == 0u)
 	{
-		return;
+		game->game_mode = 0x20u;
+		game->game_mode_timer = 0;
 	}
-	game_mode = 0x20u;
-	game_mode_timer = 0;
+	*p_list_cursor = finished_flags;
 }
 
 /* The CLEARED banner, not drawn yet: once stage_name_shown is set it is revealed
    (stage_clear_banner_reveal). */
 void cleared_banner_wait(void)
 {
-	if (stage_name_shown != 0u)
-		OBJECT(current_object)->handler = stage_clear_banner_reveal_ADDRESS;
+	if (game->stage_name_shown != 0u)
+		object_set_handler(current_object, FUNCTION_stage_clear_banner_reveal);
 }
 
 /* Reveals a stage clear banner a step at a time (its animation), a sparkle 0x10 further along at each
@@ -2093,11 +2224,11 @@ void stage_clear_banner_reveal(void)
 	uint16_t sparkle_offset = 0;
 	uint32_t at_last_step = 0, ignored = 0, ignored_2 = 0;
 
-	if ((uint8_t)OBJECT(current_object)->animation_timer == OBJECT(current_object)->animation_speed)
+	if ((uint8_t)current_object->animation_timer == current_object->animation_speed)
 	{
-		sparkle_offset = OBJECT(current_object)->stage_clear_banner.sparkle_offset;
+		sparkle_offset = current_object->stage_clear_banner.sparkle_offset;
 		spawn_banner_sparkle(sparkle_offset);
-		OBJECT(current_object)->stage_clear_banner.sparkle_offset += 0x10u;
+		current_object->stage_clear_banner.sparkle_offset += 0x10u;
 	}
 	animate(&ignored, &ignored_2, &at_last_step);
 	if ((uint8_t)at_last_step == 0u)
@@ -2105,14 +2236,14 @@ void stage_clear_banner_reveal(void)
 		stage_clear_banner_hold();
 		return;
 	}
-	OBJECT(current_object)->handler = stage_clear_banner_hold_ADDRESS;
-	if ((OBJECT(current_object)->flags & 1u) != 0u)
+	object_set_handler(current_object, FUNCTION_stage_clear_banner_hold);
+	if ((current_object->flags & 1u) != 0u)
 	{
-		cleared_shown = 0xFFu;
+		game->cleared_shown = 0xFFu;
 		stage_clear_banner_hold();
 		return;
 	}
-	stage_name_shown = 0xFFu;
+	game->stage_name_shown = 0xFFu;
 	stage_clear_banner_hold();
 }
 
@@ -2123,85 +2254,88 @@ void stage_clear_banner_reveal(void)
 void stage_clear_banner_hold(void)
 {
 	uint8_t sound_id = 0;
-	uint32_t depth = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, object = 0;
+	uint32_t depth = 0, free_count = 0, ignored = 0, ignored_2 = 0;
+	struct object *object = NULL, *ignored_object = NULL;
 	uint16_t letters_left = 0;
 
-	if (banner_break == 0u)
+	if (game->banner_break == 0u)
 	{
-		if ((int8_t)OBJECT(current_object)->animation_frame < 0)
+		if ((int8_t)current_object->animation_frame < 0)
 			return;
 		depth = 0xFFu;
-		queue_sprite_at_depth(&ignored_3, &depth);
+		queue_sprite_at_depth(&ignored_object, &depth);
 		return;
 	}
 	sound_id = 0x1Bu;
 	play_sound(sound_id, &ignored, &ignored_2);
-	banner_letters_left = FRAME_ANIMATION(OBJECT(current_object)->animation)->last_frame;
-	banner_letter_offset_x = 8u;
+	game->banner_letters_left = object_animation(current_object)->last_frame;
+	game->banner_letter_offset_x = 8u;
 	object = current_object;
 	do
 	{
-		OBJECT(object)->sprite_flags = 0x1000u;
-		if ((temp_1 & 1u) != 0u)
-			OBJECT(object)->sprite_flags |= 0x80u;
-		OBJECT(object)->sprite_palette = 0x8980u;
-		OBJECT(object)->flags = 0u;
-		OBJECT(object)->handler = banner_letter_spin_ADDRESS;
-		OBJECT(object)->kind = (uint8_t)banner_letters_left;
-		OBJECT(object)->animation = banner_letter_animation_ADDRESS;
-		OBJECT(object)->animation_frame = 0xFFu;
-		OBJECT(object)->animation_timer = 0;
-		OBJECT(object)->animation_speed = 2u;
-		OBJECT(object)->screen_x = OBJECT(current_object)->screen_x;
-		OBJECT(object)->screen_x += banner_letter_offset_x;
-		banner_letter_offset_x += 0x10u;
-		OBJECT(object)->screen_y = OBJECT(current_object)->screen_y;
-		letters_left = banner_letters_left;
-		banner_letters_left = letters_left - 1u;
+		object->sprite_flags = 0x1000u;
+		if ((game->temp_1 & 1u) != 0u)
+			object->sprite_flags |= 0x80u;
+		object->sprite_palette = 0x8980u;
+		object->flags = 0u;
+		object_set_handler(object, FUNCTION_banner_letter_spin);
+		object->kind = (uint8_t)game->banner_letters_left;
+		object_set_animation(object, banner_letter_animation_data);
+		object->animation_frame = 0xFFu;
+		object->animation_timer = 0;
+		object->animation_speed = 2u;
+		object->screen_x = current_object->screen_x;
+		object->screen_x += game->banner_letter_offset_x;
+		game->banner_letter_offset_x += 0x10u;
+		object->screen_y = current_object->screen_y;
+		letters_left = game->banner_letters_left;
+		game->banner_letters_left = letters_left - 1u;
 		if ((int16_t)letters_left <= 1)
 			break;
 		allocate_object(&free_count, &object);
 	} while (free_count != 0u);
-	if ((int8_t)OBJECT(current_object)->animation_frame < 0)
+	if ((int8_t)current_object->animation_frame < 0)
 		return;
 	depth = 0xFFu;
-	queue_sprite_at_depth(&ignored_3, &depth);
+	queue_sprite_at_depth(&ignored_object, &depth);
 }
 
 /* Spawns a ring sparkle (ring_sparkle_animation, palette 0x81B0, handler banner_sparkle_animate)
    offset_x along the banner from its screen position. */
 void spawn_banner_sparkle(uint16_t offset_x)
 {
-	uint32_t free_count = 0, object = 0;
+	uint32_t free_count = 0;
+	struct object *object = NULL;
 
-	sparkle_offset_x = offset_x;
+	game->sparkle_offset_x = offset_x;
 	allocate_object(&free_count, &object);
 	if (free_count != 0u)
 	{
-		OBJECT(object)->sprite_flags = 0x1000u;
-		OBJECT(object)->sprite_palette = 0x81B0u;
-		OBJECT(object)->flags = 0u;
-		OBJECT(object)->handler = banner_sparkle_animate_ADDRESS;
-		OBJECT(object)->animation = ring_sparkle_animation_ADDRESS;
-		OBJECT(object)->animation_frame = 0xFFu;
-		OBJECT(object)->animation_timer = 0;
-		OBJECT(object)->animation_speed = 2u;
-		OBJECT(object)->screen_x = OBJECT(current_object)->screen_x;
-		OBJECT(object)->screen_x += sparkle_offset_x;
-		OBJECT(object)->screen_y = OBJECT(current_object)->screen_y;
+		object->sprite_flags = 0x1000u;
+		object->sprite_palette = 0x81B0u;
+		object->flags = 0u;
+		object_set_handler(object, FUNCTION_banner_sparkle_animate);
+		object_set_animation(object, ring_sparkle_animation_data);
+		object->animation_frame = 0xFFu;
+		object->animation_timer = 0;
+		object->animation_speed = 2u;
+		object->screen_x = current_object->screen_x;
+		object->screen_x += game->sparkle_offset_x;
+		object->screen_y = current_object->screen_y;
 	}
 }
 
 /* A banner sparkle: animates, queued at depth 0xFF, and is removed when its animation wraps. */
 void banner_sparkle_animate(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, wrapped = 0;
+	struct object *ignored_object = NULL;
+	uint32_t depth = 0, ignored = 0, ignored_2 = 0, wrapped = 0;
 
 	animate(&ignored, &wrapped, &ignored_2);
-	if ((uint8_t)wrapped == 0u)
+	if (wrapped == 0u)
 	{
 		depth = 0xFFu;
-		queue_sprite_at_depth(&ignored_3, &depth);
+		queue_sprite_at_depth(&ignored_object, &depth);
 		return;
 	}
 	delete_current_object();
@@ -2212,41 +2346,42 @@ void banner_sparkle_animate(void)
    (banner_sparkle_animation, y-flipped when kind bit 1 is set). */
 void banner_letter_spin(void)
 {
-	uint32_t depth = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, object = 0, wrapped = 0;
+	uint32_t depth = 0, free_count = 0, ignored = 0, ignored_2 = 0, wrapped = 0;
+	struct object *object = NULL, *ignored_object = NULL;
 
-	if (OBJECT(current_object)->animation_speed == (uint8_t)OBJECT(current_object)->animation_timer && OBJECT(current_object)->animation_frame == 0xCu && (OBJECT(current_object)->kind & 1u) != 0u)
+	if (current_object->animation_speed == (uint8_t)current_object->animation_timer && current_object->animation_frame == 0xCu && (current_object->kind & 1u) != 0u)
 	{
 		allocate_object(&free_count, &object);
 		if (free_count == 0u)
 		{
 			animate(&ignored, &wrapped, &ignored_2);
-			if ((uint8_t)wrapped == 0u)
+			if (wrapped == 0u)
 			{
 				depth = 0xFFu;
-				queue_sprite_at_depth(&ignored_3, &depth);
+				queue_sprite_at_depth(&ignored_object, &depth);
 				return;
 			}
 			delete_current_object();
 			return;
 		}
-		OBJECT(object)->sprite_flags = 0x1000u;
-		if ((OBJECT(current_object)->kind & 2u) != 0u)
-			OBJECT(object)->sprite_flags |= 0x80u;
-		OBJECT(object)->sprite_palette = 0x8990u;
-		OBJECT(object)->flags = 0u;
-		OBJECT(object)->handler = banner_sparkle_animate_ADDRESS;
-		OBJECT(object)->animation = banner_sparkle_animation_ADDRESS;
-		OBJECT(object)->animation_frame = 0xFFu;
-		OBJECT(object)->animation_timer = 0;
-		OBJECT(object)->animation_speed = 2u;
-		OBJECT(object)->screen_x = OBJECT(current_object)->screen_x;
-		OBJECT(object)->screen_y = OBJECT(current_object)->screen_y;
+		object->sprite_flags = 0x1000u;
+		if ((current_object->kind & 2u) != 0u)
+			object->sprite_flags |= 0x80u;
+		object->sprite_palette = 0x8990u;
+		object->flags = 0u;
+		object_set_handler(object, FUNCTION_banner_sparkle_animate);
+		object_set_animation(object, banner_sparkle_animation_data);
+		object->animation_frame = 0xFFu;
+		object->animation_timer = 0;
+		object->animation_speed = 2u;
+		object->screen_x = current_object->screen_x;
+		object->screen_y = current_object->screen_y;
 	}
 	animate(&ignored, &wrapped, &ignored_2);
-	if ((uint8_t)wrapped == 0u)
+	if (wrapped == 0u)
 	{
 		depth = 0xFFu;
-		queue_sprite_at_depth(&ignored_3, &depth);
+		queue_sprite_at_depth(&ignored_object, &depth);
 		return;
 	}
 	delete_current_object();
@@ -2260,6 +2395,7 @@ void apply_stage_layer_blending(uint32_t *p_layer_bit, uint32_t *p_count)
 {
 	uint16_t blend_mask = 0;
 	uint32_t count = 0, cursor = 0, layer_shadow = 0;
+	const uint8_t *cursor_2 = NULL;
 
 	cursor = mixer_text_blend_ADDRESS;
 	count = 7u;
@@ -2269,27 +2405,27 @@ void apply_stage_layer_blending(uint32_t *p_layer_bit, uint32_t *p_count)
 		cursor += 2u;
 		count--;
 	} while (count != 0u);
-	cursor = stage_layer_blending_ADDRESS + stage_layer_blending[stage];
-	if (LAYER_BLEND_LIST(cursor)->count != 0u)
+	cursor_2 = (const uint8_t *)stage_layer_blending_data + (int32_t)(stage_layer_blending[game->stage]);
+	if (((const struct layer_blend_list *)cursor_2)->count != 0u)
 	{
-		count = LAYER_BLEND_LIST(cursor)->count;
-		cursor++;
+		count = ((const struct layer_blend_list *)cursor_2)->count;
+		cursor_2++;
 		do
 		{
-			blend_mask = LAYER_BLEND_RECORD(cursor)->blend_mask;
-			cursor++;
-			*p_layer_bit = LAYER_BLEND_RECORD(cursor - 0x1u)->layer_bit;
-			cursor++;
-			layer_shadow = GAME_VARIABLES + LAYER_BLEND_RECORD(cursor - 0x2u)->shadow_offset;
+			blend_mask = ((const struct layer_blend_record *)cursor_2)->blend_mask;
+			cursor_2++;
+			*p_layer_bit = ((const struct layer_blend_record *)(cursor_2 - 0x1u))->layer_bit;
+			cursor_2++;
+			layer_shadow = GAME_VARIABLES + ((const struct layer_blend_record *)(cursor_2 - 0x2u))->shadow_offset;
 			mem_write16(layer_shadow, mem_read16(layer_shadow) & ~0x3Fu);
 			mem_write16(layer_shadow, mem_read16(layer_shadow) | blend_mask);
 			mem_write32(layer_shadow, mem_read32(layer_shadow) | shl32(1u, (int)(*p_layer_bit)));
-			mixer_blend &= ~0xF00u;
-			cursor += 2u;
-			mixer_blend |= LAYER_BLEND_RECORD(cursor - 0x4u)->blend_factor;
-			mixer_blend |= 0x800u;
+			game->mixer_blend &= ~0xF00u;
+			cursor_2 += 2u;
+			game->mixer_blend |= ((const struct layer_blend_record *)(cursor_2 - 0x4u))->blend_factor;
+			game->mixer_blend |= 0x800u;
 			count--;
-			cursor += 2u;
+			cursor_2 += 2u;
 		} while (count != 0u);
 	}
 	*p_count = count;
@@ -2306,7 +2442,7 @@ void check_stage_clear(uint32_t *p_count, uint32_t *p_finished_flag, uint32_t *p
 	uint32_t status = *p_status;
 	uint8_t next_game_mode = 0;
 
-	if (goal_scroll_position <= scroll_position && player_status_spare == 0u && stage_exit_started != 0u)
+	if (game->goal_scroll_position <= game->scroll_position && game->player_status_spare == 0u && game->stage_exit_started != 0u)
 	{
 		finished_flag = players_finished_ADDRESS;
 		status = player_status_ADDRESS;
@@ -2319,13 +2455,13 @@ void check_stage_clear(uint32_t *p_count, uint32_t *p_finished_flag, uint32_t *p
 			status++;
 			count--;
 		} while (count != 0u);
-		if ((players_finished[0] | ((uint32_t)players_finished[1] << 8u) | ((uint32_t)players_finished[2] << 16u) | ((uint32_t)goal_unlocked << 24u)) == 0xFFFFFFFFu)
+		if ((game->players_finished[0] | ((uint32_t)game->players_finished[1] << 8u) | ((uint32_t)game->players_finished[2] << 16u) | ((uint32_t)game->goal_unlocked << 24u)) == 0xFFFFFFFFu)
 		{
-			game_mode_timer = 0;
+			game->game_mode_timer = 0;
 			next_game_mode = 0x17u;
-			if (stage == 0xBu || stage == 0xCu || stage == 0xDu || stage == 0xEu || stage == 0xFu)
+			if (game->stage == 0xBu || game->stage == 0xCu || game->stage == 0xDu || game->stage == 0xEu || game->stage == 0xFu)
 				next_game_mode = 0x1Eu;
-			game_mode = next_game_mode;
+			game->game_mode = next_game_mode;
 		}
 	}
 	*p_count = count;
@@ -2334,7 +2470,7 @@ void check_stage_clear(uint32_t *p_count, uint32_t *p_finished_flag, uint32_t *p
 }
 
 /* Zeroes the three player blocks, 0x600 bytes from PLAYER_BLOCK(1); hands back 0. */
-uint32_t clear_player_blocks(void)
+uint16_t clear_player_blocks(void)
 {
 	uint32_t count = 0, dest = 0, fill_word = 0;
 
@@ -2369,27 +2505,27 @@ uint32_t clear_player_blocks(void)
    and grey_screen_ended is set for that one frame. */
 uint32_t update_grey_screen(void)
 {
-	uint32_t count = 0, player_block = 0;
+	uint32_t count = 0;
+	struct player *player_block = NULL;
 
-	grey_screen_ended = 0u;
-	player_block = 0x208200u;
+	game->grey_screen_ended = 0u;
 	count = 3u;
 	do
 	{
-		player_block += 0x200u;
+		player_block = &game->players[3u - count];
 		count--;
-	} while ((count != 0u) & (PLAYER(player_block)->grey_screen_request == 0u));
-	if (PLAYER(player_block)->grey_screen_request != 0u)
+	} while ((count != 0u) & (player_block->grey_screen_request == 0u));
+	if (player_block->grey_screen_request != 0u)
 	{
-		grey_screen_active = 0xFFu;
-		mixer_offset_select |= 0x1Eu;
+		game->grey_screen_active = 0xFFu;
+		game->mixer_offset_select |= 0x1Eu;
 		return count;
 	}
-	if (grey_screen_active != 0u)
+	if (game->grey_screen_active != 0u)
 	{
-		grey_screen_ended = 0xFFu;
-		grey_screen_active = 0u;
-		mixer_offset_select &= ~0x1Eu;
+		game->grey_screen_ended = 0xFFu;
+		game->grey_screen_active = 0u;
+		game->mixer_offset_select &= ~0x1Eu;
 	}
 	return count;
 }
@@ -2405,90 +2541,92 @@ void update_player_summary(uint32_t *p_in_play_count, uint32_t *p_count, uint32_
 	uint32_t cursor = *p_cursor;
 	uint32_t player_object = *p_player_object;
 	uint32_t zero = 0, negative = 0;
-	uint32_t object = 0, player_block = 0, players_left = 0, status_cursor = 0;
+	uint32_t players_left = 0, status_cursor = 0;
+	struct player *player_block = NULL;
 	uint8_t drop_in_status = 0, in_play_status = 0, status = 0;
 	uint32_t init_flags = 0;
 
-	init_flags = stage_init_flags;
-	stage_init_flags = init_flags | 0x800u;
+	init_flags = game->stage_init_flags;
+	game->stage_init_flags = init_flags | 0x800u;
 	if ((init_flags & 0x800u) == 0u)
-		unused_summary_byte = 0u;
-	player_dropping_in = 0u;
-	no_player_in_play = 0u;
-	player_mishap = 0u;
-	if (skip_player_summary != 0u)
-		return;
-	status_cursor = player_status_ADDRESS;
-	players_left = 3u;
-	do
+		game->unused_summary_byte = 0u;
+	game->player_dropping_in = 0u;
+	game->no_player_in_play = 0u;
+	game->player_mishap = 0u;
+	if (game->skip_player_summary == 0u)
 	{
-		drop_in_status = mem_read8(status_cursor);
-		zero = (uint8_t)(drop_in_status + 0x7Fu) == 0u;
-		status_cursor++;
-		players_left--;
-	} while ((players_left != 0u) & (drop_in_status != 0x81u));
-	if (zero == 0u)
-	{
-		if (player_dropping_in_before != 0u)
-			scroll_mode = saved_scroll_mode;
-	}
-	else
-	{
-		player_dropping_in = 0xFFu;
-		if (player_dropping_in_before == 0u || scroll_mode != 0u)
-			saved_scroll_mode = scroll_mode;
-		scroll_mode = 0u;
-		if (SCROLL_MODE_STEP(scroll_mode_script)[-1].mode != 0u)
-			scroll_speed_low = 5;
-	}
-	player_dropping_in_before = player_dropping_in;
-	status_cursor = player_status_ADDRESS;
-	players_left = 3u;
-	do
-	{
-		in_play_status = mem_read8(status_cursor);
-		negative = in_play_status >> 7;
-		status_cursor++;
-		players_left--;
-	} while ((players_left != 0u) & ((int8_t)in_play_status >= 0));
-	if (negative == 0u)
-		no_player_in_play = 0xFFu;
-	player_block = PLAYER_BLOCK(1);
-	object = PLAYER_BLOCK(1);
-	players_left = 3u;
-	for (;;)
-	{
-		object = LINKED(object, PLAYER(player_block)->object);
-		if ((OBJECT(object)->flags & 0x400u) != 0u || PLAYER(player_block)->mishap_flag == 0u)
+		status_cursor = player_status_ADDRESS;
+		players_left = 3u;
+		do
 		{
+			drop_in_status = mem_read8(status_cursor);
+			zero = (uint8_t)(drop_in_status + 0x7Fu) == 0u;
+			status_cursor++;
 			players_left--;
-			player_block += 0x200u;
-			if (players_left == 0u)
-				break;
-			continue;
+		} while ((players_left != 0u) & (drop_in_status != 0x81u));
+		if (zero == 0u)
+		{
+			if (game->player_dropping_in_before != 0u)
+				game->scroll_mode = game->saved_scroll_mode;
 		}
-		player_mishap = 0xFFu;
-		player_1_mishap_flag = 0u;
-		player_2_mishap_flag = 0u;
-		player_3_mishap_flag = 0u;
-		break;
+		else
+		{
+			game->player_dropping_in = 0xFFu;
+			if (game->player_dropping_in_before == 0u || game->scroll_mode != 0u)
+				game->saved_scroll_mode = game->scroll_mode;
+			game->scroll_mode = 0u;
+			if (game_scroll_mode_script(game)[-1].mode != 0u)
+				game->scroll_speed_low = 5;
+		}
+		game->player_dropping_in_before = game->player_dropping_in;
+		status_cursor = player_status_ADDRESS;
+		players_left = 3u;
+		do
+		{
+			in_play_status = mem_read8(status_cursor);
+			negative = in_play_status >> 7;
+			status_cursor++;
+			players_left--;
+		} while ((players_left != 0u) & ((int8_t)in_play_status >= 0));
+		if (negative == 0u)
+			game->no_player_in_play = 0xFFu;
+		player_block = &game->players[0];
+		player_object = PLAYER_BLOCK(1);
+		players_left = 3u;
+		for (;;)
+		{
+			player_object = LINKED(player_object, player_block->object);
+			if ((OBJECT(player_object)->flags & 0x400u) != 0u || player_block->mishap_flag == 0u)
+			{
+				players_left--;
+				player_block = player_block + 1;
+				if (players_left == 0u)
+					break;
+				continue;
+			}
+			game->player_mishap = 0xFFu;
+			game->players[0].mishap_flag = 0u;
+			game->players[1].mishap_flag = 0u;
+			game->players[2].mishap_flag = 0u;
+			break;
+		}
+		count = 3u;
+		in_play_count = 0u;
+		cursor = player_status_ADDRESS;
+		do
+		{
+			status = mem_read8(cursor);
+			cursor++;
+			if ((int8_t)status < 0)
+				in_play_count++;
+			count--;
+		} while (count != 0u);
+		game->players_in_play = in_play_count;
 	}
-	count = 3u;
-	in_play_count = 0u;
-	cursor = player_status_ADDRESS;
-	do
-	{
-		status = mem_read8(cursor);
-		cursor++;
-		if ((int8_t)status < 0)
-			in_play_count++;
-		count--;
-	} while (count != 0u);
-	players_in_play = in_play_count;
 	*p_in_play_count = (*p_in_play_count & 0xFFFFFF00u) | in_play_count;
 	*p_count = count;
 	*p_cursor = cursor;
-	*p_player_object = object;
+	*p_player_object = player_object;
 }
 
 /* When next_stage_slot_request is set, which nothing does (it is only ever cleared): keeps the floor
@@ -2498,28 +2636,31 @@ void update_player_summary(uint32_t *p_in_play_count, uint32_t *p_count, uint32_
 void continue_to_next_stage_slot(uint32_t *p_table_offset, uint32_t *p_link_record, uint32_t *p_block)
 {
 	uint32_t block = *p_block;
-	uint32_t current_stage = 0, from_block = 0, from_record = 0, link_point = 0, to_block = 0;
+	uint32_t current_stage = 0, from_block = 0, to_block = 0;
+	const struct floor_block *from_record = NULL;
+	const struct stage_link_point *link_point = NULL;
 
-	if (next_stage_slot_request == 0u)
-		return;
-	link_point = stage_link_points_ADDRESS + stage_link_points[stage];
-	from_block = STAGE_LINK_POINT(link_point)->from_block;
-	from_record = floor_blocks + 2u + from_block;
-	stage_link_from_block = from_block;
-	stage_link_from_x = FLOOR_BLOCK(from_record)->x_min;
-	stage_link_from_y = FLOOR_BLOCK(from_record)->y_min;
-	stage_link_from_height = FLOOR_BLOCK(from_record)->height;
-	current_stage = stage;
-	block = stage_floor_blocks_ADDRESS + stage_floor_blocks[(uint16_t)(current_stage + 1u)];
-	to_block = STAGE_LINK_POINT(link_point)->to_block;
-	block = block + 2u + to_block;
-	stage_link_to_block = to_block;
-	stage_link_to_x = FLOOR_BLOCK(block)->x_min;
-	stage_link_to_y = FLOOR_BLOCK(block)->y_min;
-	stage_link_to_height = FLOOR_BLOCK(block)->height;
-	stage++;
-	load_stage_map_pointers(p_table_offset, p_link_record);
-	stage_init_flags &= 0xFFFFFFF0u;
+	if (game->next_stage_slot_request != 0u)
+	{
+		link_point = record_at(stage_link_points_data, stage_link_points[game->stage]);
+		from_block = link_point->from_block;
+		from_record = rom_pointer(game->floor_blocks + 2u + from_block);
+		game->stage_link_from_block = from_block;
+		game->stage_link_from_x = from_record->x_min;
+		game->stage_link_from_y = from_record->y_min;
+		game->stage_link_from_height = from_record->height;
+		current_stage = game->stage;
+		block = stage_floor_blocks_ADDRESS + stage_floor_blocks[(uint16_t)(current_stage + 1u)];
+		to_block = link_point->to_block;
+		block = block + 2u + to_block;
+		game->stage_link_to_block = to_block;
+		game->stage_link_to_x = FLOOR_BLOCK(block)->x_min;
+		game->stage_link_to_y = FLOOR_BLOCK(block)->y_min;
+		game->stage_link_to_height = FLOOR_BLOCK(block)->height;
+		game->stage++;
+		load_stage_map_pointers(p_table_offset, p_link_record);
+		game->stage_init_flags &= 0xFFFFFFF0u;
+	}
 	*p_block = block;
 }
 
@@ -2530,12 +2671,12 @@ void load_stage_map_pointers(uint32_t *p_table_offset, uint32_t *p_bounds_list)
 {
 	uint32_t stage_index = 0;
 
-	current_restart_point = stage_restart_points_ADDRESS + stage_restart_points[stage];
-	stage_index = stage;
-	floor_blocks = stage_floor_blocks_ADDRESS + stage_floor_blocks[stage_index];
+	game_set_current_restart_point(game, record_at(stage_restart_points_data, stage_restart_points[game->stage]));
+	stage_index = game->stage;
+	game_set_floor_blocks(game, record_at(stage_floor_blocks_data, stage_floor_blocks[stage_index]));
 	*p_table_offset = stage_floor_block_bounds[stage_index];
 	*p_bounds_list = stage_floor_block_bounds_ADDRESS + *p_table_offset;
-	floor_block_bounds = *p_bounds_list;
+	game->floor_block_bounds = *p_bounds_list;
 }
 
 /* The stage's events: once scroll_position reaches the next (scroll position, game mode) record of
@@ -2547,25 +2688,25 @@ void run_stage_events(uint32_t *p_table_offset, uint32_t *p_event)
 	uint32_t event = 0;
 	uint32_t init_flags = 0;
 
-	init_flags = stage_init_flags;
-	stage_init_flags = init_flags | 0x100u;
+	init_flags = game->stage_init_flags;
+	game->stage_init_flags = init_flags | 0x100u;
 	if ((init_flags & 0x100u) == 0u)
 	{
-		*p_table_offset = stage_events[stage];
-		stage_event_cursor = stage_events_ADDRESS + *p_table_offset;
+		*p_table_offset = stage_events[game->stage];
+		game_set_stage_event_cursor(game, record_at(stage_events_data, *p_table_offset));
 	}
-	event = stage_event_cursor;
-	if (STAGE_EVENT(event)->position <= scroll_position)
+	event = game->stage_event_cursor;
+	if (STAGE_EVENT(event)->position <= game->scroll_position)
 	{
-		distance_past = (uint16_t)(scroll_position - STAGE_EVENT(event)->position);
+		distance_past = (uint16_t)(game->scroll_position - STAGE_EVENT(event)->position);
 		event += 2u;
-		if (stage == 0x11u || distance_past < 0x100u)
+		if (game->stage == 0x11u || distance_past < 0x100u)
 		{
-			game_mode = STAGE_EVENT(event - 0x2u)->next_game_mode;
-			scene_step = 0u;
-			scene_timer = 0;
+			game->game_mode = STAGE_EVENT(event - 0x2u)->next_game_mode;
+			game->scene_step = 0u;
+			game->scene_timer = 0;
 		}
-		stage_event_cursor += 4u;
+		game->stage_event_cursor += 4u;
 	}
 	*p_event = event;
 }
@@ -2576,7 +2717,7 @@ void reset_trackball_step(uint32_t player_number)
 {
 	uint32_t ignored = 0;
 
-	trackball_step_sums[player_number] = 0u;
+	game->trackball_step_sums[player_number] = 0u;
 	read_trackball_step(&player_number, &ignored);
 }
 
@@ -2588,18 +2729,20 @@ void read_trackball_step(uint32_t *p_player_number, uint32_t *p_trackball)
 	uint32_t player_number = *p_player_number;
 	uint16_t step = 0;
 	uint32_t step_sum = 0;
+	struct trackball_motion *trackball = NULL;
 
-	*p_trackball = trackball_1_x_ADDRESS + player_number * 4u;
+	trackball = pointer_to(trackball_1_x_ADDRESS + player_number * 4u);
 	step_sum = trackball_step_sums_ADDRESS + player_number * 2u;
-	if ((int16_t)(mem_read16(step_sum) ^ TRACKBALL_MOTION(*p_trackball)->x) < 0)
+	if ((int16_t)(mem_read16(step_sum) ^ trackball->x) < 0)
 		mem_write16(step_sum, 0u);
-	mem_write16(step_sum, mem_read16(step_sum) + TRACKBALL_MOTION(*p_trackball)->x);
+	mem_write16(step_sum, mem_read16(step_sum) + trackball->x);
 	step = 0u;
 	if ((int16_t)mem_read16(step_sum) >= 0x40)
 	{
 		step = 1u;
 		mem_write16(step_sum, 0u);
 		*p_player_number = (*p_player_number & 0xFFFF0000u) | step;
+		*p_trackball = address_of(trackball);
 		return;
 	}
 	if ((int16_t)mem_read16(step_sum) <= -0x40)
@@ -2608,21 +2751,22 @@ void read_trackball_step(uint32_t *p_player_number, uint32_t *p_trackball)
 		mem_write16(step_sum, 0u);
 	}
 	*p_player_number = (*p_player_number & 0xFFFF0000u) | step;
+	*p_trackball = address_of(trackball);
 }
 
 /* Moves current_restart_point on through the stage's 8-byte restart records to the first whose scroll
    position is past scroll_position; hands back position, its low half now scroll_position. */
 uint32_t update_restart_point(uint32_t position)
 {
-	uint32_t restart_point = 0;
+	const struct restart_point_record *restart_point = NULL;
 
-	restart_point = current_restart_point - 8u;
-	position = (position & ~0xFFFFu) | scroll_position;
+	restart_point = rom_pointer(game->current_restart_point - 8u);
+	position = (position & ~0xFFFFu) | game->scroll_position;
 	do
 	{
-		restart_point += 8u;
-	} while (RESTART_POINT_RECORD(restart_point)->position <= (uint16_t)position);
-	current_restart_point = restart_point;
+		restart_point = restart_point + 1;
+	} while (restart_point->position <= (uint16_t)position);
+	game->current_restart_point = address_of(restart_point);
 	return position;
 }
 
@@ -2633,18 +2777,18 @@ uint32_t start_player_objects_alt(uint32_t object)
 {
 	uint32_t ignored = 0, player_number = 0;
 
-	player_handler_list = player_objects_alt_ADDRESS;
+	game_set_player_handler_list(game, player_objects_alt_data);
 	reset_objects_from_list(object, &player_number, &ignored);
 	return player_number;
 }
 
 /* Starts the player objects afresh: reset_objects_from_list with player_objects (player_1_start to
    player_3_start and the three shadows). Hands back handler_cursor. */
-uint32_t start_player_objects(uint32_t object)
+uint16_t start_player_objects(uint32_t object)
 {
 	uint32_t handler_cursor = 0, ignored = 0;
 
-	player_handler_list = player_objects_ADDRESS;
+	game_set_player_handler_list(game, player_objects_data);
 	reset_objects_from_list(object, &ignored, &handler_cursor);
 	return handler_cursor;
 }
@@ -2655,56 +2799,57 @@ uint32_t start_player_objects(uint32_t object)
    player_status is 1, 2 or 3. Stops when no object is free. */
 void reset_objects_from_list(uint32_t object, uint32_t *p_player_number, uint32_t *p_handler_cursor)
 {
+	struct object *object_2 = NULL;
 	uint8_t status = 0;
 	uint32_t free_count = 0, handler_cursor = 0, handlers_left = 0, ignored = 0, player_number = 0;
 	uint32_t handler_count = 0;
 
-	player_block_cursor = PLAYER_BLOCK(1);
+	game->player_block_cursor = PLAYER_BLOCK(1);
 	reset_objects(&ignored, &player_number);
-	handler_cursor = object_handler_list;
+	handler_cursor = game->object_handler_list;
 	handlers_left = OBJECT_START_LIST(handler_cursor)->count;
 	handler_cursor += 2u;
-	object = allocate_object_or_start_list(object);
-	OBJECT(object)->handler = OBJECT_START_HANDLERS(handler_cursor)[0];
+	object_2 = allocate_object_or_start_list(NULL);
+	object_2->handler = OBJECT_START_HANDLERS(handler_cursor)[0];
 	handler_cursor += 4u;
-	if (OBJECT(object)->handler == player_start_stage_ADDRESS)
+	if (object_handler(object_2) == FUNCTION_player_start_stage)
 	{
-		if (mem_read8(player_block_cursor + 9u) == 0u)
+		if (mem_read8(game->player_block_cursor + 9u) == 0u)
 		{
-			status = player_status[0];
+			status = game->player_status[0];
 			if (status == 2u || status == 1u || status == 3u)
-				OBJECT(object)->handler = player_resume_ADDRESS;
+				object_set_handler(object_2, FUNCTION_player_resume);
 		}
 		else
-			OBJECT(object)->handler = player_join_ADDRESS;
+			object_set_handler(object_2, FUNCTION_player_join);
 	}
-	player_block_cursor += 0x200u;
+	game->player_block_cursor += 0x200u;
 	handler_count = handlers_left;
 	handlers_left = handler_count - 1u;
 	if ((int32_t)handler_count > 1)
 	{
 		do
 		{
-			allocate_object(&free_count, &object);
+			allocate_object(&free_count, &object_2);
 			if (free_count == 0u)
 				break;
-			OBJECT(object)->handler = OBJECT_START_HANDLERS(handler_cursor)[0];
+			object_2->handler = OBJECT_START_HANDLERS(handler_cursor)[0];
 			handler_cursor += 4u;
-			if (OBJECT(object)->handler == player_start_stage_ADDRESS)
+			if (object_handler(object_2) == FUNCTION_player_start_stage)
 			{
-				if (mem_read8(player_block_cursor + 9u) == 0u)
+				if (mem_read8(game->player_block_cursor + 9u) == 0u)
 				{
 					player_number = 1u;
-					if (player_block_cursor != PLAYER_BLOCK(2))
+					if (game->player_block_cursor != PLAYER_BLOCK(2))
 						player_number = 2u;
-					status = player_status[player_number];
+					status = game->player_status[player_number];
 					if (status == 2u || status == 1u || status == 3u)
-						OBJECT(object)->handler = player_resume_ADDRESS;
+						object_set_handler(object_2, FUNCTION_player_resume);
 				}
 				else
-					OBJECT(object)->handler = player_join_ADDRESS;
+					object_set_handler(object_2, FUNCTION_player_join);
 			}
-			player_block_cursor += 0x200u;
+			game->player_block_cursor += 0x200u;
 			handlers_left--;
 		} while (handlers_left != 0u);
 	}
@@ -2716,12 +2861,12 @@ void reset_objects_from_list(uint32_t object, uint32_t *p_player_number, uint32_
    static sprite block at 0x209FC0, at screen 0xA0, 0x6C, queued on top of everything. */
 void draw_game_over_banner(void)
 {
-	current_object = 0x209FC0u;
-	banner_sprite_flags = 0x1000u;
-	banner_sprite_x = 0xA0u;
-	banner_sprite_y = 0x6Cu;
-	banner_sprite_frame = 0x89A0u;
-	banner_sprite_palette = 0x8970u;
+	current_object = pointer_to(0x209FC0u);
+	game->banner_sprite_flags = 0x1000u;
+	game->banner_sprite_x = 0xA0u;
+	game->banner_sprite_y = 0x6Cu;
+	game->banner_sprite_frame = 0x89A0u;
+	game->banner_sprite_palette = 0x8970u;
 	queue_sprite_on_top();
 }
 
@@ -2729,46 +2874,46 @@ void draw_game_over_banner(void)
    at 0x209FC0 is set to PUSH START BUTTON (0x89B8), or INSERT COIN(S) (0x89A8) short of credits, at
    screen 0xA0, 0x64. It is queued on top while shown in a demo (current_screen 4 or 5); otherwise bits
    2-3 of port D are cleared. */
-uint32_t blink_demo_prompt(uint32_t prompt_frame, uint32_t credit_block)
+uint16_t blink_demo_prompt(uint16_t prompt_frame, uint32_t credit_block)
 {
 	uint8_t port_d = 0, shown = 0;
 
-	if ((frame_counter & 0x1Fu) != 0u)
+	if ((game->frame_counter & 0x1Fu) != 0u)
 	{
-		if ((current_screen == 4u || current_screen == 5u) && demo_prompt_shown != 0u)
+		if ((game->current_screen == 4u || game->current_screen == 5u) && game->demo_prompt_shown != 0u)
 		{
-			current_object = 0x209FC0u;
+			current_object = pointer_to(0x209FC0u);
 			queue_sprite_on_top();
 			return prompt_frame;
 		}
-		port_d = mem_read8(io_port_d);
-		mem_write8(io_port_d, port_d & ~0xCu);
+		port_d = io_read8(io_port_d);
+		io_write8(io_port_d, port_d & ~0xCu);
 		return prompt_frame;
 	}
-	shown = ~demo_prompt_shown;
-	demo_prompt_shown = shown;
+	shown = ~game->demo_prompt_shown;
+	game->demo_prompt_shown = shown;
 	if (shown == 0u)
 	{
-		port_d = mem_read8(io_port_d);
-		mem_write8(io_port_d, port_d & ~0xCu);
+		port_d = io_read8(io_port_d);
+		io_write8(io_port_d, port_d & ~0xCu);
 		return prompt_frame;
 	}
-	current_object = 0x209FC0u;
-	banner_sprite_flags = 0x1000u;
-	banner_sprite_x = 0xA0u;
-	banner_sprite_y = 0x64u;
-	banner_sprite_palette = 0x8960u;
-	prompt_frame = (prompt_frame & ~0xFFFFu) | 0x89B8u;
-	if (free_play == 0u && p1_credits < credits_per_start)
-		prompt_frame = (prompt_frame & ~0xFFFFu) | 0x89A8u;
-	OBJECT(current_object)->sprite_frame = prompt_frame;
-	if ((current_screen == 4u || current_screen == 5u) && demo_prompt_shown != 0u)
+	current_object = pointer_to(0x209FC0u);
+	game->banner_sprite_flags = 0x1000u;
+	game->banner_sprite_x = 0xA0u;
+	game->banner_sprite_y = 0x64u;
+	game->banner_sprite_palette = 0x8960u;
+	prompt_frame = 0x89B8u;
+	if (game->free_play == 0u && game->p1_credits < game->credits_per_start)
+		prompt_frame = 0x89A8u;
+	current_object->sprite_frame = prompt_frame;
+	if ((game->current_screen == 4u || game->current_screen == 5u) && game->demo_prompt_shown != 0u)
 	{
-		current_object = 0x209FC0u;
+		current_object = pointer_to(0x209FC0u);
 		queue_sprite_on_top();
 		return prompt_frame;
 	}
-	port_d = mem_read8(io_port_d);
-	mem_write8(io_port_d, port_d & ~0xCu);
+	port_d = io_read8(io_port_d);
+	io_write8(io_port_d, port_d & ~0xCu);
 	return prompt_frame;
 }

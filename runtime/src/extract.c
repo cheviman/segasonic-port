@@ -18,9 +18,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PACK_VERSION   1u
+#define PACK_VERSION   2u
 
-static uint8_t *const regions[4] = { game_program, game_tiles, game_sprites, game_sound };
+static uint8_t *const regions[5] = { game_program, game_tiles, game_sprites, game_sound, game_synth };
 
 static int put16(FILE *output, uint32_t value)
 {
@@ -43,6 +43,8 @@ const char *game_data_extract(const char *source, const char *pack)
 
 	if (problem)
 		return problem;
+	if (!synth_render(game_sound))
+		return "the synthesizer's samples cannot be rendered";
 	if (!(output = fopen(pack, "wb")))
 		return "the assets pack cannot be written";
 	written = fwrite("SSAP", 1, 4, output) == 4 && put16(output, PACK_VERSION) && put16(output, 0u)

@@ -41,12 +41,12 @@
 # its description (the Description of the file's header).
 
 # ======== source files: the files of src/sound/ and the stretches of the program each takes (decompile.source_files) ========
-0000  file  main       # the sound program's frame: the reset, the timer interrupt (the players' tick), the main loop and sound_init; the two YM3438 and the RF5C68 set up and written; the tracks' and MIDI parts' start values; read_table_word, multiply_bytes, copy_sample_page
-01D1  file  main       # the chips set up and written
-040B  file  midi       # the MIDI messages of the queue for each part on their channel: note on and off, pitch bend, control and program changes, picking a sample voice, retuning, FM modulation; the unused MIDI port on an 8251 USART (ports F0 and F1)
-0B9C  file  voices     # the voices: the RF5C68's sample voices (starting a sample, refilling its pages, stopping it) and the YM3438's FM voices (note off, release with the sustain pedal, volumes, patches, the vibrato)
-0D64  file  midi       # the unused MIDI port
-0DFE  file  main       # multiply_bytes, copy_sample_page
+0000  file  main       # the sound program's frame: the reset, the timer interrupt (the players' tick), the main loop and sound_init; the sound layer opened and its tick started; the tracks' and MIDI parts' start values; multiply_bytes
+01D1  file  main       # the tracks' and MIDI parts' start values
+040B  file  midi       # the MIDI messages of the queue for each part on their channel: note on and off, pitch bend, control and program changes, picking a sample voice, retuning, FM modulation
+0B9C  file  voices     # the voices: the sample voices (stopping one) and the synthesizer's FM voices (note off, release with the sustain pedal, volumes, patches, the vibrato)
+0D64  file  midi       # two empty returns left of the MIDI port's code, which nothing calls
+0DFE  file  main       # multiply_bytes
 1192  file  voices     # the FM voices
 4645  file  sequences  # the sequence players stepped at every tick (their events into the MIDI queue, the playlist commands) and the V60's sound commands (songs and sequences started on players, volume fades)
 48E0  file  sequences  # the sound commands
@@ -57,7 +57,7 @@
 0000  func  sound_reset          # DI; JP 0100 (name kept: runtime/src/sound_cpu.c calls it)
 0038  func  sound_irq            # IM 1: YM3438 #1's timer A (D0 = 0 maps it to vector 0); acknowledges every input (C1 = 0), rearms the timer (27 = 15), then 4645 (the players' tick); EXX and EX AF,AF' keep the main code's registers (name kept: sound_cpu.c calls it)
 0100  code  sound_main           # IM 1, SP = FEFF, clears E000-FEFF, maps the interrupt inputs (D0-D2), unmasks them (D3 = 0), sound_init, EI, then the loop
-012D  loop  sound_main_loop      # waits while sound_cpu_hold (FFFF) is not 0; when YM3438 #2's timer A ran out (status bit 0) rearms it and streams one PCM track (0BF4); updates current_fm_track (61EF if its +0A is not 0) and moves it on (E490-E567, wrapping); poll_sound_command; handle_midi_message (name kept: sound_cpu.c calls it)
+012D  loop  sound_main_loop      # does nothing while sound_cpu_hold (FFFF) is not 0 (the original loops there; the C returns, to be called again); when YM3438 #2's timer A ran out (status bit 0) rearms it and streams one PCM track (0BF4); updates current_fm_track (61EF if its +0A is not 0) and moves it on (E490-E567, wrapping); poll_sound_command; handle_midi_message (name kept: sound_cpu.c calls it)
 0174  func  sound_init           # init_pcm_chip, init_fm_chips, the queue and player variables (midi_queue_read FF, midi_queue_write 0, midi_status 80, tick_countdown 1, music_volume FF), the track cursors (E400 PCM x8, E490 FM x12), init_track_channels, init_pcm_tracks, init_midi_parts, then 27 = 15 on both YM3438 (timer A loaded, enabled, flag reset)
 01D1  func  init_fm_chips        # table fm_global_init (11 pairs: 22 LFO, 24/25/26 timers, 28 key off channels 0-2 and 4-6, 2B DAC off) to part I of both chips; YM3438 #1's timer A = 3EF (24 = FB, 25 = 03: the tick); table fm_operator_init (36 pairs: 40-4E TL 7F, 80-8E SL/RR FF, 90-9E SSG-EG 0) to all four parts
 0221  func  write_fm_global      # register C = A on part I of the chip current_fm_channel's bit 3 picks (#2 when set): used for 28 (key on/off) at 118F and 11FA
@@ -192,18 +192,18 @@
 134B  table  fm_patch_registers  fm_register_numbers         # 30-3C, 50-5C, 60-6C, 70-7C, 80-8C, B0: the registers load_fm_patch writes (+ the channel within the part)
 1360  table  fm_level_registers  fm_register_numbers         # 40 44 48 4C: the operators' total level registers (1161-117A, 12B5, 130D)
 137C  table  fm_fnum_tables  fm_fnumber_runs            # by semitone: where its run of YM3438 F-numbers starts (13D4 + 20h each), indexed by the pitch bend (1133, 120B, 6213)
-1594  table  part_templates  u16            # by CC 20's value: 8 parts (48h bytes) copied to E300 (0AB8); 03B5 copies [1] there and the first 2Dh bytes of [0] (channels A-E) to E348 at init
-193B  table  instruments  u16               # by program (below F0): a 5-byte header (the pointers are 5 bytes apart): flags (bit 1: FM), sample or patch, a byte no one reads (00 in all of them), pan, sample detune (0510, 071A, 12A1)
+1594  table  part_templates[13] part_template_links            # by CC 20's value: 8 parts (48h bytes) copied to E300 (0AB8); 03B5 copies [1] there and the first 2Dh bytes of [0] (channels A-E) to E348 at init
+193B  table  instruments[37] instrument_links               # by program (below F0): a 5-byte header (the pointers are 5 bytes apart): flags (bit 1: FM), sample or patch, a byte no one reads (00 in all of them), pan, sample detune (0510, 071A, 12A1)
 1A3E  table  note_codes  u8                 # by MIDI note number: semitone in the low nibble, octave in the high one (80-FB for notes 0-95, then 00-27): the RF5C68 FD shift (068D-06AE) and the YM3438 block (1142)
 1BFE  table  velocity_levels  note_levels            # by note on velocity 0-127: 00-FF on a curve (04B4)
 1E96  table  pcm_pitch_tables  pcm_pitch_runs          # by semitone: where its run of RF5C68 FD values starts (202E + 20h each: 16 steps per semitone), indexed by the pitch bend (067D, 07FF)
 232E  table  pitch_bend_steps  u8           # by the bend's distance from the middle (the 14-bit value >> 5, 0-FF): index / 8, 0-1F steps of the pitch tables (0799)
-242E  table  fm_patches  u16                # by patch number: 25 bytes: the 21 registers of fm_patch_registers, then 4 operator levels (bit 7: written as is, else added to note_level) (1332, 12A9)
-3F2E  table  drum_kits  u16                 # by program - F0: 4 bytes per note: RF5C68 FD low, high, pan, sample (FF none) (04C9)
-45E2  table  vibrato_presets  u16           # by CC 11's value: 7 bytes copied to an fm_voice's vibrato_delay..vibrato_phase (106F, 4567)
-4A78  table sound_groups         u16  # poll_sound_command by sound_command_group & 7F: 80 control (4A80, numbers 0-3), 81 music (4A89, 0-9: playlists for E900), 82 effects (4AC8, 0-31h: mostly one note on MIDI channel E for EB00), 83 the third set (4BCD, 0-4Bh: one note on channel D for EB00); each list starts with its last number
-4C66  table songs  u16              # by song number (start_song 4919): pointers to {20h, bank, address lo, address hi} (start_sequence copies bank and address to fields 1B and 02)
-6429  table pcm_sample_headers  u16   # by sample number (E00D, 0BA9 through sound_03FF): 175 pointers to 6-byte headers (6587-69A0): byte 0 the bank's high bits (port B0: 1-3, 5-7), byte 1 its low bits (port A0), byte 2 the start page in the window (A0h-BFh), bytes 3-5 copied to the voice and not used; samples are whole pages, the last one padded with FFh
+242E  table  fm_patches[256] fm_patch_links # by patch number: 25 bytes: the 21 registers of fm_patch_registers, then 4 operator levels (bit 7: written as is, else added to note_level) (1332, 12A9)
+3F2E  table  drum_kits[3] drum_kit_links                 # by program - F0: 4 bytes per note: RF5C68 FD low, high, pan, sample (FF none) (04C9)
+45E2  table  vibrato_presets[11] vibrato_preset_links           # by CC 11's value: 7 bytes copied to an fm_voice's vibrato_delay..vibrato_phase (106F, 4567)
+4A78  table sound_groups[128]    sound_list_links# poll_sound_command by sound_command_group & 7F: 80 control (4A80, numbers 0-3), 81 music (4A89, 0-9: playlists for E900), 82 effects (4AC8, 0-31h: mostly one note on MIDI channel E for EB00), 83 the third set (4BCD, 0-4Bh: one note on channel D for EB00); each list starts with its last number
+4C66  table songs[128] song_record_links   # by song number (start_song 4919): pointers to {20h, bank, address lo, address hi} (start_sequence copies bank and address to fields 1B and 02); 12-7F all on the last record
+6429  table pcm_sample_headers[175] pcm_sample_header_links   # by sample number (E00D, 0BA9 through sound_03FF): 175 pointers to 6-byte headers (6587-69A0): byte 0 the bank's high bits (port B0: 1-3, 5-7), byte 1 its low bits (port A0), byte 2 the start page in the window (A0h-BFh), bytes 3-5 copied to the voice and not used; samples are whole pages, the last one padded with FFh
 
 # Where the data the tables lead to starts (the pieces of assets/sound/data: tools/formats/sound_tables.py
 # and sound_music.py write them). A 'banked' line is an offset in the chip, in the part the Z80 sees
@@ -567,7 +567,7 @@ array   sequence_player  E900 8     # E900 the music player (songs and playlists
 
 # Fields
 field fm_voice 00 flags u8                  # bit 6 sounding (40 at 10CF); bit 1 the note off came while the sustain pedal was down (11D2: the pedal up releases it, 0932); 0 = free (103B, 11D8, 125C)
-field fm_voice 01 chip_channel u8           # 80 + 8 for the second YM3438 + 4 for part II + the channel 0-2 (0373 from ROM 0387): bit 7 tells the FM voices from the RF5C68's (07E9, 092D); fm_channel takes it for every register write (10D3, 11F3, 1267)
+field fm_voice 01 number u8                  # 80 + 8 for the second YM3438 + 4 for part II + the channel 0-2 (0373 from ROM 0387): bit 7 tells the FM voices from the RF5C68's (07E9, 092D); fm_channel takes it for every register write (10D3, 11F3, 1267)
 field fm_voice 02 note u8                   # note code (note_codes) of the note on (10DA): the semitone picks fm_fnum_tables, the octave nibble's bits 4-6 the block (1142, 6229)
 field fm_voice 03 midi_channel u8           # E008 & 0F of the note on (10E2); 0 when freed (11DB, 125F)
 field fm_voice 05 level u8                  # E0 + velocity level / 8 (10E6-10F0): scaled by the part's effective_volume it gives the carriers' total level (10F1, 1279, 12D1)
@@ -589,7 +589,7 @@ field midi_part 04 transpose s8             # added to the note number before no
 field midi_part 05 fm_detune s8             # FM notes only: the note on adds it to the pitch bend as an index of fm_fnum_tables (1123); retune_voice adds it to the F-number already read from the table (121D)
 field midi_part 08 effective_volume u8      # volume scaled by music_volume (by FF with flags bit 0), + 1 if not 0 (09E5-09EE, 0976-097F, 0ADC-0AE5): scales every note's level (06C6, 10F2)
 field sample_voice 00 flags u8              # bit 6 sounding (40 for an instrument note at 065C, 50 = 40 | bit 4 for a drum kit note at 0605); bit 1 the note off came while the sustain pedal was down (0765: the pedal up stops it, 093A); bit 0 set by CC 51 (0B17), never tested alone; 0 = free (052B, 0D22)
-field sample_voice 01 chip_channel u8       # the RF5C68 channel 0-7 (0373 from ROM 0387): register 7 = C0 | it, its bit in pcm_channels_on (06F1), its 8 KB of wave RAM at it * 2000h (05B1-05C6)
+field sample_voice 01 number u8              # the RF5C68 channel 0-7 (0373 from ROM 0387): register 7 = C0 | it, its bit in pcm_channels_on (06F1), its 8 KB of wave RAM at it * 2000h (05B1-05C6)
 field sample_voice 02 note u8               # note code (note_codes: octave shift in the high nibble, semitone in the low one) of the note on (05CC, 063C); note off compares it (073D), pitch bend retunes from it (07F5)
 field sample_voice 03 midi_channel u8       # E008 & 0F of the note on (05D4, 0645); note off, pitch bend, the controllers and all notes off pick voices by it; 0 when freed (0D36)
 field sample_voice 05 level u8              # velocity_levels[velocity] of the note on (05DA, 064C); times the part's effective_volume it is the ENV register (06C2-06CF, CC 7 at 0A22, CC 10 at 09B1)
@@ -617,18 +617,20 @@ field sequence_player 1B bank u8    # the sound ROM bank of the sequence data (p
 # Parameters and results
 param allocate_sample_voice bc note_velocity      # C: the note on's velocity (play_midi_message keeps it in velocity_then_steal_low)
 param allocate_sample_voice ix part midi_part
-param apply_fm_channel_volume bc chip_channel
-param apply_fm_channel_volume hl level
+param apply_fm_channel_volume bc number
+param apply_fm_channel_volume hl voice                  # the voice, taken at its chip_channel (SOUND_ENTRY_OFFSETS)
 param apply_fm_channel_volume ix part midi_part
-param apply_fm_music_volume bc chip_channel  # C: the voice's chip_channel (09A5)
-param apply_fm_music_volume hl level        # points at the voice's chip_channel on entry; then H = its level (4 bytes on), then that times volume_curve
+param apply_fm_music_volume bc number  # C: the voice's chip_channel (09A5)
+param apply_fm_music_volume hl voice                  # the voice, taken at its chip_channel (SOUND_ENTRY_OFFSETS)
 param apply_fm_music_volume iy part midi_part
 param chain_next_event        a   data_byte     # the data byte, handed back without bit 7
 param chain_next_event        ix  player sequence_player
 param clear_player hl player sequence_player
+handback clear_player hl player sequence_player  # at its start
 param clear_player_end_flag   iy  mailbox_page
 param copy_sample_page de wave_address       # where the page goes (D000-DFFF), handed back 256 further
 param copy_sample_page hl sample_address     # where the page comes from (A000-BFFF), handed back 256 further
+param fade_music_volume       hl  player sequence_player        # E900
 param fade_music_volume       iy  mailbox_page
 param fade_player_volume      de  queue_pointer # E100 + midi_queue_write (4675-467A)
 param fade_player_volume      hl  player sequence_player        # EA00 (467B)
@@ -638,7 +640,7 @@ param init_pcm_chip bc unused_c        # C passed through unused
 param init_track_channels bc unused_c  # C passed through unused (init_fm_chips leaves its last register there)
 param load_fm_patch bc channel_in_part      # handed back: C = fm_channel & 3, the channel within its part (added to every register number)
 param load_fm_patch de register_list        # handed back: the next of fm_patch_registers (fm_level_registers)
-param load_fm_patch hl patch_data           # handed back: the next byte of the patch (its 4 operator levels)
+param load_fm_patch hl patch_data fm_patch_bytes           # handed back: the next byte of the patch (its 4 operator levels)
 param multiply_bytes de factor         # E
 param multiply_bytes hl value          # H in; hands back the product H x E in HL
 param next_sequence_byte      hl  cursor        # the read position, handed back one byte further
@@ -659,7 +661,9 @@ param release_held_fm_voice iy voice fm_voice
 param retune_voice bc loop_count            # the caller's voice count in B: kept on the FM path; the RF5C68 path's octave shift leaves it 0 (0824, 082E), so the caller's DJNZ at 07E3 goes on past the 20 voices
 param retune_voice ix part midi_part    # the part of the pitch bend: its fm_detune (121D)
 param retune_voice iy voice                 # the sounding voice (from the walk over all 20 at 07C3)
-param select_channel_player hl player  # in: EC00 (H += channel - 0A)
+param select_channel_player hl player sequence_player  # in: EC00 (H += channel - 0A)
+handback select_channel_player hl player sequence_player  # moved by pages, the field kept
+handback load_fm_patch hl patch_data fm_patch_bytes    # the byte past the 21 registers: the patch's 4 levels
 param skip_midi_data bc first_byte     # C: the byte read_midi_byte read (a status when bit 7 is set)
 param sound_init bc unused_c           # what sound_reset leaves in C (0 after the LDIR); only passed on unused
 param start_pcm_sample iy voice sample_voice    # the PCM voice (track) the note on took
@@ -667,9 +671,9 @@ param start_sequence hl player sequence_player
 param start_song a song_number         # entry of table songs
 param start_song de player sequence_player    # the player (E900)
 param step_fm_vibrato         iy  voice fm_voice         # the YM3438 voice (vibrato_voice)
-param step_player             hl  player_address    # the player (L is not used: 4729 sets it to 06)
+param step_player             hl  player_address sequence_player   # the player (L is not used: 4729 sets it to 06)
 param step_player             iy  mailbox_page  # E700: midi_queue_write and midi_queue_count through IY (486E, 47B6), E70B (48C1)
-param step_player_if_playing  hl  player_address
+param step_player_if_playing  hl  player_address sequence_player
 param step_player_if_playing  iy  mailbox_page
 param stop_fm_voice iy voice fm_voice
 param stop_pcm_voice iy voice sample_voice    # the PCM voice to stop
@@ -707,8 +711,8 @@ local apply_fm_music_volume 12B5 r1 register_list
 local apply_fm_music_volume 12BA r6 register_number
 local apply_fm_music_volume 12BD r6 operator_level
 local apply_fm_music_volume 12C8 r6 total_level
-local fade_music_volume      0049C3,0049D2,0049EB,0049F2  hl  fade_field  # E919, E915, E918, E900: the music player's fields
-local fade_player_volume     004A1C,004A21,004A2A,004A43,004A4A  hl  fade_field  # the player's fields 18, 19, 1A, 00
+local fade_music_volume      0049C3,0049D2,0049EB,0049F2  hl  player  # E919, E915, E918, E900: the music player, at the field read or written next
+local fade_player_volume     004A1C,004A21,004A2A,004A43,004A4A  hl  player  # the player, at the field read or written next (18, 19, 1A, 00)
 local fm_note_off 1192 r4 voice
 local fm_note_off 1196 r1 voice_size
 local fm_note_off 119E r6 channel
@@ -722,7 +726,8 @@ local handle_midi_message 042A,044C r3 part    # E300-E374, 9 bytes each
 local init_fm_chips 01D1,01D7,01D9,01FA,0200,0202 r2 init_entry    # walks fm_global_init, then fm_operator_init
 local init_fm_chips 01D8,01E9,01F5,0201 r6 value    # the data of each pair; FB and 03 for timer A
 local init_midi_parts 03EA r1 factor    # E: FF or music_volume
-local init_midi_parts 03EB,03B7,03BA,03C7,03CA,03D3,03DB r2 template_then_product    # the templates, then H the part's volume and the product
+local init_midi_parts 03B7,03BA,03C7,03CA r2 part_template part_template_bytes   # part_templates[1], then [0], copied over the parts
+local init_midi_parts 03EB,03D3,03DB r2 volume_product            # H the part's volume, then the product
 local init_midi_parts 03F3,03B5,03C5,03DE,03E7 r6 value    # the template number, then FF or music_volume, then the effective volume
 local init_midi_parts 03FA,03D5 r4 part    # E300-E374, 9 bytes each
 local init_midi_parts 03FC,03D9 r0 count    # B: the parts left
@@ -777,7 +782,6 @@ local play_midi_message 0773 r6 bend_high           # the pitch bend's second da
 local play_midi_message 0779 r6 bend                # the 14-bit bend >> 5, then its distance from the middle (0-FF)
 local play_midi_message 07A0 r6 bend_steps          # pitch_bend_steps[bend], negated for a bend down
 local play_midi_message 07BF r2 bend_entry
-local play_midi_message 07C3 r4 voice
 local play_midi_message 07CC r6 channel
 local play_midi_message 0877 r6 controller          # the control change's first data byte
 local play_midi_message 08AC r6 depth               # CC 1: value >> 4, 0-7
@@ -789,7 +793,6 @@ local play_midi_message 08CD r2 voice_field         # a field of the voice being
 local play_midi_message 08D5 r6 channel
 local play_midi_message 08DB r1 kept_channel        # D: the channel while 08F0 runs
 local play_midi_message 0909 r2 controls_entry
-local play_midi_message 090D r4 voice
 local play_midi_message 0911 r1 voice_size
 local play_midi_message 0919 r6 channel
 local play_midi_message 0952 r2 controls_entry
@@ -798,7 +801,7 @@ local play_midi_message 095F r4 each_part           # CC 10 and CC 20: the first
 local play_midi_message 0966 r2 scaled_part_volume  # H: the part's volume, then times volume_scale
 local play_midi_message 0969 r6 volume_scale        # FF for a part with flags bit 0, else music_volume
 local play_midi_message 0975 r1 scale               # volume_scale for sound_0DFE
-local play_midi_message 0982 r2 voice_field
+local play_midi_message 0982 r2 music_voice
 local play_midi_message 09A6 r6 register_value
 local play_midi_message 09B2 r1 scale
 local play_midi_message 09B8 r6 register_value
@@ -806,32 +809,28 @@ local play_midi_message 09CF r6 volume
 local play_midi_message 09D7 r2 scaled_part_volume
 local play_midi_message 09D8 r6 volume_scale
 local play_midi_message 09E4 r1 scale
-local play_midi_message 09F1 r2 voice_field
+local play_midi_message 09F1 r2 channel_voice
 local play_midi_message 0A17 r6 register_value
 local play_midi_message 0A23 r1 scale
 local play_midi_message 0A29 r6 register_value
-local play_midi_message 0A3D r4 voice
 local play_midi_message 0A41 r1 voice_size
-local play_midi_message 0A59 r4 voice
 local play_midi_message 0A5D r1 voice_size
 local play_midi_message 0A75 r2 controls_entry
 local play_midi_message 0A7F r2 bend_entry
-local play_midi_message 0A8A r4 voice
 local play_midi_message 0AB7 r6 setup               # CC 20's value: part_templates entry
-local play_midi_message 0AB8 r2 setup_data          # part_templates[setup], copied to E300; then H = each part's volume
+local play_midi_message 0ABB r2 setup_data part_template_bytes          # part_templates[setup], copied to E300; then H = each part's volume
 local play_midi_message 0AC6 r4 each_part
 local play_midi_message 0ACF r6 volume_scale
 local play_midi_message 0ADB r1 scale
-local play_midi_message 0AF9 r2 voice_field
-local play_midi_message 0B2C r4 voice
+local play_midi_message 0AF9 r2 marked_voice
 local play_midi_message 0B51 r6 channel
-local play_midi_message 0B53 r2 voice_field
+local play_midi_message 0B53 r2 released_voice_field
 local play_midi_message 0B56 r1 voice_size
 local play_midi_message 0B8B r2 bend_entry
 local play_midi_message 102F r2 free_fm_voice       # the search for a free fm_voice from next_fm_voice
 local play_midi_message 1032 r1 voice_size
 local play_midi_message 104C r1 voice_size
-local play_midi_message 106F r2 preset_address      # vibrato_presets[preset]
+local play_midi_message 1072 r2 preset_link vibrato_preset      # vibrato_presets[preset]
 local play_midi_message 107E r2 preset_target       # new_fm_voice's vibrato fields
 local play_midi_message 109B r4 new_voice fm_voice   # new_fm_voice
 local play_midi_message 10CC r2 new_voice_field     # new_fm_voice's fields, one after another
@@ -854,15 +853,21 @@ local play_midi_message 1165 r6 register_number     # fm_level_registers entry +
 local play_midi_message 1168 r6 total_level         # the patch's operator level, + note_level for a carrier (bit 7 clear)
 local play_midi_message 1180 r6 register_value      # YM3438 B4
 local play_midi_message 118D r6 register_value      # YM3438 28: key on
-local play_midi_message 4548 r4 voice
-local play_midi_message 4567 r2 preset_address
+local play_midi_message 07C3,07E1,090D,0943,0A3D,0A55,0A59,0A71,0A8A,0B2C r4 voice sample_voice   # the voice being looked at (walks 12h at a time, the 8 sample voices and the 12 FM ones after them)
+local play_midi_message 4548,4562,45B8,45C5,45CE,45D5,45DD r4 vibrato_voice_at fm_voice   # CC 11: the fm_voice given the preset, or with 0 cleared (walks 12h)
+local play_midi_message 456B r2 preset_link vibrato_preset
 local play_midi_message 456A r6 preset
 local play_midi_message 45AC r6 channel
 local playlist_command       0046AD,0046B0  hl  handler  # playlist_command_table, then the handler (03FF); the rest of HL (the playlist position handed back) takes the name playlist
+local playlist_command       0046CF  s6  pushed_player                     # PUSH IX: the player, popped into HL to be cleared
 local playlist_command       0046B9,0046C2,0046CB,0046D8,0046EF,0046FF  a  next_song  # what the handler hands back: a song number or 0
-local poll_sound_command 48E0,48EC,48EF,48F6,48FA,48FD,4924,492C,492F,494E,494F,495B,4960,4963,4965,4969,496E,496F,4970,4971,497F,4984,4987,4989,498D r2 address    # E701, the group's list, the header, then the player
+local poll_sound_command 48E0 r2 command_address    # E701: the group, then the number below it
+local poll_sound_command 48EC,48EF,48F6,48FA r2 address    # the group's list, then the header
+local poll_sound_command 48FD,4924,494E,494F,495B,496E,496F,4970,4971,497F r2 player sequence_player    # HL from 48FD on: player 0 (EX DE,HL), moved by pages (INC H, select_channel_player), and what clear_player hands back
+local poll_sound_command 492C,492F,4960,4963,4965,4969,4984,4987,4989,498D r2 player    # ... and within its page to the fields it writes (LD L,n; INC L): no type, or the C takes the address for the record's start
 local poll_sound_command 48EA,48F5,48FE,4928,4955,4979 r6 byte    # the group, the number, the header's flags and priority, the song number
-local poll_sound_command 48F7,48FD,4927,492B,4933,495F,4971,4982 r1 header    # E900, then the sound header
+local poll_sound_command 48F7,4933 r1 player_in_de sequence_player    # DE: E900 (48F7, exchanged into HL at 48FD), and the player again for start_song (EX DE,HL at 4933)
+local poll_sound_command 48FD,4927,492B,495F,4971,4982 r1 header    # the sound header
 local read_table_word 0401 r0 offset    # A, added twice
 local read_table_word 0404 r2 table table_words    # the table + 2 x the index (0403-0404): the entry
 local read_table_word 0408 r2 word    # the entry, handed back in HL
@@ -890,13 +895,14 @@ local retune_voice 1231 r1 register_channel     # D: fm_channel & 3
 local retune_voice 1236 r6 register_value
 local retune_voice 123E r6 register_value
 local sequence_tick          00464F,00466B  iy  mailbox_page    # E700
-local sequence_tick          004660,00467B,004681,004686,00468C,004692,004698,00469E,0046A4  hl  player  # E900, EA00...F000 (HL also holds E740 at 4645: a C variable of its own)
+local sequence_tick          004660,00467B,004681,004686,00468C,004692,004698,00469E,0046A4  hl  player sequence_player  # E900, EA00...F000 (HL also holds E740 at 4645: a C variable of its own)
 local skip_midi_data 0450 r2 read_index_address    # E002 (midi_queue_read)
 local skip_midi_data 045B,0461 r6 command    # the status & F0
 local sound_init 0177 r0 leftover_bc    # what init_fm_chips leaves in BC, passed to init_track_channels unused
 local sound_init 01C2,01C9 r6 timer_control    # 15: register 27, timer A loaded and enabled, its flag reset
 local sound_main_loop 0149 r4 fm_track    # current_fm_track
-local sound_main_loop 015B r2 next_fm_track    # fm_track + 12h
+local sound_main_loop 015B r2 next_fm_track fm_voice    # fm_track + 12h
+local sound_main_loop 0154 s2 pushed_voice               # PUSH IY (0154): the voice, popped to HL
 local sound_reset 0110 r0 unused_c    # BC after the LDIR (0), passed to sound_init unused
 local start_pcm_sample 0BA0 r6 channels_off  # ~E026: register 8 (channels on, active low) with this voice's channel off
 local start_pcm_sample 0BA6 r6 sample        # E00D: the sample number
@@ -904,14 +910,20 @@ local start_pcm_sample 0BA9 r2 header        # the sample's header (pcm_sample_h
 local start_pcm_sample 0BAF,0BB3 r6 bank_high  # header byte 0, then its low 3 bits for port B0
 local start_pcm_sample 0BBB r6 bank_low      # header byte 1, for port A0
 local start_pcm_sample 0BDD r2 sample_address  # header byte 2 << 8: where the sample starts in the window (A000-BFFF)
-local start_sequence 4938,493D,4942,4945,4949 r2 player_field    # the player's +1B, +02, +03, +06, +00
+local start_sequence 4938,493D,4942,4945,4949 r2 player    # the player, at the field written next (+1B, +02, +03, +06, +00)
 local start_sequence 493A r6 bank    # the song's bank, to player +1B
-local start_song 4919,491C,491F r2 address    # songs, the song header, then the player
+local start_song 4919,491C r2 address    # songs, then the song header
+local start_song 491F r2 song_player sequence_player    # HL: the player again (EX DE,HL at 491F)
 local start_song 491F r1 song_header    # the entry of songs
 local step_fm_vibrato        006209,00629A,0062D3,0062DB,0063AA,0063AC  a  value  # the voice's note (6209), block compares (629A, 63AA), the A4/A0 data (62D3, 62DB)
 local step_fm_vibrato        006216,006220,006224,00622E,006243,00624A,006260,00626D,006282,006284,0062C8,00630B,006317,006326,006348,006358,00635B,006371,00637E,006393,006395,0063EF,006400,006414  hl  fnumber  # fm_fnum_tables entry, the note's F-number (6225), the offset, the F-number and block written (62C8)
 local step_fm_vibrato        00621B,006237,006264,006288,0062CE,0062FE,00633B,006375,006399,0063E2  de  frequency  # the pitch bend (621B), the note's F-number and block (6237), the swept one (62FE, 63E2), D the channel's bits (62CE)
-local step_player            004729,00472C,004730,00474B,004789,00478F,0047B3,0047BF,0047CA,0047DA,0047E1,0047EC,0047F6,004808,004811,00481F,004823,004831,004835,00483A,004848,00485F,004886,00488A,00488F,0048C5,0048C8,0048DA  hl  cursor  # field 06 of the player (4729), then the read position in the sequence (474B) or the playlist (4886)
+local step_player            004729,00472C,004730  hl  player_address   # the player at its field 06, then 07: its delta time
+local step_player            00474B,004789,00478F,0047B3,0047BF,0047CA,0047DA,0047E1,0047EC,0047F6,004808,004811,00481F,004823,004831,004835,00483A,004848,00485F,0048C5,0048C8,0048DA  hl  position   # the read position in the sequence
+local step_player            004886,00488A,00488F  hl  playlist_at                # the player's playlist, one byte on and past a command's operands
+local step_player            0048A0  r1  playlist_player sequence_player   # DE: the player again (PUSH IX; POP DE), for start_song
+local step_player            0048A0  r14 playlist_player_low               # E: the player's low byte (00)
+local step_player            00489D  s4  pushed_player                     # PUSH IX: the player, popped into DE for start_song
 local step_player            00473E  ix  player sequence_player             # the player (HL with L = 0)
 local step_player            00472E  p1  delta_time                         # dec bc: the player's delta_time (fields 06-07) counted down one tick, written back a byte at a time
 local step_player            004752,004761,00478C,004794,0047A0,0047A6,0047AE,0047C2,0047C5,0047E4,0047E7,0047F5,004810,00481C,004826,004847,00484B,004854,004859,00485D,004889,00488F,004892,0048CB,0048D5  a  event_byte  # status, data, meta type and delta bytes as they are read
@@ -1185,6 +1197,15 @@ elements pcm_pitch_runs u16 pcm_pitch_steps  # pcm_pitch_tables: by semitone, th
 elements fm_register_numbers u8         # YM3438 register numbers the channel within its part is added to: fm_patch_registers (21, load_fm_patch 133F) and fm_level_registers (the 4 total levels: play_midi_message 1165, apply_fm_music_volume 12BA, apply_fm_channel_volume 1312); census ROM 134B-1363
 elements fm_patch_bytes u8              # an fm_patches entry (25 bytes): the values of the 21 registers of fm_patch_registers (load_fm_patch 1342), then the 4 operator levels (bit 7: written as is, else added to note_level: 1167, 12BD, 1315)
 elements playlist_bytes u8              # a playlist (4D66-4E53): song numbers to play one after another, and commands F0-FF (playlist_command: F0 a jump, FE stop...); step_player reads the next at 4883 (the player's playlist), playlist_command 46B9 the song after a jump
+elements instrument_links u16 instrument
+elements drum_kit_links u16 drum_note
+elements vibrato_preset_links u16 vibrato_preset
+elements part_template_bytes u8          # a part template (part_templates): 9 bytes a midi_part, 8 parts, copied over midi_part
+elements part_template_links u16 part_template_bytes
+elements fm_patch_links u16 fm_patch_bytes
+elements pcm_sample_header_links u16 pcm_sample_header
+elements song_record_links u16 song_record
+elements sound_list_links u16 sound_list
 elements table_words u16                # the words of a table read_table_word reads by index (HL + 2 x A at 0401-0404, the word at 0405-0408)
 struct sound_list 1 rom                 # a sound command group's list (sound_groups[group & 7F], 4A78: 4A80, 4A89, 4AC8, 4BCD): its last number, then by number the 16-bit addresses of the sounds' headers (read_table_word from the list + 1, 48F6-48FA)
 field sound_list 00 last_number u8      # the highest number of the group: a sound_command above it plays nothing (48F2-48F4)
@@ -1204,15 +1225,18 @@ local apply_fm_channel_volume 12FC r2 instrument instrument # adds (to 'local ap
 local play_midi_message 04D3 r2 kit_note drum_note          # adds (to 'local play_midi_message 04C9 r2 kit_note', the table): drum_kits[program - F0] + note * 4 (04CC-04D3), the note's 4 bytes (04D4-04E3)
 local play_midi_message 1076 r1 preset_data vibrato_preset  # FM note on, DE = vibrato_presets[preset] (1072-1076), its 7 bytes to new_fm_voice's vibrato fields (107F-1098)
 local play_midi_message 456F r1 preset_data vibrato_preset  # CC 11, DE = vibrato_presets[value] (456B-456F), its 7 bytes to the voice's vibrato fields (4570-458F)
-local play_midi_message 45DD r4 voice fm_voice              # adds (to 'local play_midi_message 4548 r4 voice'): CC 11 with 0, IY at the start of the next fm_voice (45CE adds 4, 45D2-45D7 six INC IY, 45DD adds 8: 12h in all) as it goes into vibrato_preset_check_channel (45DF), the walk 4548 starts at E490; with B = 0 the walk then runs 256 times, past E567 into the RAM after the voices (the original's: see the 'local play_midi_message 4546,4564,45D0,45D7 r11 voices_or_bytes_left' line)
-local play_midi_message 0A33 r2 voice_field sample_voice    # adds (to 'local play_midi_message 08CD,... r2 voice_field'): CC 7's walk (09F1: E400, B = 14h), the voice POP HL (0A2F) gives back plus 12h (0A30-0A33): the next voice's start; the 20 voices read as sample_voice, as the pitch bend (07C3) and CC 40 (090D) walks already do (the FM voices E490-E567 have their flags and midi_channel at the same places)
-local play_midi_message 0B16 r2 voice_field sample_voice    # adds: CC 51 (0AF9: E400, B = 8: the sample voices), three DEC HL (0B14-0B16) from the voice's midi_channel back to its start, for SET 0,(HL) (0B17)
-local play_midi_message 0B1E r2 voice_field sample_voice    # adds: CC 51, DEC HL at 0B1D-0B1E back to the voice's start (from its note, 0B07; from its midi_channel through 0B1C) before the next voice (0B1F-0B22)
+local play_midi_message 0A33 r2 channel_voice sample_voice    # adds (to 'local play_midi_message 08CD,... r2 voice_field'): CC 7's walk (09F1: E400, B = 14h), the voice POP HL (0A2F) gives back plus 12h (0A30-0A33): the next voice's start; the 20 voices read as sample_voice, as the pitch bend (07C3) and CC 40 (090D) walks already do (the FM voices E490-E567 have their flags and midi_channel at the same places)
+local play_midi_message 09F6 s60002 pushed_channel_voice  # PUSH HL (09F6): the voice, popped back at 0A2F
+local play_midi_message 112B s80002 saved_detune          # PUSH HL (112B): the bend entry with the detune
+local allocate_sample_voice 0599 s2 pushed_free_voice   # PUSH HL (0599): the free voice the search found
+local allocate_sample_voice 0675 s20002 saved_detune     # PUSH HL (0675): the bend entry with the detune
+local play_midi_message 0987 s4 pushed_music_voice        # PUSH HL (0987): the voice at its midi_channel (CC 10, CC 20)
+local play_midi_message 0B16 r2 marked_voice sample_voice    # adds: CC 51 (0AF9: E400, B = 8: the sample voices), three DEC HL (0B14-0B16) from the voice's midi_channel back to its start, for SET 0,(HL) (0B17)
+local play_midi_message 0B1E r2 marked_voice sample_voice    # adds: CC 51, DEC HL at 0B1D-0B1E back to the voice's start (from its note, 0B07; from its midi_channel through 0B1C) before the next voice (0B1F-0B22)
 local start_pcm_sample 0BAC r2 header pcm_sample_header     # adds (to 'local start_pcm_sample 0BA9 r2 header', the table): pcm_sample_headers[sample] (read_table_word at 0BAC), read byte by byte 0BAF-0BD9
 local poll_sound_command 48EF r2 address sound_list         # adds (to 'local poll_sound_command 48E0,...,498D r2 address': E701, the list, the header, a player): sound_groups[group & 7F] (48EF), the group's list; 48F2 compares its last number
 local poll_sound_command 48FA r2 address sound_header       # adds: the list's entry (read_table_word from the list + 1, 48F6-48FA): the sound's header; EX DE,HL (48FD) moves it to DE (header), which 48FE, 4954, 4978 and 4928 read
 local poll_sound_command 4971 r1 header sound_header        # adds (to 'local poll_sound_command 48F7,...,4982 r1 header'): what select_channel_player hands back in DE, the same header (49A9 INC DE, 49B2 DEC DE); 4978 reads its priority
-local poll_sound_command 4971 r2 address sequence_player    # adds: what select_channel_player hands back in HL, the channel player: EC00 (496E-4970) moved by the first event's channel - 0A (49B1), L = 00; 4974 reads its priority, clear_player clears it (497F)
 local playlist_command 46D1 r2 cleared_player sequence_player   # FE, IX through the stack (46CF-46D1): the player; LD (HL),A (46D9) zeroes its flags and the LDIR the 30h bytes after them
 param start_sequence de header song_record                 # start_song passes songs[song] (491F), poll_sound_command a sound header with flags bit 5 (490B); 4937-4944 read its bytes 01-03
 param select_channel_player de header effect_header                  # a sound header with flags bits 7 and 6 (4913); 49AA reads the byte after the flags, which for these headers is their sequence's first event (the status byte: its channel), not sound_header's first_song (poll_sound_command takes the header back as a sound_header at 4971)
@@ -1231,9 +1255,7 @@ local play_midi_message 115E r2 patch_levels fm_patch_bytes           # HL as lo
 local load_fm_patch 1332 r2 patch_data rom       # fm_patches;
 local load_fm_patch 1335 r2 patch_data fm_patch_bytes       # the patch's bytes;
 local load_fm_patch 1343 r2 patch_data       # new (the C calls it hl): fm_patches (1332), then the patch (read_table_word at 1335): 1342 reads its first 21 bytes, one a pass (INC HL 1343); handed back past them (the param line's patch_data)
-local apply_fm_music_volume 12A9 r2 patch_levels rom  # fm_patches;
 local apply_fm_music_volume 12AC r2 patch_levels fm_patch_bytes  # fm_patches, then the patch (12AC), + 15h (12AF-12B2): its 4 operator levels, read 12BD (INC HL 12BE)
-local apply_fm_channel_volume 1301 r2 patch_levels rom    # fm_patches;
 local apply_fm_channel_volume 1304 r2 patch_levels fm_patch_bytes    # the same for CC 7 (1304, 1307-130A, read 1315)
 local playlist_command 46B8 r2 playlist playlist_bytes                # adds (the param line's playlist): F0 (playlist_jump), the 16-bit address after the command (46B5-46B8) where the playlist goes on; 46B9 reads the song there (the playlists and their jumps lie in 4D66-4E53)
 field sequence_player 20 playlist u16 playlist_bytes                  # the next playlist byte, in the program ROM (the playlists 4D66-4E53 and their F0 jumps): step_player reads it at 4883-4889 (stored back at 4896); 48E0 sets it (492C) to the byte after the first song
@@ -1244,17 +1266,17 @@ comment clear_player Zeroes the first 0x31 bytes of the sequence player at playe
 comment clear_player_end_flag Clears player_end_flag; step_player calls it when a player with flags bit 4 stops. Nothing in the sound program sets that bit or reads player_end_flag.
 comment fade_music_volume The music player's fade: each time music_fade_wait runs down (reloaded from music_fade_speed) its fade_volume drops by one and goes out as controller 0x10 on channel 0xE (BE 10 v); at 0 it stops the player, clears music_fade_speed and sends BE 50 7E and BE 79 00. Nothing in the sound program sets music_fade_speed.
 comment fade_player_volume The fade of the sequence player at player: each time fade_wait runs down (reloaded from fade_speed) fade_channel_volume drops by one and goes out as controller 7 on channel 0xA (BA 07 v); at 0 it stops the player and sends BA 7B 00 (all notes off). Only while fade_speed is set, which nothing in the sound program does.
-comment find_lowest_player Unused: of the byte at player_field and the same byte one and two pages on (the same field of the next two sequence players), hands back the address of the lowest, the first of equal ones, also kept in lowest_player_field.
+comment find_lowest_player Unused: of one byte of player, the same byte of the two players after it (field: its offset in a player), hands back the player with the lowest, the first of equal ones; lowest_player_field keeps which.
 comment next_sequence_byte Hands back cursor + 1; past the bank window (0xC000) it maps the player's next bank (bank + 1, out to ROM_BANK_LOW) and goes on from 0xA000.
 comment playlist_command Playlist bytes F0-FF by their low nibble (playlist_command_table): F0, F3-FD jump to the address that follows, taking the song there; F1, F2 take song 0x90 + (playlist_song_choice_1/_2 & 7); FE clears the player, FF all eight (spare_players for queue page 0xE2, never passed). Hands back playlist and playlist_byte (the song, 0 stops).
 comment poll_sound_command Takes the V60's sound command: once sound_command_group is set, clears it and finds sound_command in its list (sound_groups). Header flags bit 7 clear: music on player 0 (inline sequence, song header or playlist); set: player 2, or with bit 6 players 3-7 by the first event's MIDI channel, if its priority is not below the playing sound's.
-comment select_channel_player Picks the player for a sound by the MIDI channel of its first event (the low nibble of the header's second byte): player's page plus that channel - 0xA, so channels 0xA-0xE take players 3-7 from player 3's page.
+comment select_channel_player Picks the player for a sound by the MIDI channel of its first event (the low nibble of the header's second byte): as many players on from the one given as that channel - 0xA, so channels 0xA-0xE take players 3-7 from player 3.
 comment sequence_tick The sequencer's work on each timer tick: tick_countdown runs 4 to 1; when it wraps, players 1-7 that are playing are stepped (fade_player_volume on player 1 first), and when it reaches 2 the music player 0 is (fade_music_volume first while music_fade_speed is set). Nothing while midi_queue_count is 0x40 or more.
 comment start_sequence Starts the sequence of the song header at header on the player at player: its bank into bank, its address into position, delta_time 1 (the first event at the next step) and flags bit 7 (playing).
 comment start_song Starts song song_number of the songs table on the player at player (start_sequence).
-comment step_player Counts delta_time down; at 0 copies the player's events (through the bank window) into the MIDI queue at midi_queue_write until one has a delta time after it: note offs get velocity 0x7F, controller 0x10 goes through fade_volume, sysex is skipped but counted. FF 2F or a status F1-F6/F8-FE ends it: playlist (flags bit 5) or stop.
+comment step_player Counts delta_time down; at 0 copies the player's events (its song, song_open) into the MIDI queue at midi_queue_write until one has a delta time after it: note offs get velocity 0x7F, controller 0x10 goes through fade_volume, sysex is skipped but counted. FF 2F or a status F1-F6/F8-FE ends it: playlist (flags bit 5) or stop.
 comment step_player_if_playing Runs step_player for the player at player_address when its flags bit 7 (playing) is set.
-comment allocate_sample_voice A sample note on for part: takes a free sample_voice, or keys off and takes the one with the lowest allocation_order (every order drops by 1; drum notes off channel 15 get orders from 0xF0, stolen last); sets its RF5C68 channel up, starts the sample and writes the pitch (pcm_pitch_tables, bend, detune and octave, or kit_pitch), the level and the pan; keys it on.
+comment allocate_sample_voice A sample note on for part: takes a free sample_voice, or keys off and takes the one with the lowest allocation_order (every order drops by 1; drum notes off channel 15 get orders from 0xF0, stolen last); takes its voice, loads the sample and gives it the pitch (pcm_pitch_tables, bend, detune and octave, or kit_pitch), the level and the pan; then its note on (the sampled_ events).
 comment handle_midi_message Takes one message off the MIDI queue when midi_queue_count is not 0: its status byte, or under running status midi_status again, then play_midi_message for each of the 13 parts that is on and listens to its channel, each reading from the same place; then skip_midi_data moves past it.
 comment init_midi_port Unused: sets the MIDI port's 8251 USART up: three 0 commands and an internal reset (0x40), mode 0x4E (asynchronous, clock / 16, 8 data bits, no parity, 1 stop bit: MIDI's frame), then command 0x37 as reset_midi_errors.
 comment play_midi_message One MIDI message for part, by midi_status's high nibble: note on and off (FM voices, or sample voices for sample instruments and drum kits), pitch bend (retune_voice), control change (1, 7, 0x10, 0x11, 0x20, 0x40, 0x50, 0x51, 0x7B, 0x80) or program change; 0xA0 and 0xD0 only skip their data. The sample loops of CC 0x7B and CC 0x50 0x7E never leave the first voice.
@@ -1264,36 +1286,36 @@ comment receive_midi_byte Unused: one byte from the MIDI port into midi_queue: w
 comment receive_midi_byte_spare_return_1 Unused: an empty function, a lone return left after receive_midi_byte's own.
 comment receive_midi_byte_spare_return_2 Unused: an empty function, a second lone return left after receive_midi_byte, before send_midi_byte.
 comment reset_midi_errors Unused: command 0x37 to the MIDI USART (its only callers, receive_midi_byte and send_midi_byte, are unused too): resets its error flags and turns the transmitter, receiver, DTR and RTS on.
-comment retune_voice Retunes a sounding voice to pitch_bend: FM (chip_channel bit 7), registers A4/A0 from fm_fnum_tables plus part's fm_detune; a sample voice, RF5C68 registers 3/2 from pcm_pitch_tables shifted by its octave, pitch_step and stream_position following. A sample voice of a nonzero octave uses up the caller's count: loop_count's high byte comes back 0.
-comment scan_drum_note_voices Unused: a drum note on that, for MIDI note 0x2C (note_and_velocity's high byte), walks the 8 sample voices for one whose note is 0xCA but changes nothing whichever it finds; then, as for every other note, allocate_sample_voice.
+comment retune_voice Retunes a sounding voice to pitch_bend: FM (voice 8 and up), a frequency from fm_fnum_tables plus part's fm_detune (synth_retune); a sample voice, a rate from pcm_pitch_tables shifted by its octave (sampled_retune). A sample voice of a nonzero octave uses up the caller's count: the count handed back is 0.
+comment scan_drum_note_voices Unused: a drum note on that, for MIDI note 0x2C (its note), walks the 8 sample voices for one whose note is 0xCA but changes nothing whichever it finds; then, as for every other note, allocate_sample_voice.
 comment send_midi_byte Unused: sends midi_byte out of the MIDI port once the USART is ready to transmit; an error it reports is reset (reset_midi_errors) and the wait starts over.
 comment skip_midi_data Moves midi_queue_read to the last byte of the message that starts with first_byte: one data byte for 0xC0 and 0xD0 (program change, channel pressure), two for the others, after the status byte when first_byte is one.
-comment update_fm_modulation CC 1 (modulation) for one sounding voice: an FM voice (chip_channel bit 7) gets register 0xB4 of its channel = 0xC0 (both outputs) | fm_pan_modulation's depth, as its frequency modulation sensitivity; a sample voice is left alone.
-comment apply_fm_channel_volume CC 7 for one sounding FM voice of part, the same as apply_fm_music_volume does for CC 0x10: from the voice's level (level is the address of its chip_channel byte) and part's effective_volume a new note_level, added to the patch's operator levels that have bit 7 clear and written as their total levels.
-comment apply_fm_music_volume CC 0x10 for one sounding FM voice of part (level is the address of the voice's chip_channel byte): note_level becomes 0x7F less half of the voice's level scaled by part's effective_volume (taken halfway to 0xFF); each of the 4 operator levels of its instrument's fm_patches entry with bit 7 clear is added to it and written as that operator's total level.
-comment fm_note_off Note off for an FM program: the sounding fm_voice on midi_status's channel playing note_code, unless held already, is stopped (stop_fm_voice), or held (flags bit 1) while the channel's sustain pedal is down. de, saved_channel and a come back as the original's registers (&channel_controls[channel] after a match): CC 0x7B/0x80's loop walks on from them.
+comment update_fm_modulation CC 1 (modulation) for one sounding voice, by the byte the walk reads as its chip channel: an FM voice (bit 7) gets both sides and fm_pan_modulation's depth of vibrato (synth_modulation); a sample voice is left alone. Hands back the bytes the caller's walk slips: 0 for an FM voice, 1 for a sample voice (the original comes back one byte on there, so every voice after it is read a byte later).
+comment apply_fm_channel_volume CC 7 for one sounding FM voice of part, the same as apply_fm_music_volume does for CC 0x10: from the voice's level and part's effective_volume a new note_level, added to the patch's operator levels that have bit 7 clear (synth_level).
+comment apply_fm_music_volume CC 0x10 for one sounding FM voice of part : note_level becomes 0x7F less half of the voice's level scaled by part's effective_volume (taken halfway to 0xFF); each of the 4 operator levels of its instrument's fm_patches entry with bit 7 clear is added to it (synth_level).
+comment fm_note_off Note off for an FM program: the sounding fm_voice on midi_status's channel playing note_code, unless held already, is stopped (stop_fm_voice), or held (flags bit 1) while the channel's sustain pedal is down. The voices' size, the walk and the channel come back as CC 0x7B/0x80's loop goes on from them (the original's bug): after a match that stopped or held a voice, the walk goes on from the channel's controls, whose bit 6 that loop clears, with the channel's number as its step; with no match, from the walk's low byte replaced by the channel, and 18 bytes a step.
 param fm_note_off de voice_size             # the voices' size the walk steps by, or the channel after a match (what CC 7B/80's loop goes on from)
 param fm_note_off a channel                  # the channel the walk compared
 comment load_fixed_fm_frequency Unused: hands back 0x3AE, read as registers A4/A0 take a frequency: block 0, F-number 0x3AE, a value of fm_fnum_tables.
 comment load_fm_patch Writes the 21 registers of fm_patches[sample_or_patch] (their numbers from fm_patch_registers plus the channel within its part) to the YM3438 channel in fm_channel. Hands back channel_in_part (that channel number), register_list (now at fm_level_registers) and patch_data (at the patch's 4 operator levels) for the note on's level writes.
 comment refill_pcm_voice Streams one sample voice a pass (refill_voice, the next of the 8 each time): a sounding one adds pitch_step to stream_position, and when that passes 0x800 copies 2 pages (256 bytes each) of its sample into its wave RAM, past 0x1000 4, wrapping the wave pages at 0xE0 and the bank window at 0xC000; a page ending in 0xFF ends the sample (stop_pcm_voice).
-comment release_held_fm_voice The sustain pedal let go for an fm_voice held at its note off: flags and midi_channel 0 and its channel keyed off (register 0x28 of the YM3438 chip_channel bit 3 picks); unlike stop_fm_voice it leaves the vibrato fields as they are.
+comment release_held_fm_voice The sustain pedal let go for an fm_voice held at its note off: flags and midi_channel 0 and its note off (synth_pedal_off); unlike stop_fm_voice it leaves the vibrato fields as they are.
 comment start_pcm_sample Starts sample sample_or_patch on voice: register 8 with only pcm_channels_on sounding, the sample's ROM bank from pcm_sample_headers (kept in the voice, set on the bank ports), its first 256 bytes copied to the voice's wave_page; wave_page and source_page move on (past the bank window, into the next bank). Header bytes 3-5 are kept, never read.
-comment step_fm_vibrato One FM voice's software vibrato: vibrato_delay counts down first, then vibrato_wait (from vibrato_rate) between moves; each move takes vibrato_offset up by vibrato_rise or down by vibrato_fall (vibrato_phase bit 0) around vibrato_center, the note's F-number with pitch_bend, turning at the depth (vibrato_range, vibrato_depth), shifting vibrato_block; then registers A4/A0.
-comment stop_fm_voice Frees the fm_voice voice (flags, midi_channel and its vibrato state 0) and keys its YM3438 channel off (register 0x28); hands back what write_fm_global does.
-comment stop_pcm_voice Stops a sample voice: its RF5C68 channel's loop (register 5) to channel * 0x20 + 0x18, a stretch init_pcm_chip leaves silent; the voice freed (flags and midi_channel 0, wave_page 0xD0, stream_position 0x7FF), its bit out of pcm_channels_on, pcm_voices_used - 1, and the higher allocation_orders lowered (unless its own is 0x10 or more).
+comment step_fm_vibrato One FM voice's software vibrato: vibrato_delay counts down first, then vibrato_wait (from vibrato_rate) between moves; each move takes vibrato_offset up by vibrato_rise or down by vibrato_fall (vibrato_phase bit 0) around vibrato_center, the note's F-number with pitch_bend, turning at the depth (vibrato_range, vibrato_depth), shifting vibrato_block; then the new frequency (synth_retune).
+comment stop_fm_voice Frees the fm_voice voice (flags, midi_channel and its vibrato state 0) with its note off (synth_note_off); hands back its channel's number on its chip.
+comment stop_pcm_voice Stops a sample voice (sampled_note_off); the voice freed (flags and midi_channel 0), its bit out of pcm_channels_on, pcm_voices_used - 1, and the higher allocation_orders lowered (unless its own is 0x10 or more).
 comment copy_sample_page Copies 256 bytes from sample_address to wave_address (a page of sample data into the RF5C68's wave memory window) and hands both back moved on by 256.
 comment init_fm_chips Sets up both YM3438: the 11 register/value pairs of fm_global_init to part I of each (LFO, timers, every key off, DAC off), the first YM3438's timer A to 0x3EF (registers 0x24 = 0xFB, 0x25 = 3), then the 36 pairs of fm_operator_init to all four parts (total level 0x7F, sustain level and release 0xFF, SSG-EG 0 on every operator).
 comment init_midi_parts Starts the 13 MIDI parts: part_templates[1]'s 8 parts (0x48 bytes) to MIDI part 0 and the first 0x2D bytes of part_templates[0] (5 parts) to part 8; then each part's effective_volume = volume * (music_volume, or 0xFF for parts with flags bit 0) >> 8, + 1 when not 0.
 comment init_pcm_chip Clears the RF5C68's 16 wave banks through the window at 0xD000 (register 7 picks the bank, sound off): even banks to 0x80, odd ones to 0xFF but 0x2BC-0xABC to 0x80; each fill also writes the byte past the window (midi_in_message_length). Then the 41 register/value pairs of pcm_register_init.
 comment init_pcm_tracks Starts the 8 sample voices: wave_page 0xD0 and stream_position 0x07FF each.
-comment init_track_channels Sets the chip_channel of the 20 voices (the 8 sample voices, then the 12 FM voices after them) from voice_chip_channels: 0-7 the RF5C68's channels, 0x80-0x8E the YM3438's (bit 3 the chip, bit 2 the part).
+comment init_track_channels Numbers the 20 voices: 0-7 the sampled ones, 8-19 the synthesizer's (the 8 sample voices, then the 12 FM voices after them).
 comment multiply_bytes Hands back value's high byte times factor's low byte, 8 by 8 bits by shift and add (the volume scalings keep the product's high byte).
 comment read_table_word Hands back the 16-bit entry index of the table at table.
-comment sound_init Sets up the sound program: init_pcm_chip, init_fm_chips, the MIDI queue (midi_queue_read 0xFF, midi_queue_write 0, midi_status 0x80), tick_countdown 1, music_volume 0xFF, the voice cursors at their first voices, init_track_channels, init_pcm_tracks and init_midi_parts; then timer A started on both YM3438 (register 0x27 = 0x15).
-comment sound_irq The timer interrupt (the first YM3438's timer A): acknowledges every pending input, rearms the timer (register 0x27 = 0x15) and runs sequence_tick, the sequence players' tick.
-comment sound_main_loop One pass of the sound program's main loop: waits while sound_cpu_hold is set; when the second YM3438's timer A has run out, rearms it and refills a sample voice (refill_pcm_voice); step_fm_vibrato on vibrato_voice when its vibrato_depth is set, vibrato_voice moving on to the next of the 12 FM voices; poll_sound_command, handle_midi_message.
-comment sound_reset The sound CPU's start: interrupts off, the shared RAM 0xE000-0xFEFF cleared, the interrupt inputs mapped (ports 0xD0-0xD2), unmasked and their pending ones cleared, sound_init, then interrupts on.
+comment sound_init Sets up the sound program: the sound layer opened and silenced, the MIDI queue (midi_queue_read 0xFF, midi_queue_write 0, midi_status 0x80), tick_countdown 1, music_volume 0xFF, the voice cursors at their first voices, init_track_channels, sampled_reset and init_midi_parts; then the layer's tick started.
+comment sound_irq The timer interrupt (the first YM3438's timer A): acknowledges every pending input, takes the layer's tick and runs sequence_tick, the sequence players' tick.
+comment sound_main_loop One pass of the sound program's main loop: returns at once while sound_cpu_hold is set; the layer's turn to feed the sounding samples (sampled_stream), a voice whose sample ended freed (stop_pcm_voice); step_fm_vibrato on vibrato_voice when its vibrato_depth is set, vibrato_voice moving on to the next of the 12 FM voices; poll_sound_command, handle_midi_message.
+comment sound_reset The sound CPU's start: interrupts off, the shared RAM 0xE000-0xFEFF cleared, the tick's interrupt set up (sound_tick_connect), sound_init, then interrupts on.
 comment write_fm1 Writes value to register fm_register of the first YM3438's part I (ports 0x80 and 0x81), interrupts off between the two writes.
 comment write_fm1_part2 Writes value to register fm_register of the first YM3438's part II (ports 0x82 and 0x83), interrupts off between the two writes.
 comment write_fm2 Writes value to register fm_register of the second YM3438's part I (ports 0x90 and 0x91), interrupts off between the two writes.

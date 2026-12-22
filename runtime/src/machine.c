@@ -10,6 +10,7 @@
  *    Behavior follows MAME sega/segas32.cpp, segas32_v.cpp and segas32_m.cpp (Aaron Giles).
  */
 #include "internal.h"
+#include "s32/byte_order.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -41,6 +42,93 @@ static inline void store16(uint8_t *dest, uint16_t data, uint16_t mask)
 		dest[0] = (uint8_t)data;
 	if (mask & 0xff00)
 		dest[1] = (uint8_t)(data >> 8);
+}
+
+/* The work RAM and the RAM the sound program shares: each value in the host's order at the width the program
+   reaches it, as the C's lvalues over them keep it (a byte at its address, a halfword or a word at any address;
+   one at the end goes on at the start). NULL elsewhere, and for the protection's write at 20E5C4, which goes the
+   bus's way */
+static uint8_t *plain_memory(uint32_t address, unsigned size, bool write, uint32_t *mask)
+{
+	address &= 0xffffff;    /* (the board's 24 lines) */
+	switch (address >> 20)
+	{
+		case 0x2:
+			if (write && address + size > 0x20e5c4 && address < 0x20e5c6)
+				return NULL;
+			*mask = S32_WORK_RAM_SIZE - 1;
+			return s32_board.work_ram;
+		case 0x7:
+			*mask = S32_SHARED_RAM_SIZE - 1;
+			return s32_board.shared_ram;
+#if S32_HOST_BIG_ENDIAN || defined(S32_BYTE_ORDER_CHECK)
+		/* the program's data, in the host's order (game/data_order.h): read at the C's width, never written
+		   (the bus drops it). The order check reads it here on any host, to see each read's width */
+		case 0x0: case 0x1: case 0xf:
+			if (write)
+				return NULL;
+			*mask = (address >> 20) == 0xf ? 0xfffffu : S32_PROGRAM_SIZE - 1u;
+			return (uint8_t *)s32_board.program;
+#endif
+		default:
+			return NULL;
+	}
+}
+
+static bool plain_read(uint32_t address, unsigned size, uint32_t *value)
+{
+	uint32_t mask;
+	const uint8_t *memory = plain_memory(address, size, false, &mask);
+	uint8_t bytes[4];
+	uint16_t half;
+
+	if (!memory)
+		return false;
+	for (unsigned index = 0; index < size; index++)
+		bytes[index] = memory[(address + index) & mask];
+	s32_order_loaded(&memory[address & mask], size);
+	if (size == 1)
+		*value = bytes[0];
+	else if (size == 2)
+	{
+		memcpy(&half, bytes, sizeof(half));
+		*value = half;
+	}
+	else
+		memcpy(value, bytes, sizeof(*value));
+	return true;
+}
+
+static bool plain_write(uint32_t address, unsigned size, uint32_t value)
+{
+	uint32_t mask;
+	uint8_t *memory = plain_memory(address, size, true, &mask);
+	uint8_t bytes[4];
+	const uint16_t half = (uint16_t)value;
+	const uint8_t byte = (uint8_t)value;
+
+	if (!memory)
+		return false;
+	memcpy(bytes, size == 1 ? (const void *)&byte : size == 2 ? (const void *)&half : (const void *)&value, size);
+	for (unsigned index = 0; index < size; index++)
+		memory[(address + index) & mask] = bytes[index];
+	s32_order_stored(&memory[address & mask], size);
+	return true;
+}
+
+/* a halfword of the work RAM the protection reads or writes, in the host's order */
+static uint16_t work_halfword(uint32_t offset)
+{
+	uint16_t value;
+
+	memcpy(&value, &s32_board.work_ram[offset], sizeof(value));
+	return value;
+}
+
+static void set_work_halfword(uint32_t offset, uint16_t value)
+{
+	memcpy(&s32_board.work_ram[offset], &value, sizeof(value));
+	s32_order_stored(&s32_board.work_ram[offset], sizeof(value));
 }
 
 /* ---- interrupt controller (0xD00000) ---- */
@@ -226,6 +314,27 @@ static uint8_t sprite_control_read(uint32_t offset)
 	}
 }
 
+/* the sprite chip by what is set, for a layer that does not write it by address (video_layer_native.c) */
+void s32_sprites_set_flip(uint8_t value)
+{
+	s32_board.sprite_control[2] = value;
+}
+
+void s32_sprites_set_wide(uint8_t value)
+{
+	s32_board.sprite_control[6] = value;
+}
+
+void s32_sprites_set_setting(uint32_t setting, uint8_t value)
+{
+	s32_board.sprite_control[3u + setting] = value;    /* (setting 3 is the wide screen's) */
+}
+
+uint8_t s32_sprites_status(void)
+{
+	return sprite_control_read(1u);
+}
+
 uint64_t s32_frame_start(uint64_t frame)
 {
 	return frame * S32_CPU_CLOCK / S32_FRAME_RATE;
@@ -286,14 +395,31 @@ static uint64_t hash_bytes(const void *data, size_t size, uint64_t hash)
 	return hash;
 }
 
+/* the same over 16-bit values in the host's order, each as the V60 holds it: the low byte first */
+static uint64_t hash_words(const void *data, size_t size, uint64_t hash)
+{
+	const uint8_t *bytes = (const uint8_t *)data;
+	uint16_t word;
+	for (size_t index = 0; index + 1 < size; index += 2)
+	{
+		memcpy(&word, bytes + index, sizeof(word));
+		hash = (hash ^ (word & 0xffu)) * 0x100000001b3ull;
+		hash = (hash ^ (word >> 8)) * 0x100000001b3ull;
+	}
+	return hash;
+}
+
+/* The memories as the V60 holds them: the video RAM and the sprite RAM by their bytes, the palette and the mixer
+   by their 16-bit values; the work RAM by its bytes, which keep each value in the host's order at the width the C
+   writes it: on a big-endian processor, as the V60 holds them only through the places s32/byte_order.h keeps */
 uint64_t s32_state_hash(void)
 {
 	uint64_t hash = 0xcbf29ce484222325ull;
-	hash = hash_bytes(s32_board.work_ram, S32_STACK_START, hash);
+	hash = hash_bytes(s32_order_v70(s32_board.work_ram), S32_STACK_START, hash);
 	hash = hash_bytes(s32_board.video_ram, sizeof(s32_board.video_ram), hash);
 	hash = hash_bytes(s32_board.sprite_ram, sizeof(s32_board.sprite_ram), hash);
-	hash = hash_bytes(s32_board.palette, sizeof(s32_board.palette), hash);
-	return hash_bytes(s32_board.mixer, sizeof(s32_board.mixer), hash);
+	hash = hash_words(s32_board.palette, sizeof(s32_board.palette), hash);
+	return hash_words(s32_board.mixer, sizeof(s32_board.mixer), hash);
 }
 
 void s32_vblank_start(void)
@@ -346,18 +472,25 @@ static void level_load_protection(uint16_t data, uint16_t mask)
 	uint16_t cleared;
 	uint16_t level = 0x0007;
 
-	store16(&s32_board.work_ram[0xe5c4], data, mask);
-	cleared = load16(&s32_board.work_ram[0xe5c4]);
+	cleared = work_halfword(0xe5c4);
+	cleared = (uint16_t)((cleared & ~mask) | (data & mask));
+	set_work_halfword(0xe5c4, cleared);
 	if (cleared != 0)
 	{
 		/* big-endian level numbers at 0x263A in the program ROM, indexed by levels cleared */
 		const uint32_t entry = 0x263a + cleared * 2u - 2;
 		if (entry + 1 < S32_PROGRAM_SIZE)
-			level = (uint16_t)((s32_board.program[entry] << 8) | s32_board.program[entry + 1]);
+		{
+			const bool turned = s32_board.program_byte != NULL;
+			const uint8_t high = turned ? s32_board.program_byte(entry) : s32_board.program[entry];
+			const uint8_t low = turned ? s32_board.program_byte(entry + 1) : s32_board.program[entry + 1];
+
+			level = (uint16_t)((high << 8) | low);
+		}
 	}
-	store16(&s32_board.work_ram[0xf06e], level, 0xffff);
-	store16(&s32_board.work_ram[0xf0bc], 0, 0xffff);
-	store16(&s32_board.work_ram[0xf0be], 0, 0xffff);
+	set_work_halfword(0xf06e, level);
+	set_work_halfword(0xf0bc, 0);
+	set_work_halfword(0xf0be, 0);
 }
 
 /* ---- 16-bit bus ---- */
@@ -381,15 +514,25 @@ static void unmapped_write(uint32_t address, uint16_t data, uint16_t mask)
 		s32_log("unmapped write %06X = %04X & %04X at PC %06X", address, data, mask, s32_board.pc);
 }
 
+/* the regions of s32_board.video_read and video_write: video RAM, sprite RAM, palette and mixer */
+static bool video_region(uint32_t address)
+{
+	const uint32_t region = address >> 20;
+
+	return region == 0x3 || region == 0x4 || region == 0x6;
+}
+
 static uint16_t bus_read(uint32_t address, uint16_t mask)
 {
 	address &= 0xfffffe;
+	if (s32_board.video_read && video_region(address))
+		return s32_board.video_read(address);
 	switch (address >> 20)
 	{
 		case 0x0: case 0x1:
 			return load16(&s32_board.program[address]);
 		case 0x2:
-			return load16(&s32_board.work_ram[address & 0xffff]);
+			return work_halfword(address & 0xffff);    /* (read8 to read32 take plain_read before) */
 		case 0x3:
 			return load16(&s32_board.video_ram[address & 0x1ffff]);
 		case 0x4:
@@ -400,8 +543,6 @@ static uint16_t bus_read(uint32_t address, uint16_t mask)
 			if (address & 0x10000)
 				return s32_board.mixer[(address >> 1) & 0x3f];
 			return palette_read((address >> 1) & 0x7fff);
-		case 0x7:
-			return load16(&s32_board.shared_ram[address & 0x1fff]);
 		case 0xc:
 			return 0xff00 | s32_io_read(address & 0x7f);
 		case 0xd:
@@ -419,13 +560,17 @@ static uint16_t bus_read(uint32_t address, uint16_t mask)
 static void bus_write(uint32_t address, uint16_t data, uint16_t mask)
 {
 	address &= 0xfffffe;
+	if (s32_board.video_write && video_region(address))
+	{
+		s32_board.video_write(address, data, mask);
+		return;
+	}
 	switch (address >> 20)
 	{
 		case 0x2:
+			/* (the rest of the work RAM takes plain_write before) */
 			if (address == 0x20e5c4)
 				level_load_protection(data, mask);
-			else
-				store16(&s32_board.work_ram[address & 0xffff], data, mask);
 			break;
 		case 0x3:
 			store16(&s32_board.video_ram[address & 0x1ffff], data, mask);
@@ -445,9 +590,6 @@ static void bus_write(uint32_t address, uint16_t data, uint16_t mask)
 			}
 			else
 				palette_write((address >> 1) & 0x7fff, data, mask);
-			break;
-		case 0x7:
-			store16(&s32_board.shared_ram[address & 0x1fff], data, mask);
 			break;
 		case 0xc:
 			if (mask & 0x00ff)
@@ -474,6 +616,10 @@ static void bus_write(uint32_t address, uint16_t data, uint16_t mask)
 
 uint8_t s32_read8(uint32_t address)
 {
+	uint32_t value;
+
+	if (plain_read(address, 1, &value))
+		return (uint8_t)value;
 	if (address & 1)
 		return (uint8_t)(bus_read(address, 0xff00) >> 8);
 	return (uint8_t)bus_read(address, 0x00ff);
@@ -481,6 +627,10 @@ uint8_t s32_read8(uint32_t address)
 
 uint16_t s32_read16(uint32_t address)
 {
+	uint32_t value;
+
+	if (plain_read(address, 2, &value))
+		return (uint16_t)value;
 	if (address & 1)
 		return (uint16_t)(s32_read8(address) | (s32_read8(address + 1) << 8));
 	return bus_read(address, 0xffff);
@@ -488,6 +638,10 @@ uint16_t s32_read16(uint32_t address)
 
 uint32_t s32_read32(uint32_t address)
 {
+	uint32_t value;
+
+	if (plain_read(address, 4, &value))
+		return value;
 	if (address & 1)
 		return s32_read8(address) | ((uint32_t)s32_read16(address + 1) << 8) | ((uint32_t)s32_read8(address + 3) << 24);
 	return s32_read16(address) | ((uint32_t)s32_read16(address + 2) << 16);
@@ -495,6 +649,8 @@ uint32_t s32_read32(uint32_t address)
 
 void s32_write8(uint32_t address, uint8_t data)
 {
+	if (plain_write(address, 1, data))
+		return;
 	if (address & 1)
 		bus_write(address, (uint16_t)(data << 8), 0xff00);
 	else
@@ -503,6 +659,8 @@ void s32_write8(uint32_t address, uint8_t data)
 
 void s32_write16(uint32_t address, uint16_t data)
 {
+	if (plain_write(address, 2, data))
+		return;
 	if (address & 1)
 	{
 		s32_write8(address, (uint8_t)data);
@@ -514,6 +672,8 @@ void s32_write16(uint32_t address, uint16_t data)
 
 void s32_write32(uint32_t address, uint32_t data)
 {
+	if (plain_write(address, 4, data))
+		return;
 	if (address & 1)
 	{
 		s32_write8(address, (uint8_t)data);
@@ -543,6 +703,8 @@ void s32_init(const uint8_t *program)
 	void (*irq_changed)(bool) = s32_board.irq_changed;
 	void (*controls_update)(void) = s32_board.controls_update;
 	void (*log)(const char *) = s32_board.log;
+	uint16_t (*video_read)(uint32_t) = s32_board.video_read;
+	void (*video_write)(uint32_t, uint16_t, uint16_t) = s32_board.video_write;
 	void (*frame_shown)(void) = s32_board.frame_shown;
 	void (*sprites_due)(bool, bool) = s32_board.sprites_due;
 	void (*time_passes)(uint64_t) = s32_board.time_passes;
@@ -551,13 +713,18 @@ void s32_init(const uint8_t *program)
 	const s32_sound_chips chips = s32_board.chips;
 	const uint8_t *sound_rom = s32_board.sound_rom;
 	const bool frame_timing = s32_board.frame_timing;
+	uint8_t (*program_byte)(uint32_t) = s32_board.program_byte;    /* (the image stays as the loader left it) */
 
 	/* callbacks, the sound chips, the sound ROM and the timing survive; everything else starts from
 	   power-on. A saved EEPROM is loaded after this. */
 	memset(&s32_board, 0, sizeof(s32_board));
+	s32_order_bytes(s32_board.work_ram, sizeof(s32_board.work_ram));
+	s32_order_bytes(s32_board.shared_ram, sizeof(s32_board.shared_ram));
 	s32_board.irq_changed = irq_changed;
 	s32_board.controls_update = controls_update;
 	s32_board.log = log;
+	s32_board.video_read = video_read;
+	s32_board.video_write = video_write;
 	s32_board.frame_shown = frame_shown;
 	s32_board.sprites_due = sprites_due;
 	s32_board.time_passes = time_passes;
@@ -567,6 +734,7 @@ void s32_init(const uint8_t *program)
 	s32_board.sound_rom = sound_rom;
 	s32_board.frame_timing = frame_timing;
 	s32_board.program = program;
+	s32_board.program_byte = program_byte;
 	memset(s32_board.eeprom.data, 0xff, sizeof(s32_board.eeprom.data));
 
 	/* the wave memory starts all ones, as in MAME's video start */

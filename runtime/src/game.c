@@ -12,7 +12,11 @@
  *    Behavior follows MAME's V60 core (src/devices/cpu/v60/v60.cpp, op12.hxx, op7a.hxx;
  *    Farfetch'd, R. Belmont) and the frame timing of tools/reference/s32ref.cpp.
  */
+#ifdef SONIC_VIDEO_NATIVE
+#include "video/native.h"
+#endif
 #include "game/support.h"
+#include "s32/byte_order.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +29,13 @@
 uint32_t psw;
 void (*program_frame_done)(void);
 
+/* the game's state where the C reaches it as ram.h's struct game: the board's work RAM */
+struct game *game = (struct game *)s32_board.work_ram;
+
 static uint32_t privileged[PRIVILEGED];
+#if SONIC_CODE_NUMBERS
+static const uint32_t *interrupt_table;    /* the handlers' numbers, by vector (set_interrupt_table) */
+#endif
 static bool irq_line;
 static uint64_t frames;
 static uint32_t interrupts;
@@ -60,6 +70,46 @@ void load_privileged(uint32_t number, uint32_t value)
 	privileged[number] = value;
 }
 
+#if SONIC_CODE_NUMBERS
+void set_interrupt_table(const uint32_t *handlers)
+{
+	interrupt_table = handlers;
+}
+#endif
+
+/* ---- the variables the C keeps in the host's memory ---- */
+
+#if SONIC_HOST_WORLD
+/* The work RAM holds them while code reaches memory by its address (the memory test, a checksum, a copy, the
+   string moves): world_ram_begin puts them there, world_ram_end takes back what that code left, and a frame that
+   ends in between hashes them as it left them */
+static unsigned world_ram_depth;
+
+void world_ram_begin(void)
+{
+	if (world_ram_depth++ == 0)
+		world_project();
+}
+
+void world_ram_end(void)
+{
+	if (--world_ram_depth == 0)
+		world_unproject();
+}
+
+GAME_NORETURN void host_cleared_in_part(const void *place)
+{
+	fprintf(stderr, "A clear of the work RAM covers in part what struct world keeps of its bytes at %06X\n",
+		(unsigned)address_of(place));
+	exit(3);
+}
+#define WINDOW_BEGIN() world_ram_begin()
+#define WINDOW_END()   world_ram_end()
+#else
+#define WINDOW_BEGIN() ((void)0)
+#define WINDOW_END()   ((void)0)
+#endif
+
 /* ---- the frame loop and its interrupts ---- */
 
 void frame_wait(uint32_t frames_to_wait)
@@ -82,7 +132,12 @@ void take_interrupts(void)
 		interrupts++;
 		psw &= ~((3u << 24) | (1u << 18) | (1u << 16) | (1u << 27) | (1u << 17) | (1u << 29));
 		psw |= PSW_IS | (1u << 31);
-		call_code(handler);
+#if SONIC_CODE_NUMBERS
+		if (interrupt_table)
+			call_function(interrupt_table[vector]);
+		else
+#endif
+			call_code(handler);
 		psw = saved;
 	}
 }
@@ -90,8 +145,16 @@ void take_interrupts(void)
 void frame_end(void)
 {
 	frames++;
+#if SONIC_HOST_WORLD
+	if (world_ram_depth == 0)
+		world_project();    /* (the port hashes the state and dumps it there) */
+#endif
 	if (program_frame_done)
 		program_frame_done();
+#if SONIC_HOST_WORLD
+	if (world_ram_depth == 0)
+		world_unproject();    /* (the game goes on with its own values: the functions' numbers) */
+#endif
 }
 
 /* ---- calls by address ---- */
@@ -120,19 +183,105 @@ void call_code(uint32_t address)
 
 static void print_recent_calls(void);
 
+/* the copies of the ROM ram_outside hands out, each with the address it copied from: a few, so that a pointer
+   the C keeps into one outlives the copies other reads make */
+#define OUTSIDE_COPIES 4
+static uint8_t outside_copy[OUTSIDE_COPIES][0x200];    /* as large as the largest structure (struct player) */
+static uint32_t outside_address[OUTSIDE_COPIES];
+static bool outside_used[OUTSIDE_COPIES];
+static unsigned outside_next;
+
 uint8_t *ram_outside(uint32_t address)
 {
-	/* as large as the largest structure (struct player) */
-	static uint8_t copy[0x200];
-	uint32_t index;
+	unsigned copy;
 
 	if ((address & 0xffffff) < 0x200000 || (address & 0xf00000) == 0xf00000)
 	{
-		for (index = 0; index < sizeof copy; index++)
-			copy[index] = *rom(address + index);
-		return copy;
+		/* the copy of the same place again (what was written to it goes, as the bus drops it), or the
+		   oldest one */
+		for (copy = 0; copy < OUTSIDE_COPIES && !(outside_used[copy] && outside_address[copy] == address); copy++)
+			;
+		if (copy == OUTSIDE_COPIES)
+		{
+			copy = outside_next;
+			outside_next = (outside_next + 1) % OUTSIDE_COPIES;
+		}
+		for (uint32_t index = 0; index < sizeof outside_copy[copy]; index++)
+			outside_copy[copy][index] = *rom(address + index);
+		outside_address[copy] = address;
+		outside_used[copy] = true;
+		return outside_copy[copy];
 	}
 	fprintf(stderr, "Work RAM access at %06X (frame %llu)\n", address & 0xffffff, (unsigned long long)frames);
+	print_recent_calls();
+	exit(3);
+}
+
+void *pointer_to(uint32_t address)
+{
+	if (address == 0)
+		return NULL;
+	switch ((address >> 20) & 0xf)
+	{
+	case 0x3:
+		return &s32_board.video_ram[address & (S32_VIDEO_RAM_SIZE - 1)];
+	case 0x4:
+		return &s32_board.sprite_ram[address & (S32_SPRITE_RAM_SIZE - 1)];
+	case 0x7:
+		return &s32_board.shared_ram[address & (S32_SHARED_RAM_SIZE - 1)];
+	default:
+		return ram(address);
+	}
+}
+
+const void *rom_pointer(uint32_t address)
+{
+	const uint32_t area = (address >> 20) & 0xf;
+
+	if (address != 0 && (area < 0x2 || area == 0xf))
+		return rom(address);
+	return pointer_to(address);
+}
+
+const void *rom_pointer_if_any(uint32_t address)
+{
+	const uint32_t area = (address >> 20) & 0xf;
+
+	return address != 0 && (area < 0x2 || area == 0xf) ? rom(address) : NULL;
+}
+
+const void *place_if_any(uint32_t address)
+{
+	if (((address >> 20) & 0xf) == 0x2)
+		return &s32_board.work_ram[address & 0xffff];
+	return rom_pointer_if_any(address);
+}
+
+uint32_t address_outside(const void *pointer)
+{
+	const uintptr_t place = (uintptr_t)pointer;
+
+	if (pointer == NULL)
+		return 0;
+	if (place - (uintptr_t)s32_board.video_ram < S32_VIDEO_RAM_SIZE)
+		return 0x300000u + (uint32_t)(place - (uintptr_t)s32_board.video_ram);
+	if (place - (uintptr_t)s32_board.sprite_ram < S32_SPRITE_RAM_SIZE)
+		return 0x400000u + (uint32_t)(place - (uintptr_t)s32_board.sprite_ram);
+	if (place - (uintptr_t)s32_board.shared_ram < S32_SHARED_RAM_SIZE)
+		return 0x700000u + (uint32_t)(place - (uintptr_t)s32_board.shared_ram);
+	if (place - (uintptr_t)s32_board.program < S32_PROGRAM_SIZE)
+		return (uint32_t)(place - (uintptr_t)s32_board.program);
+	for (unsigned copy = 0; copy < OUTSIDE_COPIES; copy++)
+	{
+		const uintptr_t offset = place - (uintptr_t)outside_copy[copy];
+
+		if (offset < sizeof outside_copy[copy])
+			return outside_address[copy] + (uint32_t)offset;
+	}
+	/* one past the work RAM's last byte, where a walk over it ends */
+	if (place == (uintptr_t)s32_board.work_ram + S32_WORK_RAM_SIZE)
+		return 0x200000u + S32_WORK_RAM_SIZE;
+	fprintf(stderr, "A pointer into the game's state points outside it (frame %llu)\n", (unsigned long long)frames);
 	print_recent_calls();
 	exit(3);
 }
@@ -157,6 +306,21 @@ GAME_NORETURN void unknown_code(uint32_t address)
 void check_rom_checksums(void)
 {
 }
+
+#if SONIC_CODE_NUMBERS
+/* A call through a slot that holds a function's number (enum game_function): a number that is no function's
+   (NO_FUNCTION, or past the table) is reported and stops the program, never called */
+void call_function(uint32_t number)
+{
+	if (number == 0 || number >= game_function_count)
+	{
+		fprintf(stderr, "No function has number %u (frame %llu)\n", (unsigned)number, (unsigned long long)frames);
+		print_recent_calls();
+		exit(3);
+	}
+	game_functions[number]();
+}
+#endif
 
 GAME_NORETURN void invalid_jump(uint32_t address)
 {
@@ -245,8 +409,9 @@ static void write_element(uint32_t address, uint32_t value, uint32_t size)
 		mem_write16(address, (uint16_t)value);
 }
 
-void move_string(uint32_t source, uint32_t source_length, uint32_t dest, uint32_t dest_length, uint32_t element_size,
-                 uint32_t fill_rest, uint32_t downward, uint32_t fill, uint32_t *dest_end, uint32_t *source_end)
+static void move_string_in_place(uint32_t source, uint32_t source_length, uint32_t dest, uint32_t dest_length,
+                                 uint32_t element_size, uint32_t fill_rest, uint32_t downward, uint32_t fill,
+                                 uint32_t *dest_end, uint32_t *source_end)
 {
 	const uint32_t count = source_length < dest_length ? source_length : dest_length;
 	const uint32_t step = element_size;
@@ -285,6 +450,15 @@ void move_string(uint32_t source, uint32_t source_length, uint32_t dest, uint32_
 	}
 }
 
+void move_string(uint32_t source, uint32_t source_length, uint32_t dest, uint32_t dest_length, uint32_t element_size,
+                 uint32_t fill_rest, uint32_t downward, uint32_t fill, uint32_t *dest_end, uint32_t *source_end)
+{
+	WINDOW_BEGIN();
+	move_string_in_place(source, source_length, dest, dest_length, element_size, fill_rest, downward, fill,
+		dest_end, source_end);
+	WINDOW_END();
+}
+
 void move_bytes(uint32_t dest, uint32_t source, uint32_t count)
 {
 	uint32_t dest_end, source_end;
@@ -313,23 +487,74 @@ void move_halfwords_backward(uint32_t dest, uint32_t source, uint32_t count)
 	move_string(source, count, dest, count, 2, 0, 1, 0, &dest_end, &source_end);
 }
 
-void set_bytes(uint32_t dest, uint32_t count, uint32_t value)
+uint32_t set_bytes(uint32_t dest, uint32_t count, uint32_t value)
 {
 	uint32_t dest_end, source_end;
 
 	move_string(0, 0, dest, count, 1, 1, 0, value, &dest_end, &source_end);
+	return dest + count;
 }
 
-void set_halfwords(uint32_t dest, uint32_t count, uint32_t value)
+uint32_t set_halfwords(uint32_t dest, uint32_t count, uint32_t value)
 {
 	uint32_t dest_end, source_end;
 
 	move_string(0, 0, dest, count, 2, 1, 0, value, &dest_end, &source_end);
+	return dest + 2 * count;
+}
+
+/* ---- the string moves out of the program's data ---- */
+
+/* 'count' values of 'width' bytes of a table, each one whole at its place from 'dest' (game/support.h) */
+static uint32_t copy_values(uint32_t dest, const void *table, uint32_t width, uint32_t count, int backward)
+{
+	const uint8_t *values = (const uint8_t *)table;
+
+	WINDOW_BEGIN();
+	for (uint32_t number = 0; number < count; number++)
+	{
+		const uint32_t place = (backward ? count - number - 1 : number) * width;
+		const void *value = values + place;
+
+		if (width == 1)
+			mem_write8(dest + place, *(const uint8_t *)value);
+		else if (width == 2)
+			mem_write16(dest + place, *(const uint16_t *)value);
+		else
+			mem_write32(dest + place, *(const uint32_t *)value);
+	}
+	WINDOW_END();
+	return dest + count * width;
+}
+
+uint32_t copy_table_bytes(uint32_t dest, const uint8_t *table, uint32_t count)
+{
+	return copy_values(dest, table, sizeof(*table), count, 0);
+}
+
+uint32_t copy_table_halfwords(uint32_t dest, const uint16_t *table, uint32_t count)
+{
+	return copy_values(dest, table, sizeof(*table), count, 0);
+}
+
+uint32_t copy_table_signed_halfwords(uint32_t dest, const int16_t *table, uint32_t count)
+{
+	return copy_values(dest, table, sizeof(*table), count, 0);
+}
+
+uint32_t copy_table_words(uint32_t dest, const uint32_t *table, uint32_t count)
+{
+	return copy_values(dest, table, sizeof(*table), count, 0);
+}
+
+void copy_table_backward(uint32_t dest, const uint16_t *table, uint32_t count)
+{
+	copy_values(dest, table, sizeof(*table), count, 1);
 }
 
 /* ---- MOVBSD / MOVBSU (op7a.hxx) ---- */
 
-void move_bits_down(uint32_t source, uint32_t source_offset, uint32_t dest, uint32_t dest_offset, uint32_t length,
+static void move_bits_down_in_place(uint32_t source, uint32_t source_offset, uint32_t dest, uint32_t dest_offset, uint32_t length,
                     uint32_t *dest_end, uint32_t *source_end)
 {
 	uint8_t source_data;
@@ -369,7 +594,7 @@ void move_bits_down(uint32_t source, uint32_t source_offset, uint32_t dest, uint
 		mem_write8(dest, dest_data);
 }
 
-void move_bits_up(uint32_t source, uint32_t source_offset, uint32_t dest, uint32_t dest_offset, uint32_t length,
+static void move_bits_up_in_place(uint32_t source, uint32_t source_offset, uint32_t dest, uint32_t dest_offset, uint32_t length,
                   uint32_t *dest_end, uint32_t *source_end)
 {
 	uint8_t source_data;
@@ -407,9 +632,26 @@ void move_bits_up(uint32_t source, uint32_t source_offset, uint32_t dest, uint32
 		mem_write8(dest, dest_data);
 }
 
+void move_bits_down(uint32_t source, uint32_t source_offset, uint32_t dest, uint32_t dest_offset, uint32_t length,
+                    uint32_t *dest_end, uint32_t *source_end)
+{
+	WINDOW_BEGIN();
+	move_bits_down_in_place(source, source_offset, dest, dest_offset, length, dest_end, source_end);
+	WINDOW_END();
+}
+
+void move_bits_up(uint32_t source, uint32_t source_offset, uint32_t dest, uint32_t dest_offset, uint32_t length,
+                  uint32_t *dest_end, uint32_t *source_end)
+{
+	WINDOW_BEGIN();
+	move_bits_up_in_place(source, source_offset, dest, dest_offset, length, dest_end, source_end);
+	WINDOW_END();
+}
+
 /* ---- SCH0BSU / SCH1BSU (op7a.hxx, opSCHBS) ---- */
 
-uint32_t search_bits_up(uint32_t address, uint32_t offset, uint32_t length, uint32_t bit, uint32_t *work)
+static uint32_t search_bits_up_in_place(uint32_t address, uint32_t offset, uint32_t length, uint32_t bit,
+                                        uint32_t *work)
 {
 	uint8_t data;
 	uint32_t count;
@@ -431,6 +673,16 @@ uint32_t search_bits_up(uint32_t address, uint32_t offset, uint32_t length, uint
 		}
 	}
 	return count;
+}
+
+uint32_t search_bits_up(uint32_t address, uint32_t offset, uint32_t length, uint32_t bit, uint32_t *work)
+{
+	uint32_t result;
+
+	WINDOW_BEGIN();
+	result = search_bits_up_in_place(address, offset, length, bit, work);
+	WINDOW_END();
+	return result;
 }
 
 /* ---- DIVX / DIVUX ---- */
@@ -476,6 +728,20 @@ void program_reset(void)
 	irq_line = false;
 	frames = 0;
 	interrupts = 0;
+#if SONIC_CODE_NUMBERS
+	interrupt_table = NULL;
+#endif
+#if SONIC_HOST_WORLD
+	world_clear();
+	world_ram_depth = 0;
+#endif
+#if SONIC_ASSET_TABLES
+	game_tables_attach();    /* (s32_init has the program's image by now) */
+#endif
+#ifdef SONIC_VIDEO_NATIVE
+	/* (after s32_init: the board's video is not the game's) */
+	video_native_attach();
+#endif
 }
 
 void program_run(void)

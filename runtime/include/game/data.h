@@ -27,11 +27,13 @@ extern "C" {
 #define GAME_SPRITES_SIZE   0x1000000    /* sprite pixels, every 32-bit word big endian */
 #define GAME_SOUND_SIZE     0x400000     /* the Z80's program space (its data), then three 1 MB banks of
                                             PCM samples */
+#define GAME_SYNTH_SIZE     0x80000      /* the synthesizer's patches as samples (tools/fm_samples.py's bank) */
 
 extern uint8_t game_program[GAME_PROGRAM_SIZE];
 extern uint8_t game_tiles[GAME_TILES_SIZE];
 extern uint8_t game_sprites[GAME_SPRITES_SIZE];
 extern uint8_t game_sound[GAME_SOUND_SIZE];
+extern uint8_t game_synth[GAME_SYNTH_SIZE];
 
 typedef enum
 {

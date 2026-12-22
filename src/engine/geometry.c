@@ -3,7 +3,7 @@
  *    Description: between the map and the screen: projecting objects, the floor under a point, unprojecting a screen point; square roots, angles and BCD
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    25-10-2026
+ *    Modified:    22-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
@@ -13,24 +13,24 @@
 
 /* sides = where the current object's x, y lies around the box of other: 8 before it in x, 4 past it, 2
    before it in y, 1 past it (0 inside). hitbox_offset_y gets other's. */
-void side_of_box(uint32_t other, uint32_t *p_hitbox_offset_y, uint32_t *p_sides)
+void side_of_box(struct object *other, uint32_t *p_hitbox_offset_y, uint32_t *p_sides)
 {
 	uint16_t box_start = 0, hitbox_offset_y = 0, sides = 0;
 
 	sides = 0u;
-	box_start = (uint16_t)(OBJECT(other)->x_int + OBJECT(other)->hitbox_offset_x);
-	if ((int16_t)box_start < OBJECT(current_object)->x_int)
+	box_start = (uint16_t)(other->x_int + other->hitbox_offset_x);
+	if ((int16_t)box_start < current_object->x_int)
 	{
-		if ((int16_t)(box_start + OBJECT(other)->hitbox_size_x) <= OBJECT(current_object)->x_int)
+		if ((int16_t)(box_start + other->hitbox_size_x) <= current_object->x_int)
 			sides |= 4u;
 	}
 	else
 		sides |= 8u;
-	hitbox_offset_y = (uint16_t)OBJECT(other)->hitbox_offset_y;
-	box_start = (uint16_t)(OBJECT(other)->y_int + hitbox_offset_y);
-	if ((int16_t)box_start < OBJECT(current_object)->y_int)
+	hitbox_offset_y = (uint16_t)other->hitbox_offset_y;
+	box_start = (uint16_t)(other->y_int + hitbox_offset_y);
+	if ((int16_t)box_start < current_object->y_int)
 	{
-		if ((int16_t)(box_start + OBJECT(other)->hitbox_size_y) <= OBJECT(current_object)->y_int)
+		if ((int16_t)(box_start + other->hitbox_size_y) <= current_object->y_int)
 			sides |= 1u;
 	}
 	else
@@ -45,11 +45,11 @@ uint32_t set_speed_from_direction(void)
 {
 	uint32_t cos_speed = 0, direction = 0, speed_int = 0;
 
-	direction = (int16_t)OBJECT(current_object)->direction;
-	speed_int = (uint16_t)OBJECT(current_object)->speed_int;
-	OBJECT(current_object)->speed_x = (int32_t)(sine_table[direction] * speed_int) >> 6;
+	direction = (int16_t)current_object->direction;
+	speed_int = (uint16_t)current_object->speed_int;
+	current_object->speed_x = (int32_t)(sine_table[direction] * speed_int) >> 6;
 	cos_speed = (int32_t)(cosine_table[direction] * speed_int) >> 6;
-	OBJECT(current_object)->speed_y = 0u - cos_speed;
+	current_object->speed_y = 0u - cos_speed;
 	return cos_speed;
 }
 
@@ -62,7 +62,7 @@ void polar_to_xy(uint32_t *p_cos_part, uint32_t *p_angle, uint32_t *p_length)
 	uint32_t angle_index = 0, dx = 0, dy = 0, magnitude = 0;
 
 	angle_index = (int16_t)angle;
-	magnitude = (uint16_t)length;
+	magnitude = length;
 	dx = (int32_t)(sine_table[angle_index] * magnitude) >> 6;
 	*p_cos_part = (int32_t)(cosine_table[angle_index] * magnitude) >> 6;
 	dy = 0u - *p_cos_part;
@@ -71,15 +71,15 @@ void polar_to_xy(uint32_t *p_cos_part, uint32_t *p_angle, uint32_t *p_length)
 }
 
 /* set_speed_from_direction with current_player's ground_speed_int as the speed. */
-uint32_t set_speed_from_player_speed(void)
+uint16_t set_speed_from_player_speed(void)
 {
 	uint32_t cos_speed = 0, direction = 0, ground_speed_int = 0;
 
-	direction = (int16_t)OBJECT(current_object)->direction;
-	ground_speed_int = PLAYER(current_player)->ground_speed_int;
-	OBJECT(current_object)->speed_x = (int32_t)(sine_table[direction] * ground_speed_int) >> 6;
+	direction = (int16_t)current_object->direction;
+	ground_speed_int = current_player->ground_speed_int;
+	current_object->speed_x = (int32_t)(sine_table[direction] * ground_speed_int) >> 6;
 	cos_speed = (int32_t)(cosine_table[direction] * ground_speed_int) >> 6;
-	OBJECT(current_object)->speed_y = 0u - cos_speed;
+	current_object->speed_y = 0u - cos_speed;
 	return cos_speed;
 }
 
@@ -89,13 +89,12 @@ void project_object(uint32_t *p_screen_y, uint32_t *p_depth)
 {
 	uint32_t projected_x = 0, projected_y = 0;
 
-	projected_y = OBJECT(current_object)->y;
-	projected_x = ((int32_t)(OBJECT(current_object)->x + projected_y) >> 8) * 0xB5u;
-	projected_y = ((int32_t)(projected_y - OBJECT(current_object)->x) >> 9) * 0xB5u;
-	OBJECT(current_object)->projected_x = (int32_t)projected_x >> 16;
-	OBJECT(current_object)->projected_y = projected_y;
-	update_screen_position(p_screen_y, &projected_y);
-	*p_depth = projected_y;
+	projected_y = current_object->y;
+	projected_x = ((int32_t)(current_object->x + projected_y) >> 8) * 0xB5u;
+	projected_y = ((int32_t)(projected_y - current_object->x) >> 9) * 0xB5u;
+	current_object->projected_x = (int32_t)projected_x >> 16;
+	current_object->projected_y = projected_y;
+	update_screen_position(p_screen_y, p_depth);
 }
 
 /* screen_x = projected_x - view_x + sprite_offset_x and screen_y = (projected_y + z) >> 16 - view_y +
@@ -105,12 +104,12 @@ void update_screen_position(uint32_t *p_screen_y, uint32_t *p_depth)
 	uint16_t sprite_offset_y = 0;
 	uint32_t screen_y = 0;
 
-	OBJECT(current_object)->screen_x = OBJECT(current_object)->projected_x - view_x + OBJECT(current_object)->sprite_offset_x;
-	screen_y = (int32_t)((uint32_t)OBJECT(current_object)->projected_y + OBJECT(current_object)->z) >> 16;
-	screen_y = (screen_y & ~0xFFFFu) | (uint16_t)(screen_y - view_y);
-	sprite_offset_y = (uint16_t)OBJECT(current_object)->sprite_offset_y;
+	current_object->screen_x = current_object->projected_x - game->view_x + current_object->sprite_offset_x;
+	screen_y = (int32_t)((uint32_t)current_object->projected_y + current_object->z) >> 16;
+	screen_y = (screen_y & ~0xFFFFu) | (uint16_t)(screen_y - game->view_y);
+	sprite_offset_y = (uint16_t)current_object->sprite_offset_y;
 	screen_y = (screen_y & ~0xFFFFu) | (uint16_t)(screen_y + sprite_offset_y);
-	OBJECT(current_object)->screen_y = screen_y;
+	current_object->screen_y = screen_y;
 	*p_screen_y = screen_y;
 	*p_depth = (*p_depth & 0xFFFF0000u) | sprite_offset_y;
 }
@@ -140,9 +139,8 @@ void point_to_screen(uint16_t projected_x, uint32_t z, uint32_t *p_projected_y, 
 	uint32_t projected_y = *p_projected_y;
 	uint16_t screen_x = 0, screen_y = 0;
 
-	screen_x = (uint16_t)(projected_x - view_x);
-	projected_y = (int32_t)(projected_y + z) >> 16;
-	projected_y = (projected_y & ~0xFFFFu) | (uint16_t)(projected_y - view_y);
+	screen_x = (uint16_t)(projected_x - game->view_x);
+	projected_y = (uint16_t)(((int32_t)(projected_y + z) >> 16) - game->view_y);
 	screen_y = (uint16_t)projected_y;
 	*p_projected_y = projected_y;
 	*p_screen_x = (*p_screen_x & 0xFFFF0000u) | screen_x;
@@ -151,25 +149,25 @@ void point_to_screen(uint16_t projected_x, uint32_t z, uint32_t *p_projected_y, 
 
 /* project_object with update_screen_position written in, except that once scroll_position reaches 0xA5F0
    screen_y takes current_player's own_view_y in place of view_y. */
-uint32_t project_object_2(void)
+uint16_t project_object_2(void)
 {
-	uint32_t offset_x = 0, offset_y = 0, projected_x = 0, rotated_y = 0;
+	uint16_t offset_y = 0;
+	uint32_t projected_x = 0, rotated_y = 0;
 
-	rotated_y = OBJECT(current_object)->y;
-	projected_x = ((int32_t)(OBJECT(current_object)->x + rotated_y) >> 8) * 0xB5u;
-	rotated_y = ((int32_t)(rotated_y - OBJECT(current_object)->x) >> 9) * 0xB5u;
-	OBJECT(current_object)->projected_x = (int32_t)projected_x >> 16;
-	OBJECT(current_object)->projected_y = rotated_y;
-	offset_x = (rotated_y & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->sprite_offset_x;
-	OBJECT(current_object)->screen_x = OBJECT(current_object)->projected_x - view_x + offset_x;
-	if (scroll_position < 0xA5F0u)
+	rotated_y = current_object->y;
+	projected_x = ((int32_t)(current_object->x + rotated_y) >> 8) * 0xB5u;
+	rotated_y = ((int32_t)(rotated_y - current_object->x) >> 9) * 0xB5u;
+	current_object->projected_x = (int32_t)projected_x >> 16;
+	current_object->projected_y = rotated_y;
+	current_object->screen_x = current_object->projected_x - game->view_x + current_object->sprite_offset_x;
+	if (game->scroll_position < 0xA5F0u)
 	{
-		offset_y = (offset_x & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->sprite_offset_y;
-		OBJECT(current_object)->screen_y = ((int32_t)((uint32_t)OBJECT(current_object)->projected_y + OBJECT(current_object)->z) >> 16) - view_y + offset_y;
+		offset_y = (uint16_t)current_object->sprite_offset_y;
+		current_object->screen_y = ((int32_t)((uint32_t)current_object->projected_y + current_object->z) >> 16) - game->view_y + offset_y;
 		return offset_y;
 	}
-	offset_y = (offset_x & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->sprite_offset_y;
-	OBJECT(current_object)->screen_y = ((int32_t)((uint32_t)OBJECT(current_object)->projected_y + OBJECT(current_object)->z) >> 16) - PLAYER(current_player)->own_view_y + offset_y;
+	offset_y = (uint16_t)current_object->sprite_offset_y;
+	current_object->screen_y = ((int32_t)((uint32_t)current_object->projected_y + current_object->z) >> 16) - current_player->own_view_y + offset_y;
 	return offset_y;
 }
 
@@ -187,53 +185,50 @@ void find_nearby_floor_blocks(uint32_t *p_corner_y, uint32_t *p_floor_block, uin
 	uint16_t right = (uint16_t)*p_right;
 	uint32_t carry = 0;
 	uint16_t bottom = 0, corner_x = 0, top = 0;
-	uint32_t blocks_left = 0, bounds_cursor = 0, bounds_list = 0, list_cursor = 0;
+	uint32_t blocks_left = 0, list_cursor = 0;
+	const struct floor_outline *bounds_cursor = NULL;
+	const struct floor_outline_corner *bounds_cursor_2 = NULL;
+	const struct floor_outline_list *bounds_list = NULL;
 	uint16_t box_left = 0, box_right = 0, box_top = 0;
 
-	if (nearby_floor_blocks_locked != 0u)
+	if (game->nearby_floor_blocks_locked != 0u)
 		return;
-	left = (uint16_t)view_x;
+	left = (uint16_t)game->view_x;
 	right = (uint16_t)left;
 	left -= 0x80u;
 	right += 0x1C0u;
-	top = (uint16_t)view_y;
+	top = (uint16_t)game->view_y;
 	bottom = (uint16_t)top;
 	top -= 0x80u;
 	bottom += 0x160u;
-	bounds_list = floor_block_bounds;
-	blocks_left = FLOOR_OUTLINE_LIST(bounds_list)->count;
+	bounds_list = game_floor_block_bounds(game);
+	blocks_left = bounds_list->count;
 	list_cursor = nearby_floor_blocks_ADDRESS;
 	bounds_offset = 0u;
 	nearby_count = 0u;
 	floor_block = 0u;
-	bounds_list += 2u;
+	bounds_list = bounds_list + 1;
 	do
 	{
-		bounds_cursor = bounds_list + bounds_offset;
-		box_left = FLOOR_OUTLINE(bounds_cursor)->left_x;
-		bounds_cursor += 2u;
+		bounds_cursor = rom_pointer(address_of(bounds_list) + bounds_offset);
+		box_left = bounds_cursor->left_x;
 		if ((int16_t)box_left <= (int16_t)right)
 		{
-			bounds_cursor += 2u;
-			box_right = FLOOR_OUTLINE(bounds_cursor - 0x4u)->right_x;
-			bounds_cursor += 2u;
+			box_right = bounds_cursor->right_x;
 			if ((int16_t)left <= (int16_t)box_right)
 			{
-				bounds_cursor += 4u;
-				box_top = FLOOR_OUTLINE(bounds_cursor - 0xAu)->top_y;
-				bounds_cursor += 2u;
-				if ((int16_t)box_top <= (int16_t)bottom && (int16_t)top <= FLOOR_OUTLINE(bounds_cursor - 0xCu)->bottom_y)
+				box_top = bounds_cursor->top_y;
+				if ((int16_t)box_top <= (int16_t)bottom && (int16_t)top <= bounds_cursor->bottom_y)
 				{
-					bounds_cursor = bounds_list + bounds_offset;
+					bounds_cursor_2 = rom_pointer(address_of(bounds_list) + bounds_offset);
 					corners_left = 4u;
 					do
 					{
-						corner_x = FLOOR_OUTLINE_CORNER(bounds_cursor)->x;
-						bounds_cursor += 2u;
-						corner_y = FLOOR_OUTLINE_CORNER(bounds_cursor - 0x2u)->y;
+						corner_x = bounds_cursor_2->x;
+						corner_y = bounds_cursor_2->y;
 						corner_x -= left;
 						carry = corner_x < 0x240u;
-						bounds_cursor += 2u;
+						bounds_cursor_2++;
 						if (corner_x < 0x240u)
 						{
 							corner_y -= top;
@@ -254,7 +249,7 @@ void find_nearby_floor_blocks(uint32_t *p_corner_y, uint32_t *p_floor_block, uin
 		floor_block += 0x16u;
 		blocks_left--;
 	} while (blocks_left != 0u);
-	nearby_floor_block_count = nearby_count;
+	game->nearby_floor_block_count = nearby_count;
 	*p_corner_y = (*p_corner_y & 0xFFFF0000u) | corner_y;
 	*p_floor_block = (*p_floor_block & 0xFFFF0000u) | floor_block;
 	*p_bounds_offset = bounds_offset;
@@ -269,93 +264,93 @@ void find_nearby_floor_blocks(uint32_t *p_corner_y, uint32_t *p_floor_block, uin
    (flags bit 3) its block and z. The old real floor goes to previous_floor_block and previous_floor_z. */
 void find_floor(uint32_t *p_x, uint32_t *p_y, uint32_t *p_block_offset, uint32_t *p_slope_height, uint32_t *p_cursor)
 {
-	uint32_t block = 0, blocks_left = 0, candidate_offset = 0, object = 0, record = 0, slope_index = 0;
+	uint32_t x = *p_x;
+	uint32_t blocks_left = 0, slope_index = 0;
+	const struct floor_block *block = NULL, *block_2 = NULL, *record = NULL;
+	const struct floor_block_type *type_record = NULL, *type_record_2 = NULL;
+	struct object *object = NULL;
 	uint32_t x_min = 0, x_max = 0, y_min = 0;
 
-	if ((OBJECT(current_object)->flags & 8u) == 0u)
+	if ((current_object->flags & 8u) == 0u)
 	{
-		blocks_left = nearby_floor_block_count;
+		blocks_left = game->nearby_floor_block_count;
 		*p_cursor = nearby_floor_blocks_ADDRESS;
-		block = floor_blocks + 2u;
+		block_2 = rom_pointer(game->floor_blocks + 2u);
 		if (blocks_left == 0u)
 		{
+			*p_x = x;
 			find_floor_no_block(p_x, p_slope_height, p_cursor);
 			return;
 		}
-		*p_x = OBJECT(current_object)->x;
-		*p_y = OBJECT(current_object)->y;
-		for (;;)
+		x = current_object->x;
+		*p_y = current_object->y;
+		do
 		{
-			candidate_offset = mem_read16(*p_cursor);
-			record = block + candidate_offset;
-			x_min = FLOOR_BLOCK(record)->x_min;
+			*p_block_offset = mem_read16(*p_cursor);
+			record = rom_pointer(address_of(block_2) + *p_block_offset);
+			x_min = record->x_min;
 			*p_cursor += 2u;
-			record += 4u;
-			if ((int32_t)x_min <= (int32_t)*p_x)
+			if ((int32_t)x_min <= (int32_t)x)
 			{
-				x_max = FLOOR_BLOCK(record - 0x4u)->x_max;
-				record += 4u;
-				if ((int32_t)*p_x <= (int32_t)x_max)
+				x_max = record->x_max;
+				if ((int32_t)x <= (int32_t)x_max)
 				{
-					y_min = FLOOR_BLOCK(record - 0x8u)->y_min;
-					record += 4u;
-					if ((int32_t)y_min <= (int32_t)*p_y && (int32_t)*p_y <= FLOOR_BLOCK(record - 0xCu)->y_max)
-						break;
+					y_min = record->y_min;
+					if ((int32_t)y_min <= (int32_t)*p_y && (int32_t)*p_y <= record->y_max)
+					{
+						if (current_object->floor_block >= 0 && current_object->floor_z_int < 0x7FF)
+						{
+							current_object->previous_floor_block = current_object->floor_block;
+							current_object->previous_floor_z = current_object->floor_z;
+						}
+						current_object->floor_block = *p_block_offset;
+						block_2 = rom_pointer(address_of(block_2) + *p_block_offset);
+						x = block_2->type_index;
+						type_record_2 = &floor_types[(int32_t)x];
+						current_object->floor_type = type_record_2->floor_type;
+						current_object->floor_attribute = type_record_2->floor_attribute;
+						*p_x = x;
+						find_floor_set_floor_z(block_2, p_x, p_slope_height, p_cursor);
+						return;
+					}
 				}
 			}
 			blocks_left--;
-			if (blocks_left == 0u)
-			{
-				find_floor_no_block(p_x, p_slope_height, p_cursor);
-				*p_block_offset = candidate_offset;
-				return;
-			}
-		}
-		if (OBJECT(current_object)->floor_block >= 0 && OBJECT(current_object)->floor_z_int < 0x7FF)
-		{
-			OBJECT(current_object)->previous_floor_block = OBJECT(current_object)->floor_block;
-			OBJECT(current_object)->previous_floor_z = OBJECT(current_object)->floor_z;
-		}
-		OBJECT(current_object)->floor_block = candidate_offset;
-		block += candidate_offset;
-		*p_x = FLOOR_BLOCK(block)->type_index;
-		record = floor_types_ADDRESS + *p_x * 4u;
-		OBJECT(current_object)->floor_type = FLOOR_BLOCK_TYPE(record)->floor_type;
-		OBJECT(current_object)->floor_attribute = FLOOR_BLOCK_TYPE(record)->floor_attribute;
-		find_floor_set_floor_z(block, p_x, p_slope_height, p_cursor);
-		*p_block_offset = candidate_offset;
+		} while (blocks_left != 0u);
+		*p_x = x;
+		find_floor_no_block(p_x, p_slope_height, p_cursor);
 		return;
 	}
-	if (OBJECT(current_object)->floor_block >= 0 && OBJECT(current_object)->floor_z_int < 0x7FF)
+	if (current_object->floor_block >= 0 && current_object->floor_z_int < 0x7FF)
 	{
-		OBJECT(current_object)->previous_floor_block = OBJECT(current_object)->floor_block;
-		OBJECT(current_object)->previous_floor_z = OBJECT(current_object)->floor_z;
+		current_object->previous_floor_block = current_object->floor_block;
+		current_object->previous_floor_z = current_object->floor_z;
 	}
-	object = LINKED(WORK_RAM, OBJECT(current_object)->platform);
-	OBJECT(current_object)->floor_block = OBJECT(object)->floor_block;
-	OBJECT(current_object)->floor_z = OBJECT(object)->z;
-	block = floor_blocks + 2u + OBJECT(current_object)->floor_block;
-	*p_x = FLOOR_BLOCK(block)->type_index;
-	record = floor_types_ADDRESS + *p_x * 4u;
-	OBJECT(current_object)->floor_type = FLOOR_BLOCK_TYPE(record)->floor_type;
-	OBJECT(current_object)->floor_attribute = FLOOR_BLOCK_TYPE(record)->floor_attribute;
-	OBJECT(current_object)->floor_slope = FLOOR_BLOCK(block)->slope;
+	object = object_platform(current_object);
+	current_object->floor_block = object->floor_block;
+	current_object->floor_z = object->z;
+	block = rom_pointer(game->floor_blocks + 2u + current_object->floor_block);
+	x = block->type_index;
+	type_record = &floor_types[(int32_t)x];
+	current_object->floor_type = type_record->floor_type;
+	current_object->floor_attribute = type_record->floor_attribute;
+	current_object->floor_slope = block->slope;
 	*p_slope_height = 0u;
-	if (FLOOR_BLOCK(block)->slope == 0u)
+	if (block->slope != 0u)
 	{
-		return;
+		slope_index = block->slope;
+		*p_cursor = floor_slopes_ADDRESS + (uint16_t)(slope_index * 2u) * 4u;
+		if ((FLOOR_SLOPE(*p_cursor)->flags & 2u) == 0u)
+			*p_slope_height = (uint32_t)current_object->y - block->y_min;
+		else
+			*p_slope_height = (uint32_t)current_object->x - block->x_min;
+		*p_cursor += 2u;
+		x = (uint32_t)(uint16_t)block->height << 16;
+		*p_slope_height = (uint32_t)((int32_t)*p_slope_height >> 16) * FLOOR_SLOPE(*p_cursor - 0x2u)->factor + x;
+		current_object->floor_z = *p_slope_height;
+		*p_cursor += 4u;
 	}
-	slope_index = FLOOR_BLOCK(block)->slope;
-	*p_cursor = floor_slopes_ADDRESS + (uint16_t)(slope_index * 2u) * 4u;
-	if ((FLOOR_SLOPE(*p_cursor)->flags & 2u) == 0u)
-		*p_slope_height = (uint32_t)OBJECT(current_object)->y - FLOOR_BLOCK(block)->y_min;
-	else
-		*p_slope_height = (uint32_t)OBJECT(current_object)->x - FLOOR_BLOCK(block)->x_min;
-	*p_cursor += 2u;
-	*p_x = (uint32_t)(uint16_t)FLOOR_BLOCK(block)->height << 16;
-	*p_slope_height = (uint32_t)((int32_t)*p_slope_height >> 16) * FLOOR_SLOPE(*p_cursor - 0x2u)->factor + *p_x;
-	OBJECT(current_object)->floor_z = *p_slope_height;
-	*p_cursor += 4u;
+	*p_x = x;
 }
 
 /* find_floor when no nearby block holds the object: floor_block = -1 (a real floor is first kept in
@@ -363,43 +358,39 @@ void find_floor(uint32_t *p_x, uint32_t *p_y, uint32_t *p_block_offset, uint32_t
    find_floor_set_floor_z. */
 void find_floor_no_block(uint32_t *p_x, uint32_t *p_slope_height, uint32_t *p_cursor)
 {
-	uint32_t block = 0;
+	const void *block = NULL;
 
-	if (OBJECT(current_object)->floor_block < 0 || OBJECT(current_object)->floor_z_int >= 0x7FF)
+	if (current_object->floor_block >= 0 && current_object->floor_z_int < 0x7FF)
 	{
-		OBJECT(current_object)->floor_block = -1;
-		block = no_floor_block_ADDRESS;
-		find_floor_set_floor_z(block, p_x, p_slope_height, p_cursor);
-		return;
+		current_object->previous_floor_block = current_object->floor_block;
+		current_object->previous_floor_z = current_object->floor_z;
 	}
-	OBJECT(current_object)->previous_floor_block = OBJECT(current_object)->floor_block;
-	OBJECT(current_object)->previous_floor_z = OBJECT(current_object)->floor_z;
-	OBJECT(current_object)->floor_block = -1;
-	block = no_floor_block_ADDRESS;
+	current_object->floor_block = -1;
+	block = no_floor_block_data;
 	find_floor_set_floor_z(block, p_x, p_slope_height, p_cursor);
 }
 
 /* floor_z = the height of block (whole pixels), floor_slope = its slope; on a slope floor_z adds (y -
    y_min, or x - x_min when the floor_slopes record has bit 1) >> 12, rounded, times the slope's factor
    >> 4. */
-void find_floor_set_floor_z(uint32_t block, uint32_t *p_x, uint32_t *p_slope_height, uint32_t *p_cursor)
+void find_floor_set_floor_z(const struct floor_block *block, uint32_t *p_x, uint32_t *p_slope_height, uint32_t *p_cursor)
 {
 	uint32_t cursor = *p_cursor;
 	uint32_t carry = 0;
 	uint32_t slope_height = 0, slope_index = 0;
 
-	OBJECT(current_object)->floor_z_int = FLOOR_BLOCK(block)->height;
-	OBJECT(current_object)->floor_z_fraction = 0u;
-	OBJECT(current_object)->floor_slope = FLOOR_BLOCK(block)->slope;
+	current_object->floor_z_int = block->height;
+	current_object->floor_z_fraction = 0u;
+	current_object->floor_slope = block->slope;
 	slope_height = 0u;
-	if (FLOOR_BLOCK(block)->slope != 0u)
+	if (block->slope != 0u)
 	{
-		slope_index = FLOOR_BLOCK(block)->slope;
+		slope_index = block->slope;
 		cursor = floor_slopes_ADDRESS + (uint16_t)(slope_index * 2u) * 4u;
 		if ((FLOOR_SLOPE(cursor)->flags & 2u) == 0u)
-			slope_height = (uint32_t)OBJECT(current_object)->y - FLOOR_BLOCK(block)->y_min;
+			slope_height = (uint32_t)current_object->y - block->y_min;
 		else
-			slope_height = (uint32_t)OBJECT(current_object)->x - FLOOR_BLOCK(block)->x_min;
+			slope_height = (uint32_t)current_object->x - block->x_min;
 		cursor += 2u;
 		*p_x = FLOOR_SLOPE(cursor - 0x2u)->factor;
 		carry = (slope_height >> 11) & 1u;
@@ -408,7 +399,7 @@ void find_floor_set_floor_z(uint32_t block, uint32_t *p_x, uint32_t *p_slope_hei
 		if (carry)
 			slope_height++;
 		slope_height = (int32_t)(slope_height * *p_x) >> 4;
-		OBJECT(current_object)->floor_z += slope_height;
+		current_object->floor_z += slope_height;
 	}
 	*p_slope_height = slope_height;
 	*p_cursor = cursor;
@@ -419,12 +410,14 @@ void find_floor_set_floor_z(uint32_t block, uint32_t *p_x, uint32_t *p_slope_hei
    16 times the floor_slopes factor. With no block nearby floor_z is left alone. */
 void get_floor_z_at_point(uint32_t x, uint32_t y, uint32_t *p_floor_z, uint32_t *p_block)
 {
-	uint32_t block = 0, block_offset = 0, blocks_left = 0, bounds = 0, cursor = 0, slope = 0, slope_distance = 0, slope_record = 0, test_x = 0, test_y = 0;
+	uint32_t block_offset = 0, blocks_left = 0, cursor = 0, slope = 0, slope_distance = 0, test_x = 0, test_y = 0;
+	const struct floor_block *block_2 = NULL, *bounds = NULL;
+	const struct floor_slope *slope_record = NULL;
 	uint32_t x_min = 0, x_max = 0, y_min = 0;
 
-	blocks_left = nearby_floor_block_count;
+	blocks_left = game->nearby_floor_block_count;
 	cursor = nearby_floor_blocks_ADDRESS;
-	block = floor_blocks + 2u;
+	block_2 = rom_pointer(game->floor_blocks + 2u);
 	if (blocks_left != 0u)
 	{
 		test_x = x;
@@ -432,21 +425,18 @@ void get_floor_z_at_point(uint32_t x, uint32_t y, uint32_t *p_floor_z, uint32_t 
 		for (;;)
 		{
 			block_offset = mem_read16(cursor);
-			bounds = block + block_offset;
-			x_min = FLOOR_BLOCK(bounds)->x_min;
+			bounds = rom_pointer(address_of(block_2) + block_offset);
+			x_min = bounds->x_min;
 			cursor += 2u;
-			bounds += 4u;
 			if ((int32_t)x_min <= (int32_t)test_x)
 			{
-				x_max = FLOOR_BLOCK(bounds - 0x4u)->x_max;
-				bounds += 4u;
+				x_max = bounds->x_max;
 				if ((int32_t)test_x <= (int32_t)x_max)
 				{
-					y_min = FLOOR_BLOCK(bounds - 0x8u)->y_min;
-					bounds += 4u;
-					if ((int32_t)y_min <= (int32_t)test_y && (int32_t)test_y <= FLOOR_BLOCK(bounds - 0xCu)->y_max)
+					y_min = bounds->y_min;
+					if ((int32_t)y_min <= (int32_t)test_y && (int32_t)test_y <= bounds->y_max)
 					{
-						block += block_offset;
+						block_2 = rom_pointer(address_of(block_2) + block_offset);
 						break;
 					}
 				}
@@ -454,35 +444,36 @@ void get_floor_z_at_point(uint32_t x, uint32_t y, uint32_t *p_floor_z, uint32_t 
 			blocks_left--;
 			if (blocks_left == 0u)
 			{
-				block = no_floor_block_ADDRESS;
+				block_2 = no_floor_block_data;
 				break;
 			}
 		}
-		*p_floor_z = (uint32_t)(uint16_t)FLOOR_BLOCK(block)->height << 16;
-		if (FLOOR_BLOCK(block)->slope != 0u)
+		*p_floor_z = (uint32_t)(uint16_t)block_2->height << 16;
+		if (block_2->slope != 0u)
 		{
-			slope = FLOOR_BLOCK(block)->slope;
-			slope_record = floor_slopes_ADDRESS + (uint16_t)(slope * 2u) * 4u;
-			if ((FLOOR_SLOPE(slope_record)->flags & 2u) == 0u)
-				slope_distance = y - FLOOR_BLOCK(block)->y_min;
+			slope = block_2->slope;
+			slope_record = &floor_slopes[slope & 0x7FFFu];
+			if ((slope_record->flags & 2u) == 0u)
+				slope_distance = y - block_2->y_min;
 			else
-				slope_distance = x - FLOOR_BLOCK(block)->x_min;
-			*p_floor_z += (slope_distance >> 16) * FLOOR_SLOPE(slope_record)->factor;
+				slope_distance = x - block_2->x_min;
+			*p_floor_z += (slope_distance >> 16) * slope_record->factor;
 		}
 	}
-	*p_block = block;
+	*p_block = address_of(block_2);
 }
 
 /* Unused: hands back the floor block of nearby_floor_blocks whose box holds the point x, y, or
    no_floor_block when none does (floor_blocks + 2 when no block is nearby). */
 uint32_t find_floor_block_at_point(uint32_t x, uint32_t y)
 {
-	uint32_t block = 0, block_offset = 0, blocks_left = 0, bounds = 0, cursor = 0, test_x = 0, test_y = 0;
+	uint32_t block = 0, block_offset = 0, blocks_left = 0, cursor = 0, test_x = 0, test_y = 0;
+	const struct floor_block *bounds = NULL;
 	uint32_t x_min = 0, x_max = 0, y_min = 0;
 
-	blocks_left = nearby_floor_block_count;
+	blocks_left = game->nearby_floor_block_count;
 	cursor = nearby_floor_blocks_ADDRESS;
-	block = floor_blocks + 2u;
+	block = game->floor_blocks + 2u;
 	if (blocks_left == 0u)
 		return block;
 	test_x = x;
@@ -490,19 +481,16 @@ uint32_t find_floor_block_at_point(uint32_t x, uint32_t y)
 	do
 	{
 		block_offset = mem_read16(cursor);
-		bounds = block + block_offset;
-		x_min = FLOOR_BLOCK(bounds)->x_min;
+		bounds = rom_pointer(block + block_offset);
+		x_min = bounds->x_min;
 		cursor += 2u;
-		bounds += 4u;
 		if ((int32_t)x_min <= (int32_t)test_x)
 		{
-			x_max = FLOOR_BLOCK(bounds - 0x4u)->x_max;
-			bounds += 4u;
+			x_max = bounds->x_max;
 			if ((int32_t)test_x <= (int32_t)x_max)
 			{
-				y_min = FLOOR_BLOCK(bounds - 0x8u)->y_min;
-				bounds += 4u;
-				if ((int32_t)y_min <= (int32_t)test_y && (int32_t)test_y <= FLOOR_BLOCK(bounds - 0xCu)->y_max)
+				y_min = bounds->y_min;
+				if ((int32_t)y_min <= (int32_t)test_y && (int32_t)test_y <= bounds->y_max)
 				{
 					block += block_offset;
 					return block;
@@ -519,8 +507,8 @@ uint32_t find_floor_block_at_point(uint32_t x, uint32_t y)
    y, doubles it and unprojects (unproject_point) into point_x and point_y. */
 void screen_point_to_ground(uint32_t z, uint32_t *p_point_x, uint32_t *p_point_y)
 {
-	*p_point_x = (uint32_t)(uint16_t)(*p_point_x + view_x) << 16;
-	*p_point_y = (((uint32_t)(uint16_t)(*p_point_y + view_y) << 16) - z) * 2u;
+	*p_point_x = (uint32_t)(uint16_t)(*p_point_x + game->view_x) << 16;
+	*p_point_y = (((uint32_t)(uint16_t)(*p_point_y + game->view_y) << 16) - z) * 2u;
 	unproject_point(p_point_x, p_point_y);
 }
 
@@ -541,9 +529,8 @@ void unproject_point(uint32_t *p_point_x, uint32_t *p_point_y)
 
 /* value becomes its integer square root, two bits of value a round for 16 rounds (steps_left counts them
    down to 0). */
-void square_root(uint32_t *p_value, uint32_t *p_steps_left)
+uint32_t square_root(uint32_t value)
 {
-	uint32_t value = *p_value;
 	uint32_t carry = 0;
 	uint32_t radicand = 0, root_remainder = 0, steps_left = 0;
 
@@ -575,8 +562,7 @@ void square_root(uint32_t *p_value, uint32_t *p_steps_left)
 			break;
 	}
 	value = value >> 1;
-	*p_value = value;
-	*p_steps_left = steps_left;
+	return value;
 }
 
 /* The angle (0-0x3FF) of the vector dx, dy, handed back in dx: the smaller of |dx| and |dy| over the
@@ -610,21 +596,7 @@ void angle_of_vector(uint32_t dy, uint32_t *p_dx, uint32_t *p_octant)
 		dy = abs_dx;
 		octant_index = (uint8_t)(octant_index + 4u);
 		if (dx != 0u)
-		{
 			dy = divide_u32(dy << 8, dx);
-			dx = mem_read8(angle_ratios_ADDRESS + dy);
-			octant = angle_octants[octant_index];
-			if ((int16_t)octant < 0)
-			{
-				octant = (uint16_t)~octant;
-				dx = (uint16_t)(0u - dx);
-			}
-			dx = (uint16_t)(dx + octant);
-			dx = dx & 0x3FFu;
-			*p_dx = dx;
-			*p_octant = octant;
-			return;
-		}
 	}
 	dx = mem_read8(angle_ratios_ADDRESS + dy);
 	octant = angle_octants[octant_index];
@@ -663,25 +635,19 @@ uint32_t convert_from_bcd(uint32_t value)
 void convert_to_bcd(uint32_t *p_value, uint32_t *p_digit)
 {
 	uint32_t value = *p_value;
-	uint32_t bcd = 0, digit = 0, digits_left = 0;
+	uint32_t bcd = 0, digits_left = 0;
 
 	digits_left = 8u;
 	bcd = 0u;
 	do
 	{
-		digit = 0u;
-		divux_pair(0xAu, &value, &digit);
-		bcd += digit;
+		*p_digit = 0u;
+		divux_pair(0xAu, &value, p_digit);
+		bcd += *p_digit;
 		bcd = (bcd << 28) | (bcd >> 4);
 		digits_left--;
 	} while ((digits_left != 0u) & (value != 0u));
-	if (value != 0u)
-	{
-		digit = (digit & ~0xFFu) | (uint8_t)value;
-		digit = (digit & ~0xFFu) | ((uint8_t)digit % 0xAu);
-		digit = (digit & ~0xFFu) | (uint8_t)(digit + ((uint32_t)((uint8_t)value / 0xAu) << 4));
-	}
-	else if (digits_left != 0u)
+	if (value == 0u && digits_left != 0u)
 	{
 		do
 		{
@@ -691,7 +657,6 @@ void convert_to_bcd(uint32_t *p_value, uint32_t *p_digit)
 	}
 	value = bcd;
 	*p_value = value;
-	*p_digit = digit;
 }
 
 /* Unused: the 64-bit number number_high:number_low in BCD, 24 digits: two divisions by 10 make each

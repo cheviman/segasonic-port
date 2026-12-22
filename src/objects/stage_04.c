@@ -3,7 +3,7 @@
  *    Description: stage 4's objects: the vines, the catapults, arrow boards, pebbles, the propped board, boulders, the door wall at the start and the rollers behind it, the fireball emitter and the bouncing fireballs, the electric fence and the flame machine at the end
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    25-10-2026
+ *    Modified:    22-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
@@ -17,61 +17,66 @@
    8, floor_z = z; then vine_swing. */
 void vine_init(void)
 {
-	uint32_t block = 0, free_count = 0, ignored = 0, ignored_2 = 0, object = 0, object_2 = 0, object_3 = 0, spawned = 0;
+	uint32_t first = 0, block = 0, free_count = 0, ignored = 0, ignored_2 = 0, spawned = 0;
+	struct object *object = NULL, *object_2 = NULL, *object_4 = NULL;
 	uint16_t speed_x_fraction = 0;
 
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->speed_z = 0x3FF;
-	OBJECT(current_object)->vine_init.base_x = OBJECT(current_object)->x;
-	OBJECT(current_object)->speed = (uint32_t)OBJECT(current_object)->vine_init.phase_step << 16;
-	OBJECT(current_object)->speed_x_int = OBJECT(current_object)->vine_init.segment_count;
-	OBJECT(current_object)->speed_x_fraction = OBJECT(current_object)->speed_x_int;
-	OBJECT(current_object)->vine_init.depth_offset = OBJECT(current_object)->speed_x_int * 8u;
-	spawn_count = OBJECT(current_object)->speed_x_int;
-	spawn_count--;
-	add_pieces_to_current_object(&spawned, &free_count, &object_2, &block);
+	current_object->flags = 0u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->speed_z = 0x3FF;
+	current_object->vine_init.base_x = current_object->x;
+	current_object->speed = (uint32_t)current_object->vine_init.phase_step << 16;
+	current_object->speed_x_int = current_object->vine_init.segment_count;
+	current_object->speed_x_fraction = current_object->speed_x_int;
+	current_object->vine_init.depth_offset = current_object->speed_x_int * 8u;
+	game->spawn_count = current_object->speed_x_int;
+	game->spawn_count--;
+	add_pieces_to_current_object(&spawned, &free_count, &first, &block);
+	if (spawned == 0u)
+		return;
+	object_4 = pointer_if_any(block);
+	game->spawn_count = 2u;
+	{
+		uint32_t result_object = address_of(object_2);
+		spawn_object_with_pieces(FUNCTION_SPAWNED_BY_vine_init, &spawned, &ignored, &free_count, &result_object, &block);
+		object_2 = pointer_if_any(result_object);
+	}
 	if ((uint8_t)spawned == 0u)
 		return;
-	object_3 = block;
-	spawn_count = 2u;
-	spawn_object_with_pieces(0x00ECFFu, &spawned, &ignored, &free_count, &object_2, &block);
-	if ((uint8_t)spawned == 0u)
-		return;
-	OBJECT(object_3)->child = object_2;
-	OBJECT(object_2)->parent = object_3;
-	OBJECT(object_2)->vine_bar.vine = object_cursor;
-	OBJECT(object_2)->hitbox_size_x = 0x14u;
-	OBJECT(object_2)->hitbox_height = 8u;
-	OBJECT(object_2)->kind = 0xAu;
-	OBJECT(object_2)->vine_bar.anchor_z = OBJECT(object_cursor)->z_int;
-	OBJECT(object_2)->handler = vine_bar_update_ADDRESS;
-	object_2 = LINKED(object_2, OBJECT(object_2)->child);
-	OBJECT(object_2)->sprite_scale = 0x100u;
-	OBJECT(object_2)->sprite_frame = 0x5D90u;
-	OBJECT(object_2)->sprite_palette = 0x7A0u;
-	OBJECT(object_2)->sprite_flags = 8u;
-	OBJECT(current_object)->handler = vine_swing_ADDRESS;
-	OBJECT(current_object)->speed_x_fraction = OBJECT(current_object)->speed_x_int;
-	current_player = current_object;
-	object = LINKED(block, OBJECT(current_object)->child);
+	object_set_child(object_4, object_2);
+	object_set_parent(object_2, object_4);
+	object_set_vine_bar_vine(object_2, object_cursor);
+	object_2->hitbox_size_x = 0x14u;
+	object_2->hitbox_height = 8u;
+	object_2->kind = 0xAu;
+	object_2->vine_bar.anchor_z = object_cursor->z_int;
+	object_set_handler(object_2, FUNCTION_vine_bar_update);
+	object_2 = object_child(object_2);
+	object_2->sprite_scale = 0x100u;
+	object_2->sprite_frame = 0x5D90u;
+	object_2->sprite_palette = 0x7A0u;
+	object_2->sprite_flags = 8u;
+	object_set_handler(current_object, FUNCTION_vine_swing);
+	current_object->speed_x_fraction = current_object->speed_x_int;
+	current_player = object_as_player(current_object);
+	object = object_from_link(current_object->child);
 	do
 	{
-		OBJECT(object)->projected_y = OBJECT(object_cursor)->projected_y;
-		OBJECT(object)->sprite_flags = 0u;
-		OBJECT(object)->sprite_palette = 0x8350u;
-		OBJECT(object)->sprite_frame = 0x6E68u;
-		OBJECT(current_player)->child = object;
-		OBJECT(object)->parent = current_player;
-		current_player = (current_player & ~0xFFFFu) | (uint16_t)object;
-		object = LINKED(object, OBJECT(object)->child);
-		speed_x_fraction = OBJECT(current_object)->speed_x_fraction;
-		OBJECT(current_object)->speed_x_fraction = speed_x_fraction - 1u;
+		object->projected_y = object_cursor->projected_y;
+		object->sprite_flags = 0u;
+		object->sprite_palette = 0x8350u;
+		object->sprite_frame = 0x6E68u;
+		object_set_child(player_as_object(current_player), object);
+		object_set_parent(object, player_as_object(current_player));
+		current_player = object_as_player(object);
+		object = object_child(object);
+		speed_x_fraction = current_object->speed_x_fraction;
+		current_object->speed_x_fraction = speed_x_fraction - 1u;
 	} while ((int16_t)speed_x_fraction > 1);
-	OBJECT(current_player)->sprite_frame = 0x6E70u;
-	OBJECT(current_player)->sprite_palette = 0x10E0u;
-	OBJECT(current_object)->floor_z = OBJECT(current_object)->z;
+	player_as_object(current_player)->sprite_frame = 0x6E70u;
+	player_as_object(current_player)->sprite_palette = 0x10E0u;
+	current_object->floor_z = current_object->z;
 	project_object(&ignored_2, &ignored);
 }
 
@@ -81,59 +86,60 @@ void vine_init(void)
    vines_hold_players. Deleted at screen_x +-0x200 (vines_hold_players = 0xFF). */
 void vine_swing(void)
 {
+	struct object *ignored_object = NULL;
 	uint8_t bucket = 0;
 	uint16_t screen_x = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, in_front = 0, point_x = 0, point_y = 0, segment_angle_int = 0, segment_depth = 0, z = 0;
+	uint32_t r8 = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, in_front = 0, point_x = 0, point_y = 0, segment_depth = 0, z = 0;
 	uint16_t speed_x_fraction = 0;
 
-	OBJECT(current_object)->vine_swing.holding = 1u;
-	if (vines_hold_players == 0u && OBJECT(current_object)->speed_z_int >= 0x9F && OBJECT(current_object)->speed_z_int <= 0x110)
-		OBJECT(current_object)->vine_swing.holding = 0u;
-	screen_x = (uint16_t)OBJECT(current_object)->screen_x;
+	current_object->vine_swing.holding = 1u;
+	if (game->vines_hold_players == 0u && current_object->speed_z_int >= 0x9F && current_object->speed_z_int <= 0x110)
+		current_object->vine_swing.holding = 0u;
+	screen_x = (uint16_t)current_object->screen_x;
 	if ((int16_t)screen_x >= 0x200 || (int16_t)screen_x <= -0x200)
 	{
 		delete_object_and_children(&ignored, &ignored_2, &ignored_3);
-		vines_hold_players = 0xFFu;
+		game->vines_hold_players = 0xFFu;
 		return;
 	}
-	OBJECT(current_object)->speed_z += OBJECT(current_object)->speed;
-	OBJECT(current_object)->speed_z_int &= 0x3FFu;
-	OBJECT(current_object)->speed_y = (uint32_t)sine_table[(uint16_t)OBJECT(current_object)->speed_z_int] * OBJECT(current_object)->vine_swing.curl_scale;
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
+	current_object->speed_z += current_object->speed;
+	current_object->speed_z_int &= 0x3FFu;
+	current_object->speed_y = (uint32_t)sine_table[(uint16_t)current_object->speed_z_int] * current_object->vine_swing.curl_scale;
+	current_object->z = current_object->floor_z;
 	update_screen_position(&ignored, &ignored_4);
 	in_front = 0u;
-	if (OBJECT(object_cursor)->vine_swing.segment_angle_int >= 0x100 && OBJECT(object_cursor)->vine_swing.segment_angle_int < 0x300)
+	if ((int16_t)(uint16_t)(object_cursor->vine_swing.segment_angle >> 16u) >= 0x100 && (int16_t)(uint16_t)(object_cursor->vine_swing.segment_angle >> 16u) < 0x300)
 		in_front = 1u;
-	OBJECT(current_object)->vine_swing.segment_angle = 0u;
-	OBJECT(current_object)->x = OBJECT(current_object)->vine_swing.base_x;
-	OBJECT(current_object)->speed_x_fraction = OBJECT(current_object)->speed_x_int;
-	OBJECT(object_cursor)->vine_swing.segment_angle += OBJECT(object_cursor)->speed_y;
+	current_object->vine_swing.segment_angle = 0u;
+	current_object->x = current_object->vine_swing.base_x;
+	current_object->speed_x_fraction = current_object->speed_x_int;
+	object_cursor->vine_swing.segment_angle += object_cursor->speed_y;
 	do
 	{
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		OBJECT(object_cursor)->vine_swing.segment_angle += OBJECT(object_cursor)->speed_y;
-		OBJECT(object_cursor)->vine_swing.segment_angle_int &= 0x3FFu;
-		segment_angle_int = (uint16_t)OBJECT(object_cursor)->vine_swing.segment_angle_int;
-		OBJECT(object_cursor)->x += sine_table[segment_angle_int] * 0x18u;
-		point_x = OBJECT(object_cursor)->x;
-		OBJECT(object_cursor)->z += cosine_table[segment_angle_int] * 0x18u;
-		z = OBJECT(object_cursor)->z;
-		point_y = OBJECT(object_cursor)->y;
+		current_object = object_child(current_object);
+		object_cursor->vine_swing.segment_angle += object_cursor->speed_y;
+		object_cursor->vine_swing.segment_angle &= 0x3FFFFFFu;
+		r8 = (uint16_t)(object_cursor->vine_swing.segment_angle >> 16u);
+		object_cursor->x += sine_table[r8] * 0x18u;
+		point_x = object_cursor->x;
+		object_cursor->z += cosine_table[r8] * 0x18u;
+		z = object_cursor->z;
+		point_y = object_cursor->y;
 		project_point(z, &ignored_4, &point_x, &point_y);
-		OBJECT(current_object)->screen_x = point_x;
-		OBJECT(current_object)->screen_y = point_y;
+		current_object->screen_x = point_x;
+		current_object->screen_y = point_y;
 		if (in_front == 0u)
 		{
-			segment_depth = (uint16_t)(OBJECT(object_cursor)->screen_y - (OBJECT(object_cursor)->x_int - OBJECT(object_cursor)->vine_swing.base_x_int) + OBJECT(object_cursor)->vine_swing.depth_offset);
-			queue_sprite_at_depth(&ignored, &segment_depth);
+			segment_depth = (uint16_t)(object_cursor->screen_y - (object_cursor->x_int - (uint16_t)(object_cursor->vine_swing.base_x >> 16u)) + object_cursor->vine_swing.depth_offset);
+			queue_sprite_at_depth(&ignored_object, &segment_depth);
 		}
 		else
 		{
 			bucket = 0u;
 			queue_sprite_in_bucket(bucket);
 		}
-		speed_x_fraction = OBJECT(object_cursor)->speed_x_fraction;
-		OBJECT(object_cursor)->speed_x_fraction = speed_x_fraction - 1u;
+		speed_x_fraction = object_cursor->speed_x_fraction;
+		object_cursor->speed_x_fraction = speed_x_fraction - 1u;
 	} while ((int16_t)speed_x_fraction > 1);
 }
 
@@ -143,51 +149,52 @@ void vine_swing(void)
    holding is 1 over a floor. */
 void vine_bar_update(void)
 {
-	uint16_t kind = 0, screen_dy = 0, screen_x = 0, x_int = 0, y_int = 0, z = 0;
-	uint32_t cursor = 0, height = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, vine = 0;
+	uint16_t height = 0, kind = 0, screen_dy = 0, screen_x = 0, x_int = 0, y_int = 0, z = 0;
+	uint32_t cursor = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
+	struct object *vine = NULL;
 
-	OBJECT(current_object)->vine_bar.holding = OBJECT(LINKED(WORK_RAM, OBJECT(current_object)->vine_bar.vine))->vine_swing.holding;
-	if ((OBJECT(current_object)->flags & 8u) != 0u && OBJECT(current_object)->floor_z_int < 0x800)
+	current_object->vine_bar.holding = object_vine_bar_vine(current_object)->vine_swing.holding;
+	if ((current_object->flags & 8u) != 0u && current_object->floor_z_int < 0x800)
 	{
-		current_object = LINKED(current_object, OBJECT(object_cursor)->child);
-		OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-		OBJECT(current_object)->screen_y = OBJECT(object_cursor)->screen_y;
-		OBJECT(current_object)->screen_y += OBJECT(object_cursor)->floor_z_int - OBJECT(object_cursor)->z_int;
+		current_object = object_child(object_cursor);
+		current_object->screen_x = object_cursor->screen_x;
+		current_object->screen_y = object_cursor->screen_y;
+		current_object->screen_y += object_cursor->floor_z_int - object_cursor->z_int;
 		queue_sprite(0u);
 		current_object = object_cursor;
 	}
-	vine = LINKED(WORK_RAM, OBJECT(current_object)->vine_bar.vine);
-	OBJECT(current_object)->x = OBJECT(vine)->x;
-	OBJECT(current_object)->y = OBJECT(vine)->y;
-	OBJECT(current_object)->z = OBJECT(vine)->z;
-	screen_x = (uint16_t)OBJECT(current_object)->screen_x;
-	screen_dy = (uint16_t)OBJECT(current_object)->screen_y;
+	vine = object_vine_bar_vine(current_object);
+	current_object->x = vine->x;
+	current_object->y = vine->y;
+	current_object->z = vine->z;
+	screen_x = (uint16_t)current_object->screen_x;
+	screen_dy = (uint16_t)current_object->screen_y;
 	project_object(&ignored_2, &ignored);
-	screen_dy -= OBJECT(current_object)->screen_y;
-	OBJECT(current_object)->projected_x += screen_x - OBJECT(current_object)->screen_x;
-	OBJECT(current_object)->projected_y_int += screen_dy;
+	screen_dy -= current_object->screen_y;
+	current_object->projected_x += screen_x - current_object->screen_x;
+	current_object->projected_y_int += screen_dy;
 	unproject_object(&ignored_2, &ignored_3, &ignored_4, &cursor);
-	height = (OBJECT(object_cursor)->floor_z_int - OBJECT(object_cursor)->z_int) & 0x7Fu;
+	height = (object_cursor->floor_z_int - object_cursor->z_int) & 0x7Fu;
 	if ((int16_t)height > 0x50)
 	{
-		OBJECT(object_cursor)->hitbox_centre_y = 0;
-		OBJECT(object_cursor)->hitbox_height = 8u;
+		object_cursor->hitbox_centre_y = 0;
+		object_cursor->hitbox_height = 8u;
 	}
 	else
 	{
-		OBJECT(object_cursor)->hitbox_centre_y = height;
-		OBJECT(object_cursor)->hitbox_height = height;
+		object_cursor->hitbox_centre_y = (uint8_t)height;
+		object_cursor->hitbox_height = height;
 	}
-	OBJECT(current_object)->health = 0x7F;
+	current_object->health = 0x7F;
 	add_to_touchable_list(height);
 	add_to_rider_list();
 	current_object = object_cursor;
-	if (OBJECT(current_object)->floor_z_int < 0x800 && OBJECT(LINKED(WORK_RAM, OBJECT(current_object)->vine_bar.vine))->vine_swing.holding == 1u)
+	if (current_object->floor_z_int < 0x800 && object_vine_bar_vine(current_object)->vine_swing.holding == 1u)
 	{
-		x_int = (uint16_t)OBJECT(current_object)->x_int;
-		y_int = (uint16_t)OBJECT(current_object)->y_int;
+		x_int = (uint16_t)current_object->x_int;
+		y_int = (uint16_t)current_object->y_int;
 		kind = 7u;
-		z = (uint16_t)(OBJECT(current_object)->z_int + 0x14u);
+		z = (uint16_t)(current_object->z_int + 0x14u);
 		spawn_sign(x_int, y_int, kind, z, &ignored, &cursor);
 	}
 }
@@ -196,8 +203,8 @@ void vine_bar_update(void)
    bars, and starts vine_scroll_stop_wait. */
 void vine_scroll_stop_init(void)
 {
-	vines_hold_players = 1u;
-	OBJECT(current_object)->handler = vine_scroll_stop_wait_ADDRESS;
+	game->vines_hold_players = 1u;
+	object_set_handler(current_object, FUNCTION_vine_scroll_stop_wait);
 	vine_scroll_stop_wait();
 }
 
@@ -206,14 +213,14 @@ void vine_scroll_stop_init(void)
    frame, which can restart the scroll and skip the stop. */
 void vine_scroll_stop_wait(void)
 {
-	if ((int16_t)scroll_position < (int16_t)OBJECT(current_object)->spawn_arg_1)
+	if ((int16_t)game->scroll_position < (int16_t)current_object->spawn_arg_1)
 	{
 		vine_scroll_stop_hold();
 		return;
 	}
-	scroll_mode = 1u;
-	saved_scroll_mode = 1u;
-	OBJECT(current_object)->handler = vine_scroll_stop_hold_ADDRESS;
+	game->scroll_mode = 1u;
+	game->saved_scroll_mode = 1u;
+	object_set_handler(current_object, FUNCTION_vine_scroll_stop_hold);
 	vine_scroll_stop_hold();
 }
 
@@ -223,7 +230,9 @@ void vine_scroll_stop_wait(void)
    check. */
 void vine_scroll_stop_hold(void)
 {
-	uint32_t all_clear = 0, player_index = 0, player_object = 0;
+	uint32_t all_clear = 0, player_index = 0;
+	struct object *player_object_2 = NULL;
+	struct player *player_object = NULL;
 
 	player_index = 3u;
 	all_clear = 1u;
@@ -237,26 +246,26 @@ void vine_scroll_stop_hold(void)
 				vine_scroll_stop_end();
 				return;
 			}
-			scroll_mode = 0u;
-			saved_scroll_mode = 0u;
-			scroll_speed = 8u;
-			OBJECT(current_object)->handler = vine_scroll_stop_end_ADDRESS;
+			game->scroll_mode = 0u;
+			game->saved_scroll_mode = 0u;
+			game->scroll_speed = 8u;
+			object_set_handler(current_object, FUNCTION_vine_scroll_stop_end);
 			vine_scroll_stop_end();
 			return;
 		}
-		player_object = GAME_VARIABLES + vine_scroll_stop_player_blocks[player_index];
-		player_object = LINKED(player_object, PLAYER(player_object)->object);
-	} while ((OBJECT(player_object)->flags & 0x400u) != 0u || (OBJECT(player_object)->flags & 0x10000u) != 0u || OBJECT(player_object)->x_int >= -0x120);
+		player_object = pointer_if_any(GAME_VARIABLES + vine_scroll_stop_player_blocks[player_index]);
+		player_object_2 = player_linked_object(player_object);
+	} while ((player_object_2->flags & 0x400u) != 0u || (player_object_2->flags & 0x10000u) != 0u || player_object_2->x_int >= -0x120);
 	all_clear = 0u;
 	if (all_clear == 0u)
 	{
 		vine_scroll_stop_end();
 		return;
 	}
-	scroll_mode = 0u;
-	saved_scroll_mode = 0u;
-	scroll_speed = 8u;
-	OBJECT(current_object)->handler = vine_scroll_stop_end_ADDRESS;
+	game->scroll_mode = 0u;
+	game->saved_scroll_mode = 0u;
+	game->scroll_speed = 8u;
+	object_set_handler(current_object, FUNCTION_vine_scroll_stop_end);
 	vine_scroll_stop_end();
 }
 
@@ -266,11 +275,11 @@ void vine_scroll_stop_end(void)
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
 
-	if ((int16_t)OBJECT(current_object)->spawn_arg_2 < (int16_t)scroll_position)
+	if ((int16_t)current_object->spawn_arg_2 < (int16_t)game->scroll_position)
 	{
-		scroll_mode = 7u;
-		saved_scroll_mode = 7u;
-		vines_hold_players = 0u;
+		game->scroll_mode = 7u;
+		game->saved_scroll_mode = 7u;
+		game->vines_hold_players = 0u;
 		delete_object_and_children(&ignored, &ignored_2, &ignored_3);
 	}
 }
@@ -281,115 +290,127 @@ void vine_scroll_stop_end(void)
    0 and 1). flame_machine_flags = 2. */
 void flame_machine_init(void)
 {
-	uint16_t back_wall = 0;
-	uint32_t block = 0, free_count = 0, ignored = 0, ignored_2 = 0, object = 0;
+	uint32_t block = 0, free_count = 0, ignored = 0, ignored_2 = 0;
+	struct object *back_wall = NULL, *object = NULL, *object_4 = NULL;
 
-	flame_machine_flags = 0u;
-	OBJECT(current_object)->sprite_frame = 0x6258u;
-	OBJECT(current_object)->sprite_palette = 0x91F0u;
-	OBJECT(current_object)->sprite_flags = 0u;
-	OBJECT(current_object)->flags |= 2u;
-	OBJECT(current_object)->hitbox_size_x = 0x116u;
-	OBJECT(current_object)->hitbox_size_y = 0x70u;
-	OBJECT(current_object)->hitbox_offset_x = -0x7F;
-	OBJECT(current_object)->hitbox_offset_y = 4;
-	OBJECT(current_object)->hitbox_height = 0x100u;
-	OBJECT(current_object)->kind = 0xCu;
-	OBJECT(current_object)->health = 0x28;
-	OBJECT(current_object)->flame_machine_init.time_left = 0xE10u;
-	OBJECT(current_object)->handler = flame_machine_update_ADDRESS;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->sprite_frame = 0x6260u;
-	OBJECT(current_object)->sprite_flags = 8u;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->sprite_frame = 0x6B20u;
-	OBJECT(current_object)->sprite_palette = 0x9240u;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->sprite_frame = 0x6B18u;
-	OBJECT(current_object)->sprite_palette = 0x9230u;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->sprite_frame = 0x6970u;
-	OBJECT(current_object)->sprite_palette = 0x9FFEu;
-	r14 = current_object;
-	spawn_count = 3u;
-	spawn_object_with_pieces(0x00FC8Fu, &ignored, &ignored_2, &free_count, &object, &block);
-	OBJECT(r14)->child = object;
-	copy_position_to(object);
-	OBJECT(object)->sprite_frame = 0x6268u;
-	OBJECT(object)->sprite_palette = 0x9200u;
-	OBJECT(object)->sprite_flags = 0u;
-	OBJECT(object)->handler = flame_machine_back_wall_update_ADDRESS;
-	back_wall = (uint16_t)object;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_palette = 0x91E0u;
-	OBJECT(object)->sprite_flags = 5u;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_palette = 0x91E0u;
-	OBJECT(object)->sprite_flags = 5u;
-	r14 = object;
-	spawn_count = 2u;
-	spawn_object_with_pieces(0x00FCE4u, &ignored, &ignored_2, &free_count, &object, &block);
-	copy_position_to(object);
-	OBJECT(r14)->child = object;
-	OBJECT(object)->parent = back_wall;
-	OBJECT(object)->spawn_arg_1 = 0xFFF5u;
-	OBJECT(object)->spawn_arg_2 = 0x36u;
-	OBJECT(object)->sprite_palette = 0x9220u;
-	OBJECT(object)->flame_machine_arm.side = 1;
-	OBJECT(object)->flame_machine_arm.arm_index = 0u;
-	OBJECT(object)->handler = flame_machine_arm_update_ADDRESS;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_palette = 0x9220u;
-	r14 = object;
-	spawn_count = 2u;
-	spawn_object_with_pieces(0x00FD2Eu, &ignored, &ignored_2, &free_count, &object, &block);
-	copy_position_to(object);
-	OBJECT(r14)->child = object;
-	OBJECT(object)->parent = back_wall;
-	OBJECT(object)->spawn_arg_1 = 0x40u;
-	OBJECT(object)->spawn_arg_2 = 0x11u;
-	OBJECT(object)->sprite_palette = 0x9220u;
-	OBJECT(object)->flame_machine_arm.side = -1;
-	OBJECT(object)->flame_machine_arm.arm_index = 1u;
-	OBJECT(object)->handler = flame_machine_arm_update_ADDRESS;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_palette = 0x9220u;
-	r14 = object;
-	spawn_count = 2u;
-	spawn_objects(0x00FD7Au, &ignored, &object, &block);
-	OBJECT(r14)->child = object;
-	copy_position_to(object);
-	OBJECT(object)->projected_x += 0x29u;
-	OBJECT(object)->projected_y_int -= 0x7Eu;
-	OBJECT(object)->sprite_frame = 0x61C8u;
-	OBJECT(object)->sprite_palette = 0x91D0u;
-	OBJECT(object)->sprite_flags = 8u;
-	OBJECT(object)->spawn_arg_1 = 0u;
-	OBJECT(object)->flags |= 2u;
-	OBJECT(object)->hitbox_size_x = 0x11Eu;
-	OBJECT(object)->hitbox_size_y = 0x30u;
-	OBJECT(object)->hitbox_offset_x = -0x33;
-	OBJECT(object)->hitbox_offset_y = 0x68;
-	OBJECT(object)->hitbox_height = 0x50u;
-	OBJECT(object)->kind = 0xCu;
-	OBJECT(object)->handler = flame_machine_cannon_update_ADDRESS;
-	object = LINKED(object, OBJECT(object)->child);
-	copy_position_to(object);
-	OBJECT(object)->projected_x -= 0x63u;
-	OBJECT(object)->projected_y_int += 0x15u;
-	OBJECT(object)->sprite_frame = 0x61D0u;
-	OBJECT(object)->sprite_palette = 0x91D0u;
-	OBJECT(object)->spawn_arg_1 = 1u;
-	OBJECT(object)->sprite_flags = 0u;
-	OBJECT(object)->flags |= 2u;
-	OBJECT(object)->hitbox_size_x = 0x11Eu;
-	OBJECT(object)->hitbox_size_y = 0x30u;
-	OBJECT(object)->hitbox_offset_x = -0x33;
-	OBJECT(object)->hitbox_offset_y = 0x68;
-	OBJECT(object)->hitbox_height = 0x50u;
-	OBJECT(object)->kind = 0xCu;
-	OBJECT(object)->handler = flame_machine_cannon_update_ADDRESS;
-	flame_machine_flags |= 2u;
+	game->flame_machine_flags = 0u;
+	current_object->sprite_frame = 0x6258u;
+	current_object->sprite_palette = 0x91F0u;
+	current_object->sprite_flags = 0u;
+	current_object->flags |= 2u;
+	current_object->hitbox_size_x = 0x116u;
+	current_object->hitbox_size_y = 0x70u;
+	current_object->hitbox_offset_x = -0x7F;
+	current_object->hitbox_offset_y = 4;
+	current_object->hitbox_height = 0x100u;
+	current_object->kind = 0xCu;
+	current_object->health = 0x28;
+	current_object->flame_machine_init.time_left = 0xE10u;
+	object_set_handler(current_object, FUNCTION_flame_machine_update);
+	current_object = object_child(current_object);
+	current_object->sprite_frame = 0x6260u;
+	current_object->sprite_flags = 8u;
+	current_object = object_child(current_object);
+	current_object->sprite_frame = 0x6B20u;
+	current_object->sprite_palette = 0x9240u;
+	current_object = object_child(current_object);
+	current_object->sprite_frame = 0x6B18u;
+	current_object->sprite_palette = 0x9230u;
+	current_object = object_child(current_object);
+	current_object->sprite_frame = 0x6970u;
+	current_object->sprite_palette = 0x9FFEu;
+	object = current_object;
+	game->spawn_count = 3u;
+	{
+		uint32_t result_object_4 = address_of(object_4);
+		spawn_object_with_pieces(FUNCTION_SPAWNED_BY_flame_machine_init, &ignored, &ignored_2, &free_count, &result_object_4, &block);
+		object_4 = pointer_if_any(result_object_4);
+	}
+	object_set_child(object, object_4);
+	copy_position_to(object_4);
+	object_4->sprite_frame = 0x6268u;
+	object_4->sprite_palette = 0x9200u;
+	object_4->sprite_flags = 0u;
+	object_set_handler(object_4, FUNCTION_flame_machine_back_wall_update);
+	back_wall = object_4;
+	object_4 = object_child(object_4);
+	object_4->sprite_palette = 0x91E0u;
+	object_4->sprite_flags = 5u;
+	object_4 = object_child(object_4);
+	object_4->sprite_palette = 0x91E0u;
+	object_4->sprite_flags = 5u;
+	object = object_4;
+	game->spawn_count = 2u;
+	{
+		uint32_t result_object_7 = address_of(object_4);
+		spawn_object_with_pieces(FUNCTION_SPAWNED_BY_flame_machine_init_2, &ignored, &ignored_2, &free_count, &result_object_7, &block);
+		object_4 = pointer_if_any(result_object_7);
+	}
+	copy_position_to(object_4);
+	object_set_child(object, object_4);
+	object_set_parent(object_4, back_wall);
+	object_4->spawn_arg_1 = 0xFFF5u;
+	object_4->spawn_arg_2 = 0x36u;
+	object_4->sprite_palette = 0x9220u;
+	object_4->flame_machine_arm.side = 1;
+	object_4->flame_machine_arm.arm_index = 0u;
+	object_set_handler(object_4, FUNCTION_flame_machine_arm_update);
+	object_4 = object_child(object_4);
+	object_4->sprite_palette = 0x9220u;
+	object = object_4;
+	game->spawn_count = 2u;
+	{
+		uint32_t result_object_9 = address_of(object_4);
+		spawn_object_with_pieces(FUNCTION_SPAWNED_BY_flame_machine_init_3, &ignored, &ignored_2, &free_count, &result_object_9, &block);
+		object_4 = pointer_if_any(result_object_9);
+	}
+	copy_position_to(object_4);
+	object_set_child(object, object_4);
+	object_set_parent(object_4, back_wall);
+	object_4->spawn_arg_1 = 0x40u;
+	object_4->spawn_arg_2 = 0x11u;
+	object_4->sprite_palette = 0x9220u;
+	object_4->flame_machine_arm.side = -1;
+	object_4->flame_machine_arm.arm_index = 1u;
+	object_set_handler(object_4, FUNCTION_flame_machine_arm_update);
+	object_4 = object_child(object_4);
+	object_4->sprite_palette = 0x9220u;
+	r14 = address_of(object_4);
+	game->spawn_count = 2u;
+	spawn_objects(FUNCTION_SPAWNED_BY_flame_machine_init_4, &ignored, &object_4, &block);
+	object_set_child(OBJECT(r14), object_4);
+	copy_position_to(object_4);
+	object_4->projected_x += 0x29u;
+	object_4->projected_y_int -= 0x7Eu;
+	object_4->sprite_frame = 0x61C8u;
+	object_4->sprite_palette = 0x91D0u;
+	object_4->sprite_flags = 8u;
+	object_4->spawn_arg_1 = 0u;
+	object_4->flags |= 2u;
+	object_4->hitbox_size_x = 0x11Eu;
+	object_4->hitbox_size_y = 0x30u;
+	object_4->hitbox_offset_x = -0x33;
+	object_4->hitbox_offset_y = 0x68;
+	object_4->hitbox_height = 0x50u;
+	object_4->kind = 0xCu;
+	object_set_handler(object_4, FUNCTION_flame_machine_cannon_update);
+	object_4 = object_child(object_4);
+	copy_position_to(object_4);
+	object_4->projected_x -= 0x63u;
+	object_4->projected_y_int += 0x15u;
+	object_4->sprite_frame = 0x61D0u;
+	object_4->sprite_palette = 0x91D0u;
+	object_4->spawn_arg_1 = 1u;
+	object_4->sprite_flags = 0u;
+	object_4->flags |= 2u;
+	object_4->hitbox_size_x = 0x11Eu;
+	object_4->hitbox_size_y = 0x30u;
+	object_4->hitbox_offset_x = -0x33;
+	object_4->hitbox_offset_y = 0x68;
+	object_4->hitbox_height = 0x50u;
+	object_4->kind = 0xCu;
+	object_set_handler(object_4, FUNCTION_flame_machine_cannon_update);
+	game->flame_machine_flags |= 2u;
 }
 
 /* The box: time_left counts down while active_player_count is non-zero, and when it runs out the machine
@@ -398,10 +419,10 @@ void flame_machine_update(void)
 {
 	uint16_t time_left = 0;
 
-	if (active_player_count != 0u)
+	if (game->active_player_count != 0u)
 	{
-		time_left = OBJECT(object_cursor)->flame_machine_update.time_left;
-		OBJECT(object_cursor)->flame_machine_update.time_left = time_left - 1u;
+		time_left = object_cursor->flame_machine_update.time_left;
+		object_cursor->flame_machine_update.time_left = time_left - 1u;
 		if (time_left == 0u)
 		{
 			flame_machine_destroyed(0u, 0u, 0u);
@@ -417,77 +438,78 @@ void flame_machine_update(void)
    other frame), its second piece and the shadow; at health 0, flame_machine_destroyed. */
 void flame_machine_draw(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t block_offset = 0, bucket = 0, cursor = 0, depth = 0, ignored = 0, ignored_2 = 0, slope_height = 0;
+	struct object *ignored_object = NULL;
+	uint8_t bucket = 0, sound_id = 0;
+	uint32_t cursor = 0, block_offset = 0, depth = 0, ignored = 0, ignored_2 = 0, slope_height = 0;
 	uint8_t flash_steps_left = 0, odd_frame = 0;
 	uint16_t flash_count = 0;
 
 	unproject_object(&ignored, &block_offset, &slope_height, &cursor);
-	ignored_2 = queue_sprite(0u);
+	queue_sprite(0u);
 	add_to_touchable_list(ignored);
-	if ((uint8_t)OBJECT(current_object)->flame_machine_update.previous_health != (uint8_t)OBJECT(current_object)->health)
+	if ((uint8_t)current_object->flame_machine_update.previous_health != (uint8_t)current_object->health)
 	{
-		OBJECT(current_object)->flame_machine_update.previous_health = OBJECT(current_object)->health;
-		flame_machine_flags |= 0x1000u;
-		flame_machine_flash_step = 4;
+		current_object->flame_machine_update.previous_health = current_object->health;
+		game->flame_machine_flags |= 0x1000u;
+		game->flame_machine_flash_step = 4;
 		sound_id = 0x21u;
 		play_sound(sound_id, &ignored_2, &block_offset);
 	}
-	if ((flame_machine_flags & 0x1000u) != 0u)
+	if ((game->flame_machine_flags & 0x1000u) != 0u)
 	{
-		flash_count = OBJECT(current_object)->flame_machine_update.flash_frame_count + 1u;
-		OBJECT(current_object)->flame_machine_update.flash_frame_count = flash_count;
+		flash_count = current_object->flame_machine_update.flash_frame_count + 1u;
+		current_object->flame_machine_update.flash_frame_count = flash_count;
 		if (flash_count != 0u)
 		{
-			flash_steps_left = flame_machine_flash_step;
-			flame_machine_flash_step = flash_steps_left - 1u;
+			flash_steps_left = game->flame_machine_flash_step;
+			game->flame_machine_flash_step = flash_steps_left - 1u;
 			if (flash_steps_left == 0u)
-				flame_machine_flags &= ~0x1000u;
+				game->flame_machine_flags &= ~0x1000u;
 			else
 			{
-				OBJECT(current_object)->sprite_palette = flame_machine_hit_palettes[(uint8_t)flame_machine_flash_step];
+				current_object->sprite_palette = flame_machine_hit_palettes[(uint8_t)game->flame_machine_flash_step];
 				sound_id = 0x1Eu;
 				play_sound(sound_id, &ignored_2, &block_offset);
 			}
 		}
 	}
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-	OBJECT(current_object)->screen_y = OBJECT(object_cursor)->screen_y;
-	OBJECT(current_object)->screen_x -= 2u;
-	OBJECT(current_object)->screen_y -= 0x40u;
-	OBJECT(current_object)->sprite_palette = OBJECT(object_cursor)->sprite_palette;
+	current_object = object_child(current_object);
+	current_object->screen_x = object_cursor->screen_x;
+	current_object->screen_y = object_cursor->screen_y;
+	current_object->screen_x -= 2u;
+	current_object->screen_y -= 0x40u;
+	current_object->sprite_palette = object_cursor->sprite_palette;
 	queue_sprite(ignored_2);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->direction_high++;
-	odd_frame = OBJECT(current_object)->direction_high & 1u;
-	OBJECT(current_object)->direction_high = odd_frame;
+	current_object = object_child(current_object);
+	current_object->direction_high++;
+	odd_frame = current_object->direction_high & 1u;
+	current_object->direction_high = odd_frame;
 	if (odd_frame != 0u)
 	{
-		OBJECT(current_object)->direction_low++;
-		if ((int8_t)OBJECT(current_object)->direction_low > 6)
-			OBJECT(current_object)->direction_low = 0u;
-		OBJECT(current_object)->sprite_frame = flame_machine_capsule_sprites[OBJECT(current_object)->direction_low];
+		current_object->direction_low++;
+		if ((int8_t)current_object->direction_low > 6)
+			current_object->direction_low = 0u;
+		current_object->sprite_frame = flame_machine_capsule_sprites[current_object->direction_low];
 	}
-	OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-	depth = (uint16_t)OBJECT(object_cursor)->screen_y;
-	OBJECT(current_object)->screen_y = depth;
-	OBJECT(current_object)->screen_x += 0x2Du;
-	OBJECT(current_object)->screen_y += 0x1Fu;
+	current_object->screen_x = object_cursor->screen_x;
+	depth = (uint16_t)object_cursor->screen_y;
+	current_object->screen_y = depth;
+	current_object->screen_x += 0x2Du;
+	current_object->screen_y += 0x1Fu;
 	depth += 2u;
-	queue_sprite_at_depth(&ignored, &depth);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-	depth = (uint16_t)OBJECT(object_cursor)->screen_y;
-	OBJECT(current_object)->screen_y = depth;
-	OBJECT(current_object)->screen_x += 0x2Du;
-	OBJECT(current_object)->screen_y += 0x2Bu;
+	queue_sprite_at_depth(&ignored_object, &depth);
+	current_object = object_child(current_object);
+	current_object->screen_x = object_cursor->screen_x;
+	depth = (uint16_t)object_cursor->screen_y;
+	current_object->screen_y = depth;
+	current_object->screen_x += 0x2Du;
+	current_object->screen_y += 0x2Bu;
 	depth++;
-	queue_sprite_at_depth(&ignored, &depth);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
+	queue_sprite_at_depth(&ignored_object, &depth);
+	current_object = object_child(current_object);
 	bucket = place_sprite_at_cursor_floor();
 	queue_sprite_in_bucket(bucket);
-	if (OBJECT(object_cursor)->health <= 0)
+	if (object_cursor->health <= 0)
 	{
 		flame_machine_destroyed(block_offset, slope_height, cursor);
 		return;
@@ -500,55 +522,60 @@ void flame_machine_draw(void)
    0x14F. */
 void flame_machine_destroyed(uint32_t free_count, uint32_t first, uint32_t block)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, object = 0, object_2 = 0, spawned = 0;
+	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, spawned = 0;
+	struct object *object = NULL, *object_4 = NULL;
 	uint16_t explosion_phase = 0;
 
-	goal_unlocked = 0xFFu;
-	flame_machine_flags |= 0x100000u;
+	game->goal_unlocked = 0xFFu;
+	game->flame_machine_flags |= 0x100000u;
 	current_object = object_cursor;
-	OBJECT(current_object)->health = 0;
-	OBJECT(current_object)->flame_machine_update.destroyed_frames++;
-	if (OBJECT(current_object)->flame_machine_update.destroyed_frames != 0x130u)
+	current_object->health = 0;
+	current_object->flame_machine_update.destroyed_frames++;
+	if (current_object->flame_machine_update.destroyed_frames != 0x130u)
 	{
-		explosion_phase = OBJECT(current_object)->flame_machine_update.destroyed_frames & 7u;
+		explosion_phase = current_object->flame_machine_update.destroyed_frames & 7u;
 		spawned = explosion_phase;
 		if (explosion_phase == 0u)
 		{
-			spawn_count = 1u;
-			spawn_object_with_pieces(0x00FFC1u, &spawned, &ignored, &free_count, &first, &block);
+			game->spawn_count = 1u;
+			spawn_object_with_pieces(FUNCTION_SPAWNED_BY_flame_machine_destroyed, &spawned, &ignored, &free_count, &first, &block);
 			if ((uint8_t)spawned == 0u)
 				return;
-			object_2 = first;
-			copy_position_to(first);
+			object_4 = pointer_if_any(first);
+			copy_position_to(pointer_if_any(first));
 			next_random(&first, &ignored_2, &ignored_3);
-			first = (first & ~0xFFFFu) | (first & 0x3FFu);
-			OBJECT(object_2)->sprite_scale += first;
-			first = (first & ~0xFFFFu) | (first & 0x7Fu);
-			OBJECT(object_2)->projected_y_int += 0x13u;
-			OBJECT(object_2)->projected_y_int += first;
+			first = first & ~0xFC00u;
+			object_4->sprite_scale += first;
+			first = first & ~0xFF80u;
+			object_4->projected_y_int += 0x13u;
+			object_4->projected_y_int += first;
 			next_random(&first, &ignored_2, &ignored_3);
-			OBJECT(object_2)->projected_x += first & 0x7Fu;
-			OBJECT(object_2)->projected_x -= 0x53u;
-			OBJECT(object_2)->handler = flame_machine_explosion_start_ADDRESS;
+			object_4->projected_x += first & 0x7Fu;
+			object_4->projected_x -= 0x53u;
+			object_set_handler(object_4, FUNCTION_flame_machine_explosion_start);
 			return;
 		}
 		return;
 	}
-	OBJECT(current_object)->handler = flame_machine_remove_ADDRESS;
-	spawn_count = 3u;
-	spawn_object_with_pieces(0x010820u, &ignored_4, &ignored, &free_count, &first, &block);
-	OBJECT(first)->projected_x = 0x1B2F;
-	OBJECT(first)->projected_y_int = 0x14F;
-	OBJECT(first)->z = 0;
-	OBJECT(first)->sprite_frame = 0x8360u;
-	OBJECT(first)->sprite_palette = 0x87D0u;
-	OBJECT(first)->handler = flame_machine_wreck_draw_ADDRESS;
-	object = LINKED(first, OBJECT(first)->child);
-	OBJECT(object)->sprite_frame = 0x8370u;
-	OBJECT(object)->sprite_palette = 0x87E0u;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_frame = 0x8368u;
-	OBJECT(object)->sprite_palette = 0x87E0u;
+	object_set_handler(current_object, FUNCTION_flame_machine_remove);
+	game->spawn_count = 3u;
+	{
+		uint32_t result_object = address_of(object);
+		spawn_object_with_pieces(FUNCTION_SPAWNED_BY_flame_machine_destroyed_2, &ignored_4, &ignored, &free_count, &result_object, &block);
+		object = pointer_if_any(result_object);
+	}
+	object->projected_x = 0x1B2F;
+	object->projected_y_int = 0x14F;
+	object->z = 0;
+	object->sprite_frame = 0x8360u;
+	object->sprite_palette = 0x87D0u;
+	object_set_handler(object, FUNCTION_flame_machine_wreck_draw);
+	object = object_child(object);
+	object->sprite_frame = 0x8370u;
+	object->sprite_palette = 0x87E0u;
+	object = object_child(object);
+	object->sprite_frame = 0x8368u;
+	object->sprite_palette = 0x87E0u;
 	current_object = object_cursor;
 }
 
@@ -564,7 +591,7 @@ void flame_machine_remove(void)
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
 
-	electric_fence_state = 0xFFu;
+	game->electric_fence_state = 0xFFu;
 	delete_object_and_children(&ignored, &ignored_2, &ignored_3);
 }
 
@@ -574,10 +601,10 @@ void flame_machine_explosion_start(void)
 {
 	uint16_t count = 0;
 
-	OBJECT(current_object)->speed = 0x20;
-	OBJECT(current_object)->direction = 0x80u;
+	current_object->speed = 0x20;
+	current_object->direction = 0x80u;
 	count = 8u;
-	spawn_debris(0u, count, 0u);
+	r14 = address_of(spawn_debris(0u, count, 0u, pointer_if_any(r14)));
 	explode_object();
 }
 
@@ -588,54 +615,56 @@ void flame_machine_explosion_start(void)
 void flame_machine_back_wall_update(void)
 {
 	uint16_t rod_sprite = 0;
-	uint32_t depth = 0, frame_index = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, object = 0, offset_record = 0, wall_frame = 0;
+	uint32_t depth = 0, frame_index = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, wall_frame = 0;
+	const struct flame_machine_offset *offset_record = NULL;
+	struct object *object = NULL, *ignored_object = NULL;
 	uint16_t next_phase = 0;
 
-	if ((flame_machine_flags & 0x100000u) == 0u)
+	if ((game->flame_machine_flags & 0x100000u) == 0u)
 	{
 		move_object_projected(&ignored, &ignored_2, &ignored_3, &ignored_4);
-		if ((flame_machine_flags & 0x10u) == 0u && (flame_machine_flags & 0x20u) == 0u)
+		if ((game->flame_machine_flags & 0x10u) == 0u && (game->flame_machine_flags & 0x20u) == 0u)
 		{
-			if (OBJECT(current_object)->flame_machine_back_wall.pause_timer > 0)
-				OBJECT(current_object)->flame_machine_back_wall.pause_timer--;
+			if (current_object->flame_machine_back_wall.pause_timer > 0)
+				current_object->flame_machine_back_wall.pause_timer--;
 			else
 			{
-				OBJECT(current_object)->flame_machine_back_wall.frame_phase++;
-				next_phase = OBJECT(current_object)->flame_machine_back_wall.frame_phase & 3u;
-				OBJECT(current_object)->flame_machine_back_wall.frame_phase = next_phase;
+				current_object->flame_machine_back_wall.frame_phase++;
+				next_phase = current_object->flame_machine_back_wall.frame_phase & 3u;
+				current_object->flame_machine_back_wall.frame_phase = next_phase;
 				if (next_phase == 0u)
 				{
-					OBJECT(current_object)->flame_machine_back_wall.frame_phase = 1u;
-					OBJECT(current_object)->flame_machine_back_wall.frame_index++;
-					frame_index = (uint8_t)OBJECT(current_object)->flame_machine_back_wall.frame_index;
+					current_object->flame_machine_back_wall.frame_phase = 1u;
+					current_object->flame_machine_back_wall.frame_index++;
+					frame_index = (uint8_t)current_object->flame_machine_back_wall.frame_index;
 					if ((int8_t)frame_index > 9)
 					{
 						frame_index = 0u;
-						OBJECT(current_object)->flame_machine_back_wall.frame_index = 0;
-						OBJECT(current_object)->flame_machine_back_wall.pause_timer = 0x1E;
-						flame_machine_flags |= 4u;
-						flame_machine_flags |= 8u;
-						flame_machine_flags |= 0x400u;
-						flame_machine_flags |= 0x800u;
-						flame_machine_flags &= ~0x200u;
+						current_object->flame_machine_back_wall.frame_index = 0;
+						current_object->flame_machine_back_wall.pause_timer = 0x1E;
+						game->flame_machine_flags |= 4u;
+						game->flame_machine_flags |= 8u;
+						game->flame_machine_flags |= 0x400u;
+						game->flame_machine_flags |= 0x800u;
+						game->flame_machine_flags &= ~0x200u;
 					}
 					wall_frame = flame_machine_back_wall_frames[frame_index];
-					OBJECT(current_object)->flame_machine_back_wall.frame = wall_frame;
+					current_object->flame_machine_back_wall.frame = wall_frame;
 					rod_sprite = flame_machine_rod_sprites[wall_frame];
-					current_object = LINKED(current_object, OBJECT(current_object)->child);
-					OBJECT(current_object)->sprite_frame = rod_sprite;
-					current_object = LINKED(current_object, OBJECT(current_object)->child);
-					OBJECT(current_object)->sprite_frame = rod_sprite;
-					offset_record = flame_machine_back_wall_offsets_ADDRESS + wall_frame * 4u;
-					current_object = LINKED(current_object, OBJECT(object_cursor)->parent);
-					OBJECT(object_cursor)->projected_x = OBJECT(current_object)->projected_x;
-					OBJECT(object_cursor)->projected_y = OBJECT(current_object)->projected_y;
-					OBJECT(object_cursor)->projected_x += FLAME_MACHINE_OFFSET(offset_record)->dx;
-					OBJECT(object_cursor)->projected_y_int += FLAME_MACHINE_OFFSET(offset_record)->dy;
+					current_object = object_child(current_object);
+					current_object->sprite_frame = rod_sprite;
+					current_object = object_child(current_object);
+					current_object->sprite_frame = rod_sprite;
+					offset_record = &flame_machine_back_wall_offsets[(int32_t)wall_frame];
+					current_object = object_parent(object_cursor);
+					object_cursor->projected_x = current_object->projected_x;
+					object_cursor->projected_y = current_object->projected_y;
+					object_cursor->projected_x += offset_record->dx;
+					object_cursor->projected_y_int += offset_record->dy;
 					if (wall_frame == 5u)
 					{
-						flame_machine_flags |= 0x10u;
-						flame_machine_flags |= 0x20u;
+						game->flame_machine_flags |= 0x10u;
+						game->flame_machine_flags |= 0x20u;
 					}
 				}
 			}
@@ -643,35 +672,35 @@ void flame_machine_back_wall_update(void)
 	}
 	current_object = object_cursor;
 	queue_sprite(wall_frame);
-	if ((flame_machine_flags & 0x100000u) != 0u)
+	if ((game->flame_machine_flags & 0x100000u) != 0u)
 	{
-		current_object = LINKED(current_object, OBJECT(object_cursor)->child);
-		depth = (uint16_t)(OBJECT(object_cursor)->screen_y + 1u);
-		queue_sprite_at_depth(&ignored, &depth);
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		depth = (uint16_t)(OBJECT(object_cursor)->screen_y + 1u);
-		queue_sprite_at_depth(&ignored, &depth);
+		current_object = object_child(object_cursor);
+		depth = (uint16_t)(object_cursor->screen_y + 1u);
+		queue_sprite_at_depth(&ignored_object, &depth);
+		current_object = object_child(current_object);
+		depth = (uint16_t)(object_cursor->screen_y + 1u);
+		queue_sprite_at_depth(&ignored_object, &depth);
 		return;
 	}
-	if (OBJECT(current_object)->flame_machine_back_wall.frame == 5u)
+	if (current_object->flame_machine_back_wall.frame == 5u)
 		return;
-	current_object = LINKED(current_object, OBJECT(object_cursor)->child);
-	object = LINKED(WORK_RAM, OBJECT(object_cursor)->parent);
-	OBJECT(current_object)->screen_x = OBJECT(object)->screen_x;
-	OBJECT(current_object)->screen_y = OBJECT(object)->screen_y;
-	OBJECT(current_object)->screen_x += 0xEu;
-	OBJECT(current_object)->screen_y += 0x17u;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->screen_x = OBJECT(object)->screen_x;
-	OBJECT(current_object)->screen_y = OBJECT(object)->screen_y;
-	OBJECT(current_object)->screen_x += 0x36u;
-	OBJECT(current_object)->screen_y += 3u;
-	current_object = LINKED(current_object, OBJECT(object_cursor)->child);
-	depth = (uint16_t)(OBJECT(object_cursor)->screen_y + 1u);
-	queue_sprite_at_depth(&ignored, &depth);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	depth = (uint16_t)(OBJECT(object_cursor)->screen_y + 1u);
-	queue_sprite_at_depth(&ignored, &depth);
+	current_object = object_child(object_cursor);
+	object = object_parent(object_cursor);
+	current_object->screen_x = object->screen_x;
+	current_object->screen_y = object->screen_y;
+	current_object->screen_x += 0xEu;
+	current_object->screen_y += 0x17u;
+	current_object = object_child(current_object);
+	current_object->screen_x = object->screen_x;
+	current_object->screen_y = object->screen_y;
+	current_object->screen_x += 0x36u;
+	current_object->screen_y += 3u;
+	current_object = object_child(object_cursor);
+	depth = (uint16_t)(object_cursor->screen_y + 1u);
+	queue_sprite_at_depth(&ignored_object, &depth);
+	current_object = object_child(current_object);
+	depth = (uint16_t)(object_cursor->screen_y + 1u);
+	queue_sprite_at_depth(&ignored_object, &depth);
 }
 
 /* Arm arm_index, not run once the machine is destroyed: bit 0x400 << arm_index gives it a disc; with bit
@@ -680,172 +709,181 @@ void flame_machine_back_wall_update(void)
    and flame_machine_arm_rest; frame 0xD ends. */
 void flame_machine_arm_update(void)
 {
-	uint32_t block_offset = 0, cursor = 0, frame_number = 0, ignored = 0, slope_height = 0;
+	uint32_t cursor = 0, block_offset = 0, frame_number = 0, ignored = 0, slope_height = 0;
 	uint8_t odd_sway_frame = 0;
 	uint16_t odd_frame = 0;
 
-	if ((flame_machine_flags & 0x100000u) != 0u)
+	if ((game->flame_machine_flags & 0x100000u) != 0u)
 		return;
 	unproject_object(&ignored, &block_offset, &slope_height, &cursor);
-	if ((flame_machine_flags & shl32(1u, (int)(OBJECT(current_object)->flame_machine_arm.arm_index + 0xAu))) != 0u)
+	if ((game->flame_machine_flags & shl32(1u, (int)(current_object->flame_machine_arm.arm_index + 0xAu))) != 0u)
 		flame_machine_arm_take_disc(block_offset, slope_height, cursor);
-	if ((flame_machine_flags & shl32(1u, (int)(OBJECT(current_object)->flame_machine_arm.arm_index + 4u))) == 0u)
+	if ((game->flame_machine_flags & shl32(1u, (int)(current_object->flame_machine_arm.arm_index + 4u))) == 0u)
 	{
-		flame_machine_arm_draw();
+		r14 = flame_machine_arm_draw(r14);
 		return;
 	}
-	if ((flame_machine_flags & shl32(1u, (int)(OBJECT(current_object)->flame_machine_arm.arm_index + 6u))) == 0u)
+	if ((game->flame_machine_flags & shl32(1u, (int)(current_object->flame_machine_arm.arm_index + 6u))) == 0u)
 	{
-		OBJECT(current_object)->flame_machine_arm.frame_toggle++;
-		odd_frame = OBJECT(current_object)->flame_machine_arm.frame_toggle & 1u;
-		OBJECT(current_object)->flame_machine_arm.frame_toggle = odd_frame;
+		current_object->flame_machine_arm.frame_toggle++;
+		odd_frame = current_object->flame_machine_arm.frame_toggle & 1u;
+		current_object->flame_machine_arm.frame_toggle = odd_frame;
 		if (odd_frame != 0u)
 		{
-			flame_machine_arm_draw();
+			r14 = flame_machine_arm_draw(r14);
 			return;
 		}
-		OBJECT(current_object)->flame_machine_arm.frame_index++;
-		frame_number = flame_machine_arm_frames[OBJECT(current_object)->flame_machine_arm.frame_index];
+		current_object->flame_machine_arm.frame_index++;
+		frame_number = flame_machine_arm_frames[current_object->flame_machine_arm.frame_index];
 		if (frame_number != 0xCu)
 		{
 			if (frame_number != 0xDu)
 			{
-				OBJECT(current_object)->sprite_frame = flame_machine_arm_sprites[frame_number];
-				current_object = LINKED(current_object, OBJECT(current_object)->child);
-				OBJECT(current_object)->sprite_frame = flame_machine_arm_part_sprites[frame_number];
+				current_object->sprite_frame = flame_machine_arm_sprites[frame_number];
+				current_object = object_child(current_object);
+				current_object->sprite_frame = flame_machine_arm_part_sprites[frame_number];
 				current_object = object_cursor;
-				flame_machine_arm_draw();
+				r14 = flame_machine_arm_draw(r14);
 				return;
 			}
-			OBJECT(current_object)->flame_machine_arm.frame_index = 0u;
-			flame_machine_flags &= ~shl32(1u, (int)(OBJECT(current_object)->flame_machine_arm.arm_index + 4u));
-			flame_machine_arm_draw();
+			current_object->flame_machine_arm.frame_index = 0u;
+			game->flame_machine_flags &= ~shl32(1u, (int)(current_object->flame_machine_arm.arm_index + 4u));
+			r14 = flame_machine_arm_draw(r14);
 			return;
 		}
-		flame_machine_flags |= shl32(1u, (int)(OBJECT(current_object)->flame_machine_arm.arm_index + 6u));
-		OBJECT(current_object)->sprite_frame = flame_machine_arm_sprites[frame_number];
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		OBJECT(current_object)->sprite_frame = flame_machine_arm_part_sprites[frame_number];
+		game->flame_machine_flags |= shl32(1u, (int)(current_object->flame_machine_arm.arm_index + 6u));
+		current_object->sprite_frame = flame_machine_arm_sprites[frame_number];
+		current_object = object_child(current_object);
+		current_object->sprite_frame = flame_machine_arm_part_sprites[frame_number];
 		current_object = object_cursor;
-		flame_machine_arm_draw();
+		r14 = flame_machine_arm_draw(r14);
 		return;
 	}
-	OBJECT(current_object)->flame_machine_arm.sway_toggle++;
-	odd_sway_frame = OBJECT(current_object)->flame_machine_arm.sway_toggle & 1u;
-	OBJECT(current_object)->flame_machine_arm.sway_toggle = odd_sway_frame;
+	current_object->flame_machine_arm.sway_toggle++;
+	odd_sway_frame = current_object->flame_machine_arm.sway_toggle & 1u;
+	current_object->flame_machine_arm.sway_toggle = odd_sway_frame;
 	if (odd_sway_frame != 0u)
 	{
-		flame_machine_arm_draw();
+		r14 = flame_machine_arm_draw(r14);
 		return;
 	}
-	OBJECT(current_object)->flame_machine_arm.sway_count++;
-	if (OBJECT(current_object)->flame_machine_arm.sway_count > 0x26)
+	current_object->flame_machine_arm.rest_timer = (current_object->flame_machine_arm.rest_timer & 0xFFu) | (((uint8_t)(current_object->flame_machine_arm.rest_timer >> 8u) + 1u & 0xFFu) << 8u);
+	if ((int8_t)(uint8_t)(current_object->flame_machine_arm.rest_timer >> 8u) > 0x26)
 	{
-		flame_machine_flags |= 0x200u;
-		OBJECT(current_object)->flame_machine_arm.rest_timer = 0x1E;
-		OBJECT(current_object)->handler = flame_machine_arm_rest_ADDRESS;
+		game->flame_machine_flags |= 0x200u;
+		current_object->flame_machine_arm.rest_timer = 0x1E;
+		object_set_handler(current_object, FUNCTION_flame_machine_arm_rest);
 		flame_machine_arm_rest();
 		return;
 	}
-	OBJECT(current_object)->flame_machine_arm.sway_step++;
-	OBJECT(current_object)->flame_machine_arm.sway_step = OBJECT(current_object)->flame_machine_arm.sway_step % 0x29u;
-	OBJECT(current_object)->flame_machine_arm.sway_count++;
-	flame_machine_arm_draw();
+	current_object->flame_machine_arm.sway_step++;
+	current_object->flame_machine_arm.sway_step = current_object->flame_machine_arm.sway_step % 0x29u;
+	current_object->flame_machine_arm.rest_timer = (current_object->flame_machine_arm.rest_timer & 0xFFu) | (((uint8_t)(current_object->flame_machine_arm.rest_timer >> 8u) + 1u & 0xFFu) << 8u);
+	r14 = flame_machine_arm_draw(r14);
 }
 
 /* Holds the arm for rest_timer (0x1E) frames, then clears its sway bit in flame_machine_flags (0x40 <<
    arm_index) and goes back to flame_machine_arm_update. */
 void flame_machine_arm_rest(void)
 {
-	OBJECT(current_object)->flame_machine_arm.rest_timer--;
-	if (OBJECT(current_object)->flame_machine_arm.rest_timer > 0)
+	current_object->flame_machine_arm.rest_timer--;
+	if (current_object->flame_machine_arm.rest_timer > 0)
 	{
-		flame_machine_arm_draw();
+		r14 = flame_machine_arm_draw(r14);
 		return;
 	}
-	flame_machine_flags &= ~shl32(1u, (int)(OBJECT(current_object)->flame_machine_arm.arm_index + 6u));
-	OBJECT(current_object)->flame_machine_arm.frame_toggle = 1u;
-	OBJECT(current_object)->handler = flame_machine_arm_update_ADDRESS;
-	flame_machine_arm_draw();
+	game->flame_machine_flags &= ~shl32(1u, (int)(current_object->flame_machine_arm.arm_index + 6u));
+	current_object->flame_machine_arm.frame_toggle = 1u;
+	object_set_handler(current_object, FUNCTION_flame_machine_arm_update);
+	r14 = flame_machine_arm_draw(r14);
 }
 
 /* Places the arm at the back wall's projected position plus (spawn_arg_1, spawn_arg_2) and its sway
    offset (flame_machine_arm_sway_offsets[sway_step]) times side; queues it at the depth of the second
    arm's screen_y - 1, and its part at its screen position in bucket arm_index * 4. */
-void flame_machine_arm_draw(void)
+uint32_t flame_machine_arm_draw(uint32_t rod_depth)
 {
 	uint8_t bucket = 0;
 	uint16_t side = 0, sway_dy = 0;
-	uint32_t depth = 0, ignored = 0, object = 0, sway_offset = 0;
+	uint32_t depth = 0;
+	const struct flame_machine_arm_sway *sway_offset = NULL;
+	struct object *object = NULL, *ignored_object = NULL;
 
-	current_object = LINKED(current_object, OBJECT(object_cursor)->parent);
-	OBJECT(object_cursor)->projected_x = OBJECT(current_object)->projected_x;
-	OBJECT(object_cursor)->projected_y = OBJECT(current_object)->projected_y;
-	OBJECT(object_cursor)->projected_x += OBJECT(object_cursor)->spawn_arg_1;
-	OBJECT(object_cursor)->projected_y_int += OBJECT(object_cursor)->spawn_arg_2;
+	current_object = object_parent(object_cursor);
+	object_cursor->projected_x = current_object->projected_x;
+	object_cursor->projected_y = current_object->projected_y;
+	object_cursor->projected_x += object_cursor->spawn_arg_1;
+	object_cursor->projected_y_int += object_cursor->spawn_arg_2;
 	current_object = object_cursor;
-	sway_offset = flame_machine_arm_sway_offsets_ADDRESS + OBJECT(current_object)->flame_machine_arm.sway_step * 2u;
-	side = (uint16_t)OBJECT(current_object)->flame_machine_arm.side;
-	sway_dy = (uint16_t)((uint32_t)FLAME_MACHINE_ARM_SWAY(sway_offset)->dy * side);
-	OBJECT(current_object)->projected_x += (uint32_t)FLAME_MACHINE_ARM_SWAY(sway_offset)->dx * side;
-	OBJECT(current_object)->projected_y_int += sway_dy;
-	object = LINKED(WORK_RAM, OBJECT(current_object)->parent);
-	object = LINKED(object, OBJECT(object)->child);
-	object = LINKED(object, OBJECT(object)->child);
-	object = LINKED(object, OBJECT(object)->child);
-	object = LINKED(object, OBJECT(object)->child);
-	depth = (uint16_t)(OBJECT(LINKED(object, OBJECT(object)->child))->screen_y - 1u);
-	r14 = depth;
-	queue_sprite_at_depth(&ignored, &depth);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-	OBJECT(current_object)->screen_y = OBJECT(object_cursor)->screen_y;
-	bucket = (uint8_t)((uint32_t)OBJECT(object_cursor)->flame_machine_arm.arm_index << 2);
+	sway_offset = &flame_machine_arm_sway_offsets[current_object->flame_machine_arm.sway_step];
+	side = (uint16_t)current_object->flame_machine_arm.side;
+	sway_dy = (uint16_t)((uint32_t)sway_offset->dy * side);
+	current_object->projected_x += (uint32_t)sway_offset->dx * side;
+	current_object->projected_y_int += sway_dy;
+	object = object_parent(current_object);
+	object = object_child(object);
+	object = object_child(object);
+	object = object_child(object);
+	object = object_child(object);
+	depth = (uint16_t)(object_child(object)->screen_y - 1u);
+	rod_depth = (rod_depth & ~0xFFFFu) | depth;
+	queue_sprite_at_depth(&ignored_object, &depth);
+	current_object = object_child(current_object);
+	current_object->screen_x = object_cursor->screen_x;
+	current_object->screen_y = object_cursor->screen_y;
+	bucket = (uint8_t)((uint32_t)object_cursor->flame_machine_arm.arm_index << 2);
 	queue_sprite_in_bucket(bucket);
+	return rod_depth;
 }
 
-/* A cannon (spawn_arg_1 0 or 1): drawn, touchable (health 0x7F), flashing with the box
-   (flame_machine_cannon_hit_palettes[flame_machine_flash_step]). When its fire bit (4 << spawn_arg_1) is
-   set it spawns a flame (sprite 0x6910, kind 0x17) at flame_machine_flame_offsets[spawn_arg_1] with
+/* A cannon (spawn_arg 0 or 1): drawn, touchable (health 0x7F), flashing with the box
+   (flame_machine_cannon_hit_palettes[flame_machine_flash_step]). When its fire bit (4 << spawn_arg) is
+   set it spawns a flame (sprite 0x6910, kind 0x17) at flame_machine_flame_offsets[spawn_arg] with
    flame_machine_flame_burn and clears the bit. */
 void flame_machine_cannon_update(void)
 {
-	uint32_t block_offset = 0, cursor = 0, fire_bit_or_spawned = 0, ignored = 0, ignored_2 = 0, object = 0, offset_record = 0, spawn_arg_1 = 0;
+	uint32_t cursor = 0, block_offset = 0, fire_bit_or_spawned = 0, ignored = 0, ignored_2 = 0, slope_height = 0, spawn_arg = 0;
+	const struct flame_machine_offset *offset_record = NULL;
+	struct object *object = NULL;
 
-	unproject_object(&ignored, &block_offset, &object, &cursor);
+	unproject_object(&ignored, &block_offset, &slope_height, &cursor);
 	queue_sprite(0u);
-	OBJECT(current_object)->health = 0x7F;
+	current_object->health = 0x7F;
 	add_to_touchable_list(ignored);
-	if (flame_machine_flash_step >= 0)
-		OBJECT(current_object)->sprite_palette = flame_machine_cannon_hit_palettes[(uint8_t)flame_machine_flash_step];
-	fire_bit_or_spawned = OBJECT(current_object)->spawn_arg_1 + 2u;
-	if ((flame_machine_flags & shl32(1u, (int)(fire_bit_or_spawned))) == 0u)
+	if (game->flame_machine_flash_step >= 0)
+		current_object->sprite_palette = flame_machine_cannon_hit_palettes[(uint8_t)game->flame_machine_flash_step];
+	fire_bit_or_spawned = current_object->spawn_arg_1 + 2u;
+	if ((game->flame_machine_flags & shl32(1u, (int)(fire_bit_or_spawned))) == 0u)
 		return;
-	spawn_count = 2u;
-	spawn_object_with_pieces(0x010440u, &fire_bit_or_spawned, &ignored_2, &block_offset, &object, &cursor);
+	game->spawn_count = 2u;
+	{
+		uint32_t result_object = address_of(object);
+		spawn_object_with_pieces(FUNCTION_SPAWNED_BY_flame_machine_cannon_update, &fire_bit_or_spawned, &ignored_2, &block_offset, &result_object, &cursor);
+		object = pointer_if_any(result_object);
+	}
 	if ((uint8_t)fire_bit_or_spawned != 0u)
 	{
 		copy_position_to(object);
-		spawn_arg_1 = OBJECT(current_object)->spawn_arg_1;
-		offset_record = flame_machine_flame_offsets_ADDRESS + spawn_arg_1 * 4u;
-		OBJECT(object)->direction = flame_machine_flame_directions[spawn_arg_1];
-		OBJECT(object)->projected_x += FLAME_MACHINE_OFFSET(offset_record)->dx;
-		OBJECT(object)->projected_y_int += FLAME_MACHINE_OFFSET(offset_record)->dy;
-		OBJECT(object)->sprite_frame = 0x6910u;
-		OBJECT(object)->sprite_palette = 0x7B0u;
-		OBJECT(object)->flags |= 2u;
-		OBJECT(object)->hitbox_size_x = 0x30u;
-		OBJECT(object)->hitbox_size_y = 0xF8u;
-		OBJECT(object)->hitbox_offset_x = -8;
-		OBJECT(object)->hitbox_offset_y = -5;
-		OBJECT(object)->hitbox_height = 0x28u;
-		OBJECT(object)->kind = 0x17u;
-		OBJECT(object)->sprite_flags = 0xAu;
-		OBJECT(object)->handler = flame_machine_flame_burn_ADDRESS;
-		object = LINKED(object, OBJECT(object)->child);
-		OBJECT(object)->sprite_palette = 0x9FFEu;
-		OBJECT(object)->sprite_flags = 0xAu;
-		flame_machine_flags &= ~shl32(1u, (int)(spawn_arg_1 + 2u));
+		spawn_arg = current_object->spawn_arg_1;
+		offset_record = &flame_machine_flame_offsets[(int32_t)spawn_arg];
+		object->direction = flame_machine_flame_directions[spawn_arg];
+		object->projected_x += offset_record->dx;
+		object->projected_y_int += offset_record->dy;
+		object->sprite_frame = 0x6910u;
+		object->sprite_palette = 0x7B0u;
+		object->flags |= 2u;
+		object->hitbox_size_x = 0x30u;
+		object->hitbox_size_y = 0xF8u;
+		object->hitbox_offset_x = -8;
+		object->hitbox_offset_y = -5;
+		object->hitbox_height = 0x28u;
+		object->kind = 0x17u;
+		object->sprite_flags = 0xAu;
+		object_set_handler(object, FUNCTION_flame_machine_flame_burn);
+		object = object_child(object);
+		object->sprite_palette = 0x9FFEu;
+		object->sprite_flags = 0xAu;
+		game->flame_machine_flags &= ~shl32(1u, (int)(spawn_arg + 2u));
 	}
 }
 
@@ -855,42 +893,44 @@ void flame_machine_cannon_update(void)
    destroyed. */
 void flame_machine_flame_burn(void)
 {
-	uint32_t bucket = 0, depth = 0, flame_frame = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
+	struct object *ignored_object = NULL;
+	uint8_t bucket = 0;
+	uint32_t depth = 0, flame_frame = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
 	uint16_t odd_frame = 0;
 
-	OBJECT(object_cursor)->z_int -= 0x20u;
+	object_cursor->z_int -= 0x20u;
 	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	OBJECT(current_object)->flame_machine_flame.frame_toggle++;
-	odd_frame = OBJECT(current_object)->flame_machine_flame.frame_toggle & 1u;
-	OBJECT(current_object)->flame_machine_flame.frame_toggle = odd_frame;
+	current_object->flame_machine_flame.frame_toggle++;
+	odd_frame = current_object->flame_machine_flame.frame_toggle & 1u;
+	current_object->flame_machine_flame.frame_toggle = odd_frame;
 	if (odd_frame != 0u)
 	{
-		OBJECT(current_object)->flame_machine_flame.frame_index++;
-		flame_frame = flame_machine_flame_frames[OBJECT(current_object)->flame_machine_flame.frame_index];
-		OBJECT(current_object)->spawn_arg_2 = flame_frame;
-		OBJECT(current_object)->sprite_frame = flame_machine_flame_sprites[flame_frame];
+		current_object->flame_machine_flame.frame_index++;
+		flame_frame = flame_machine_flame_frames[current_object->flame_machine_flame.frame_index];
+		current_object->spawn_arg_2 = flame_frame;
+		current_object->sprite_frame = flame_machine_flame_sprites[flame_frame];
 		if (flame_frame == 0xBu)
 		{
 			delete_object_and_children(&ignored, &ignored_2, &ignored_3);
 			return;
 		}
-		if ((int16_t)OBJECT(current_object)->spawn_arg_2 >= 2)
+		if ((int16_t)current_object->spawn_arg_2 >= 2)
 		{
-			OBJECT(current_object)->health = 0x7F;
+			current_object->health = 0x7F;
 			add_to_touchable_list(ignored);
 		}
 	}
-	depth = (uint16_t)(OBJECT(current_object)->screen_y + 0x60u);
-	queue_sprite_at_depth(&ignored, &depth);
-	if ((int16_t)OBJECT(current_object)->spawn_arg_2 >= 2 && (int16_t)OBJECT(current_object)->spawn_arg_2 <= 4)
+	depth = (uint16_t)(current_object->screen_y + 0x60u);
+	queue_sprite_at_depth(&ignored_object, &depth);
+	if ((int16_t)current_object->spawn_arg_2 >= 2 && (int16_t)current_object->spawn_arg_2 <= 4)
 	{
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		OBJECT(current_object)->sprite_frame = flame_machine_flame_shadow_sprites[OBJECT(object_cursor)->spawn_arg_2 - 2u];
+		current_object = object_child(current_object);
+		current_object->sprite_frame = flame_machine_flame_shadow_sprites[object_cursor->spawn_arg_2 - 2u];
 		bucket = place_sprite_at_cursor_floor();
 		queue_sprite_in_bucket(bucket);
 	}
-	OBJECT(object_cursor)->z_int += 0x20u;
-	if ((flame_machine_flags & 0x100000u) == 0u)
+	object_cursor->z_int += 0x20u;
+	if ((game->flame_machine_flags & 0x100000u) == 0u)
 		return;
 	current_object = object_cursor;
 	explode_object();
@@ -901,30 +941,35 @@ void flame_machine_flame_burn(void)
    (0x6988); clears the arm's take-disc bit (0x400 << arm_index). */
 void flame_machine_arm_take_disc(uint32_t free_count, uint32_t disc, uint32_t block)
 {
-	uint32_t disc_flag_bit = 0, ignored = 0, ignored_2 = 0, object = 0;
+	uint32_t disc_flag_bit = 0, ignored = 0, ignored_2 = 0;
+	struct object *object = NULL;
 
-	spawn_count = 2u;
-	spawn_object_with_pieces(0x01061Fu, &ignored, &ignored_2, &free_count, &disc, &block);
-	copy_position_to(disc);
-	OBJECT(disc)->direction = 0x200u;
-	OBJECT(disc)->sprite_scale = 0xC0u;
-	OBJECT(disc)->sprite_frame = 0x6278u;
-	OBJECT(disc)->sprite_palette = 0x1210u;
-	OBJECT(disc)->sprite_flags = 0u;
-	OBJECT(disc)->flags |= 2u;
-	OBJECT(disc)->hitbox_size_x = 0x18u;
-	OBJECT(disc)->hitbox_size_y = 0x3Cu;
-	OBJECT(disc)->hitbox_offset_x = -0x31;
-	OBJECT(disc)->hitbox_offset_y = 3;
-	OBJECT(disc)->hitbox_height = 0x28u;
-	OBJECT(disc)->kind = 0x24u;
-	OBJECT(disc)->handler = spiked_disc_hold_ADDRESS;
-	disc_flag_bit = OBJECT(current_object)->flame_machine_arm.arm_index + 0xAu;
-	OBJECT(disc)->spawn_arg_1 = OBJECT(current_object)->flame_machine_arm.arm_index;
-	flame_machine_flags &= ~shl32(1u, (int)(disc_flag_bit));
-	object = LINKED(disc, OBJECT(disc)->child);
-	OBJECT(object)->sprite_frame = 0x6988u;
-	OBJECT(object)->sprite_palette = 0x9FFEu;
+	game->spawn_count = 2u;
+	{
+		uint32_t result_object = address_of(object);
+		spawn_object_with_pieces(FUNCTION_SPAWNED_BY_flame_machine_arm_take_disc, &ignored, &ignored_2, &free_count, &result_object, &block);
+		object = pointer_if_any(result_object);
+	}
+	copy_position_to(object);
+	object->direction = 0x200u;
+	object->sprite_scale = 0xC0u;
+	object->sprite_frame = 0x6278u;
+	object->sprite_palette = 0x1210u;
+	object->sprite_flags = 0u;
+	object->flags |= 2u;
+	object->hitbox_size_x = 0x18u;
+	object->hitbox_size_y = 0x3Cu;
+	object->hitbox_offset_x = -0x31;
+	object->hitbox_offset_y = 3;
+	object->hitbox_height = 0x28u;
+	object->kind = 0x24u;
+	object_set_handler(object, FUNCTION_spiked_disc_hold);
+	disc_flag_bit = current_object->flame_machine_arm.arm_index + 0xAu;
+	object->spawn_arg_1 = current_object->flame_machine_arm.arm_index;
+	game->flame_machine_flags &= ~shl32(1u, (int)(disc_flag_bit));
+	object = object_child(object);
+	object->sprite_frame = 0x6988u;
+	object->sprite_palette = 0x9FFEu;
 }
 
 /* Holds the disc on its arm (its parent): the arm's position (copy_position_to_cursor) plus
@@ -932,17 +977,18 @@ void flame_machine_arm_take_disc(uint32_t free_count, uint32_t disc, uint32_t bl
    Once flame_machine_flags has 0x200 (discs dropped) it goes on to spiked_disc_drop. */
 void spiked_disc_hold(void)
 {
-	uint32_t arm_frame_index = 0, offset_record = 0;
+	uint32_t arm_frame_index = 0;
+	const struct spiked_disc_hold_offset *offset_record = NULL;
 
-	if ((flame_machine_flags & 0x200u) != 0u)
-		OBJECT(current_object)->handler = spiked_disc_drop_ADDRESS;
-	current_object = LINKED(current_object, OBJECT(object_cursor)->parent);
+	if ((game->flame_machine_flags & 0x200u) != 0u)
+		object_set_handler(current_object, FUNCTION_spiked_disc_drop);
+	current_object = object_parent(object_cursor);
 	copy_position_to_cursor();
-	arm_frame_index = OBJECT(current_object)->flame_machine_arm.frame_index;
-	OBJECT(object_cursor)->spiked_disc.arm_frame = arm_frame_index;
-	offset_record = spiked_disc_hold_offsets_ADDRESS + arm_frame_index * 4u;
-	OBJECT(object_cursor)->projected_x += SPIKED_DISC_HOLD_OFFSET(offset_record)->dx;
-	OBJECT(object_cursor)->z_int += SPIKED_DISC_HOLD_OFFSET(offset_record)->dz;
+	arm_frame_index = current_object->flame_machine_arm.frame_index;
+	object_cursor->spiked_disc.arm_frame = arm_frame_index;
+	offset_record = &spiked_disc_hold_offsets[(int32_t)arm_frame_index];
+	object_cursor->projected_x += offset_record->dx;
+	object_cursor->z_int += offset_record->dz;
 	current_object = object_cursor;
 	spiked_disc_draw_held();
 }
@@ -959,7 +1005,7 @@ void spiked_disc_drop(void)
 		spiked_disc_draw_held();
 		return;
 	}
-	OBJECT(current_object)->handler = spiked_disc_roll_ADDRESS;
+	object_set_handler(current_object, FUNCTION_spiked_disc_roll);
 	spiked_disc_draw_held();
 }
 
@@ -972,9 +1018,9 @@ void spiked_disc_draw_held(void)
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
 
 	move_object_projected(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	bucket = (uint8_t)((OBJECT(current_object)->spawn_arg_1 + 1u) * 2u);
+	bucket = (uint8_t)((current_object->spawn_arg_1 + 1u) * 2u);
 	queue_sprite_in_bucket(bucket);
-	if ((int16_t)(OBJECT(current_object)->spiked_disc.arm_frame | ((uint32_t)(OBJECT(current_object)->spiked_disc.spin_toggle & 0xFFu) << 8u)) >= 8)
+	if ((int16_t)(current_object->spiked_disc.arm_frame | ((uint32_t)(current_object->spiked_disc.spin_toggle & 0xFFu) << 8u)) >= 8)
 	{
 		spiked_disc_draw_shadow();
 		return;
@@ -987,6 +1033,7 @@ void spiked_disc_draw_held(void)
    shadow, then spiked_disc_spin. */
 void spiked_disc_roll(void)
 {
+	struct object *ignored_object = NULL;
 	uint32_t deleted = 0, depth = 0, direction = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, speed = 0, speed_x = 0, speed_y = 0;
 
 	move_object_projected(&ignored, &ignored_2, &ignored_3, &ignored_4);
@@ -997,10 +1044,10 @@ void spiked_disc_roll(void)
 	direction = 0x154u;
 	speed = 0x300u;
 	direction_to_speed(speed, &direction, &speed_x, &speed_y);
-	OBJECT(current_object)->speed_x = speed_x;
-	OBJECT(current_object)->speed_y = speed_y;
-	depth = (uint16_t)(OBJECT(current_object)->screen_y + 0x18u);
-	queue_sprite_at_depth(&ignored, &depth);
+	current_object->speed_x = speed_x;
+	current_object->speed_y = speed_y;
+	depth = (uint16_t)(current_object->screen_y + 0x18u);
+	queue_sprite_at_depth(&ignored_object, &depth);
 	spiked_disc_draw_shadow();
 }
 
@@ -1008,11 +1055,11 @@ void spiked_disc_roll(void)
    spiked_disc_spin. */
 void spiked_disc_draw_shadow(void)
 {
-	uint32_t bucket = 0;
+	uint8_t bucket = 0;
 
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
+	current_object = object_child(current_object);
 	bucket = place_sprite_at_cursor_floor();
-	OBJECT(current_object)->screen_y += 0x28u;
+	current_object->screen_y += 0x28u;
 	queue_sprite_in_bucket(bucket);
 	current_object = object_cursor;
 	spiked_disc_spin();
@@ -1025,21 +1072,21 @@ void spiked_disc_spin(void)
 {
 	uint16_t odd_frame = 0;
 
-	if ((flame_machine_flags & 0x100000u) != 0u)
+	if ((game->flame_machine_flags & 0x100000u) != 0u)
 	{
 		explode_object();
 		return;
 	}
-	OBJECT(current_object)->spiked_disc.spin_toggle++;
-	odd_frame = OBJECT(current_object)->spiked_disc.spin_toggle & 1u;
-	OBJECT(current_object)->spiked_disc.spin_toggle = odd_frame;
+	current_object->spiked_disc.spin_toggle++;
+	odd_frame = current_object->spiked_disc.spin_toggle & 1u;
+	current_object->spiked_disc.spin_toggle = odd_frame;
 	if (odd_frame == 0u)
 	{
-		OBJECT(current_object)->spiked_disc.spin_toggle = 1u;
-		OBJECT(current_object)->spiked_disc.spin_frame++;
-		OBJECT(current_object)->spiked_disc.spin_frame &= 3u;
-		OBJECT(current_object)->sprite_frame = spiked_disc_sprites[OBJECT(current_object)->spiked_disc.spin_frame];
-		OBJECT(current_object)->health = 0x7F;
+		current_object->spiked_disc.spin_toggle = 1u;
+		current_object->spiked_disc.spin_frame++;
+		current_object->spiked_disc.spin_frame &= 3u;
+		current_object->sprite_frame = spiked_disc_sprites[current_object->spiked_disc.spin_frame];
+		current_object->health = 0x7F;
 		add_to_touchable_list(0u);
 		add_to_rider_list();
 	}
@@ -1049,10 +1096,10 @@ void spiked_disc_spin(void)
    flame_machine_scroll_stop_hold. Object type 8, which no stage list spawns, so it never runs. */
 void flame_machine_scroll_stop_wait(void)
 {
-	if ((int16_t)scroll_position < (int16_t)OBJECT(current_object)->spawn_arg_1)
+	if ((int16_t)game->scroll_position < (int16_t)current_object->spawn_arg_1)
 		return;
-	scroll_mode = 1u;
-	OBJECT(current_object)->handler = flame_machine_scroll_stop_hold_ADDRESS;
+	game->scroll_mode = 1u;
+	object_set_handler(current_object, FUNCTION_flame_machine_scroll_stop_hold);
 	flame_machine_scroll_stop_hold();
 }
 
@@ -1060,8 +1107,8 @@ void flame_machine_scroll_stop_wait(void)
    destroyed). Object type 8, which no stage list spawns. */
 void flame_machine_scroll_stop_hold(void)
 {
-	if ((flame_machine_flags & 0x100000u) != 0u)
-		scroll_mode = 7u;
+	if ((game->flame_machine_flags & 0x100000u) != 0u)
+		game->scroll_mode = 7u;
 }
 
 /* The handler object_types gives type 9: an empty function. No stage list spawns the type. */
@@ -1078,7 +1125,7 @@ void flame_machine_wreck_draw(void)
 	uint16_t offset_x = 0, offset_y = 0;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
 
-	if (map_screen_active != 0u)
+	if (game->map_screen_active != 0u)
 	{
 		delete_object_and_children(&ignored, &ignored_2, &ignored_3);
 		return;
@@ -1086,13 +1133,13 @@ void flame_machine_wreck_draw(void)
 	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
 	bucket = 0xFEu;
 	queue_sprite_in_bucket(bucket);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
+	current_object = object_child(current_object);
 	offset_x = 0x6Cu;
 	offset_y = 0xFF9Au;
 	place_sprite_near_cursor(offset_x, offset_y);
 	bucket = 0xFDu;
 	queue_sprite_in_bucket(bucket);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
+	current_object = object_child(current_object);
 	offset_x = 0xFFDFu;
 	offset_y = 0xFFD9u;
 	place_sprite_near_cursor(offset_x, offset_y);
@@ -1107,51 +1154,61 @@ void flame_machine_wreck_draw(void)
 void fence_post_init(void)
 {
 	uint16_t arc_phase = 0;
-	uint32_t block = 0, free_count = 0, ignored = 0, object = 0, object_2 = 0, rom_record = 0, row_direction = 0;
+	uint32_t block = 0, free_count = 0, ignored = 0, row_direction = 0;
+	const struct fence_offset *offset_record = NULL;
+	const struct fence_post_box *box_record = NULL;
+	const struct fence_post_box_offset *box_offset_record = NULL;
+	struct object *object = NULL, *object_2 = NULL;
 	uint32_t posts_left = 0;
 
-	electric_fence_state = 1u;
-	r14 = OBJECT(current_object)->fence_post.extra_posts;
-	row_direction = OBJECT(current_object)->fence_post.row_direction;
-	arc_phase = OBJECT(current_object)->fence_post.arc_phase;
+	game->electric_fence_state = 1u;
+	r14 = current_object->fence_post.extra_posts;
+	row_direction = current_object->fence_post.row_direction;
+	arc_phase = current_object->fence_post.arc_phase;
 	for (;;)
 	{
-		OBJECT(current_object)->sprite_frame = 0x6CA8u;
-		OBJECT(current_object)->sprite_palette = 0x9060u;
-		OBJECT(current_object)->flags |= 2u;
-		OBJECT(current_object)->hitbox_height = 0x64u;
-		OBJECT(current_object)->kind = 0xEu;
-		rom_record = fence_post_boxes_ADDRESS + row_direction * 4u;
-		OBJECT(current_object)->hitbox_size_x = FENCE_POST_BOX(rom_record)->size_x;
-		OBJECT(current_object)->hitbox_size_y = FENCE_POST_BOX(rom_record)->size_y;
-		rom_record = fence_post_box_offsets_ADDRESS + row_direction * 2u;
-		OBJECT(current_object)->hitbox_offset_x = FENCE_POST_BOX_OFFSET(rom_record)->x;
-		OBJECT(current_object)->hitbox_offset_y = FENCE_POST_BOX_OFFSET(rom_record)->y;
-		OBJECT(current_object)->handler = fence_post_start_ADDRESS;
-		object = LINKED(WORK_RAM, OBJECT(current_object)->child);
-		OBJECT(object)->direction = arc_phase;
-		OBJECT(object)->sprite_frame = 0x6C88u;
-		OBJECT(object)->sprite_palette = 0x9030u;
-		OBJECT(object)->sprite_flags = fence_arc_flags[row_direction];
+		current_object->sprite_frame = 0x6CA8u;
+		current_object->sprite_palette = 0x9060u;
+		current_object->flags |= 2u;
+		current_object->hitbox_height = 0x64u;
+		current_object->kind = 0xEu;
+		box_record = &fence_post_boxes[(int32_t)row_direction];
+		current_object->hitbox_size_x = box_record->size_x;
+		current_object->hitbox_size_y = box_record->size_y;
+		box_offset_record = &fence_post_box_offsets[(int32_t)row_direction];
+		current_object->hitbox_offset_x = box_offset_record->x;
+		current_object->hitbox_offset_y = box_offset_record->y;
+		object_set_handler(current_object, FUNCTION_fence_post_start);
+		object = object_child(current_object);
+		object->direction = arc_phase;
+		object->sprite_frame = 0x6C88u;
+		object->sprite_palette = 0x9030u;
+		object->sprite_flags = fence_arc_flags[row_direction];
 		posts_left = r14;
 		r14 = posts_left - 1u;
 		if (posts_left == 0u)
 			break;
-		current_player = current_object;
-		spawn_count = 2u;
-		spawn_object_with_pieces(0x013956u, &object, &ignored, &free_count, &object_2, &block);
-		if ((uint8_t)object == 0u)
+		current_player = object_as_player(current_object);
+		game->spawn_count = 2u;
+		{
+			uint32_t result_object = address_of(object);
+			uint32_t result_object_2 = address_of(object_2);
+			spawn_object_with_pieces(FUNCTION_SPAWNED_BY_fence_post_init, &result_object, &ignored, &free_count, &result_object_2, &block);
+			object = pointer_if_any(result_object);
+			object_2 = pointer_if_any(result_object_2);
+		}
+		if ((uint8_t)address_of(object) == 0u)
 			break;
-		OBJECT(object_2)->screen_x = OBJECT(current_player)->screen_x;
-		OBJECT(object_2)->screen_y = OBJECT(current_player)->screen_y;
-		OBJECT(object_2)->projected_x = OBJECT(current_player)->projected_x;
-		OBJECT(object_2)->projected_y = OBJECT(current_player)->projected_y;
-		OBJECT(object_2)->z = OBJECT(current_player)->z;
-		OBJECT(object_2)->floor_z = OBJECT(current_player)->floor_z;
-		OBJECT(object_2)->spawn_arg_2 = OBJECT(current_player)->spawn_arg_2;
-		rom_record = fence_post_offsets_ADDRESS + row_direction * 4u;
-		OBJECT(object_2)->projected_x += FENCE_OFFSET(rom_record)->dx;
-		OBJECT(object_2)->projected_y_int += FENCE_OFFSET(rom_record)->dy;
+		object_2->screen_x = player_as_object(current_player)->screen_x;
+		object_2->screen_y = player_as_object(current_player)->screen_y;
+		object_2->projected_x = player_as_object(current_player)->projected_x;
+		object_2->projected_y = player_as_object(current_player)->projected_y;
+		object_2->z = player_as_object(current_player)->z;
+		object_2->floor_z = player_as_object(current_player)->floor_z;
+		object_2->spawn_arg_2 = player_as_object(current_player)->spawn_arg_2;
+		offset_record = &fence_post_offsets[(int32_t)row_direction];
+		object_2->projected_x += offset_record->dx;
+		object_2->projected_y_int += offset_record->dy;
 		current_object = object_2;
 	}
 }
@@ -1164,7 +1221,7 @@ void fence_post_start(void)
 
 	add_to_rider_list();
 	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	OBJECT(current_object)->handler = fence_post_update_ADDRESS;
+	object_set_handler(current_object, FUNCTION_fence_post_update);
 }
 
 /* While electric_fence_state is 1 it draws the post's arc toward the next post (fence_arc_offsets, the
@@ -1173,59 +1230,61 @@ void fence_post_start(void)
    fence_post_draw. */
 void fence_post_update(void)
 {
+	struct object *ignored_object = NULL;
 	uint16_t offset_x = 0, offset_y = 0;
-	uint32_t arc_offset_record = 0, depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
+	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
+	const struct fence_offset *arc_offset_record = NULL;
 	uint16_t odd_frame = 0;
 
-	if (electric_fence_state == 1u)
+	if (game->electric_fence_state == 1u)
 	{
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		arc_offset_record = fence_arc_offsets_ADDRESS + OBJECT(object_cursor)->fence_post.row_direction * 4u;
-		offset_x = FENCE_OFFSET(arc_offset_record)->dx;
-		offset_y = FENCE_OFFSET(arc_offset_record)->dy;
+		current_object = object_child(current_object);
+		arc_offset_record = &fence_arc_offsets[object_cursor->fence_post.row_direction];
+		offset_x = arc_offset_record->dx;
+		offset_y = arc_offset_record->dy;
 		place_sprite_near_cursor(offset_x, offset_y);
-		OBJECT(current_object)->handler_low++;
-		odd_frame = OBJECT(current_object)->handler_low & 1u;
-		OBJECT(current_object)->handler_low = odd_frame;
+		current_object->handler_low++;
+		odd_frame = current_object->handler_low & 1u;
+		current_object->handler_low = odd_frame;
 		if (odd_frame == 0u)
 		{
-			OBJECT(current_object)->direction++;
-			OBJECT(current_object)->direction &= 3u;
-			OBJECT(current_object)->sprite_frame = fence_arc_frames[OBJECT(current_object)->direction];
+			current_object->direction++;
+			current_object->direction &= 3u;
+			current_object->sprite_frame = fence_arc_frames[current_object->direction];
 		}
-		depth = (uint16_t)(OBJECT(current_object)->screen_y + 8u);
-		queue_sprite_at_depth(&ignored, &depth);
+		depth = (uint16_t)(current_object->screen_y + 8u);
+		queue_sprite_at_depth(&ignored_object, &depth);
 		current_object = object_cursor;
 		fence_post_draw();
 		return;
 	}
-	if (electric_fence_state == 0xFFu)
+	if (game->electric_fence_state == 0xFFu)
 	{
 		delete_object_and_children(&ignored, &ignored_2, &ignored_3);
 		return;
 	}
-	OBJECT(current_object)->kind = 5u;
-	OBJECT(current_object)->hitbox_size_x = 0x1Bu;
-	OBJECT(current_object)->hitbox_size_y = 0x19u;
-	OBJECT(current_object)->hitbox_offset_x = -9;
-	OBJECT(current_object)->hitbox_offset_y = -0x13;
-	OBJECT(current_object)->handler = fence_post_draw_ADDRESS;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	arc_offset_record = fence_arc_offsets_ADDRESS + OBJECT(object_cursor)->fence_post.row_direction * 4u;
-	offset_x = FENCE_OFFSET(arc_offset_record)->dx;
-	offset_y = FENCE_OFFSET(arc_offset_record)->dy;
+	current_object->kind = 5u;
+	current_object->hitbox_size_x = 0x1Bu;
+	current_object->hitbox_size_y = 0x19u;
+	current_object->hitbox_offset_x = -9;
+	current_object->hitbox_offset_y = -0x13;
+	object_set_handler(current_object, FUNCTION_fence_post_draw);
+	current_object = object_child(current_object);
+	arc_offset_record = &fence_arc_offsets[object_cursor->fence_post.row_direction];
+	offset_x = arc_offset_record->dx;
+	offset_y = arc_offset_record->dy;
 	place_sprite_near_cursor(offset_x, offset_y);
-	OBJECT(current_object)->handler_low++;
-	odd_frame = OBJECT(current_object)->handler_low & 1u;
-	OBJECT(current_object)->handler_low = odd_frame;
+	current_object->handler_low++;
+	odd_frame = current_object->handler_low & 1u;
+	current_object->handler_low = odd_frame;
 	if (odd_frame == 0u)
 	{
-		OBJECT(current_object)->direction++;
-		OBJECT(current_object)->direction &= 3u;
-		OBJECT(current_object)->sprite_frame = fence_arc_frames[OBJECT(current_object)->direction];
+		current_object->direction++;
+		current_object->direction &= 3u;
+		current_object->sprite_frame = fence_arc_frames[current_object->direction];
 	}
-	depth = (uint16_t)(OBJECT(current_object)->screen_y + 8u);
-	queue_sprite_at_depth(&ignored, &depth);
+	depth = (uint16_t)(current_object->screen_y + 8u);
+	queue_sprite_at_depth(&ignored_object, &depth);
 	current_object = object_cursor;
 	fence_post_draw();
 }
@@ -1242,7 +1301,7 @@ void fence_post_draw(void)
 	if ((uint8_t)deleted != 1u)
 	{
 		queue_sprite(ignored_5);
-		OBJECT(current_object)->health = 0x7F;
+		current_object->health = 0x7F;
 		add_to_touchable_list(deleted);
 		add_to_rider_list();
 	}
@@ -1253,9 +1312,9 @@ void fence_post_draw(void)
    (catapult_wait_for_platform). */
 void catapult_x_start(void)
 {
-	OBJECT(current_object)->catapult.state = 0u;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->handler = catapult_wait_for_platform_ADDRESS;
+	current_object->catapult.state = 0u;
+	current_object->flags = 0u;
+	object_set_handler(current_object, FUNCTION_catapult_wait_for_platform);
 	add_to_rider_list();
 }
 
@@ -1264,9 +1323,9 @@ void catapult_x_start(void)
    (catapult_wait_for_platform). */
 void catapult_y_start(void)
 {
-	OBJECT(current_object)->catapult.state = 0x1Au;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->handler = catapult_wait_for_platform_ADDRESS;
+	current_object->catapult.state = 0x1Au;
+	current_object->flags = 0u;
+	object_set_handler(current_object, FUNCTION_catapult_wait_for_platform);
 	add_to_rider_list();
 }
 
@@ -1276,10 +1335,10 @@ void catapult_wait_for_platform(void)
 {
 	uint32_t state = 0;
 
-	if ((OBJECT(current_object)->flags & 8u) != 0u)
+	if ((current_object->flags & 8u) != 0u)
 	{
-		state = OBJECT(current_object)->catapult.state;
-		OBJECT(current_object)->catapult.rides_platform = 0xFFu;
+		state = current_object->catapult.state;
+		current_object->catapult.rides_platform = 0xFFu;
 		catapult_wait_for_platform_setup(state, 0u);
 		return;
 	}
@@ -1293,8 +1352,8 @@ void catapult_y_start_on_floor(uint32_t object)
 	uint32_t template_offset = 0;
 
 	template_offset = 0x1Au;
-	OBJECT(current_object)->catapult.rides_platform = 0u;
-	OBJECT(current_object)->flags = 0u;
+	current_object->catapult.rides_platform = 0u;
+	current_object->flags = 0u;
 	catapult_wait_for_platform_setup(template_offset, object);
 }
 
@@ -1304,8 +1363,8 @@ void catapult_x_start_on_floor(uint32_t object)
 {
 	uint32_t template_offset = 0;
 
-	OBJECT(current_object)->catapult.rides_platform = 0u;
-	OBJECT(current_object)->flags = 0u;
+	current_object->catapult.rides_platform = 0u;
+	current_object->flags = 0u;
 	template_offset = 0u;
 	catapult_wait_for_platform_setup(template_offset, object);
 }
@@ -1317,88 +1376,83 @@ void catapult_x_start_on_floor(uint32_t object)
 void catapult_wait_for_platform_setup(uint32_t template_offset, uint32_t object)
 {
 	uint16_t launch_delay = 0;
-	uint32_t frame = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, steps = 0, template_cursor = 0;
+	uint32_t frame = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, steps = 0;
+	struct object *object_2 = NULL;
+	const struct object_pair_template *template_cursor = NULL, *template_cursor_2 = NULL;
 
-	template_cursor = object_pair_templates_ADDRESS + template_offset;
-	catapult_pair_template = template_cursor;
-	OBJECT(current_object)->handler = OBJECT_PAIR_TEMPLATE(template_cursor)->handler;
-	template_cursor += 4u;
-	OBJECT(current_object)->animation = OBJECT_PAIR_TEMPLATE(template_cursor - 0x4u)->animation;
-	template_cursor += 4u;
-	OBJECT(current_object)->sprite_offset_x = OBJECT_PAIR_TEMPLATE(template_cursor - 0x8u)->sprite_offset_x;
-	template_cursor++;
-	OBJECT(current_object)->sprite_offset_y = OBJECT_PAIR_TEMPLATE(template_cursor - 0x9u)->sprite_offset_y;
-	OBJECT(current_object)->catapult.launch_kind = OBJECT_PAIR_TEMPLATE(template_cursor - 0x9u)->launch_kind;
-	OBJECT(current_object)->sprite_flags = 0x1000u;
-	OBJECT(current_object)->hitbox_height = 0x20u;
-	OBJECT(current_object)->hitbox_size_x = 0x10u;
-	OBJECT(current_object)->hitbox_size_y = 0u;
-	OBJECT(current_object)->sprite_palette = 0x9000u;
-	OBJECT(current_object)->animation_frame = 0u;
+	template_cursor = record_at(object_pair_templates_data, template_offset);
+	game->catapult_pair_template = address_of(template_cursor);
+	current_object->handler = template_cursor->handler;
+	current_object->animation = template_cursor->animation;
+	current_object->sprite_offset_x = template_cursor->sprite_offset_x;
+	current_object->sprite_offset_y = template_cursor->sprite_offset_y;
+	current_object->catapult.launch_kind = template_cursor->launch_kind;
+	current_object->sprite_flags = 0x1000u;
+	current_object->hitbox_height = 0x20u;
+	current_object->hitbox_size_x = 0x10u;
+	current_object->hitbox_size_y = 0u;
+	current_object->sprite_palette = 0x9000u;
+	current_object->animation_frame = 0u;
 	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &object);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
+	current_object->z = current_object->floor_z;
 	project_object(&ignored, &ignored_2);
-	OBJECT(current_object)->anchor_x = OBJECT(current_object)->projected_x;
-	OBJECT(current_object)->anchor_y = OBJECT(current_object)->projected_y_int;
-	OBJECT(current_object)->catapult.launch_position = scroll_position;
-	launch_delay = catapult_launch_delays[OBJECT(current_object)->sprite_frame];
-	OBJECT(current_object)->catapult.launch_position += launch_delay;
-	OBJECT(current_object)->kind = 5u;
-	OBJECT(current_object)->catapult.state = 4u;
+	current_object->anchor_x = current_object->projected_x;
+	current_object->anchor_y = current_object->projected_y_int;
+	current_object->catapult.launch_position = game->scroll_position;
+	launch_delay = catapult_launch_delays[current_object->sprite_frame];
+	current_object->catapult.launch_position += launch_delay;
+	current_object->kind = 5u;
+	current_object->catapult.state = 4u;
 	if (launch_delay == 0u)
 	{
-		OBJECT(current_object)->kind = OBJECT(current_object)->catapult.launch_kind;
-		OBJECT(current_object)->catapult.state = 0u;
+		current_object->kind = current_object->catapult.launch_kind;
+		current_object->catapult.state = 0u;
 	}
 	frame = 0u;
-	steps = OBJECT(current_object)->animation + 2u;
-	set_step_around_anchor(frame, steps);
-	if (free_object_stack < 1)
+	steps = current_object->animation + 2u;
+	set_step_around_anchor(frame, rom_pointer(steps));
+	if (game->free_object_stack < 1)
 	{
 		delete_current_object();
 		return;
 	}
-	allocate_object(&ignored, &object);
-	OBJECT(object)->sprite_flags = 0x1000u;
-	OBJECT(object)->sprite_frame = OBJECT(current_object)->sprite_frame;
-	OBJECT(object)->sprite_palette = 0x9000u;
-	OBJECT(object)->anchor_x = OBJECT(current_object)->anchor_x;
-	OBJECT(object)->anchor_y = OBJECT(current_object)->anchor_y;
-	OBJECT(object)->x = OBJECT(current_object)->x;
-	OBJECT(object)->y = OBJECT(current_object)->y;
-	OBJECT(object)->z = OBJECT(current_object)->z;
-	OBJECT(object)->hitbox_height = OBJECT(current_object)->hitbox_height;
-	template_cursor = catapult_pair_template + 0xCu;
-	OBJECT(object)->hitbox_size_x = OBJECT_PAIR_TEMPLATE(template_cursor - 0xCu)->base_hitbox_size_x;
-	template_cursor += 2u;
-	OBJECT(object)->hitbox_size_y = OBJECT_PAIR_TEMPLATE(template_cursor - 0xEu)->base_hitbox_size_y;
-	template_cursor += 2u;
-	OBJECT(object)->hitbox_offset_x = OBJECT_PAIR_TEMPLATE(template_cursor - 0x10u)->base_hitbox_offset_x;
-	template_cursor++;
-	OBJECT(object)->hitbox_offset_y = OBJECT_PAIR_TEMPLATE(template_cursor - 0x11u)->base_hitbox_offset_y;
-	template_cursor++;
-	OBJECT(object)->handler = OBJECT_PAIR_TEMPLATE(template_cursor - 0x12u)->base_handler;
-	OBJECT(object)->animation = OBJECT_PAIR_TEMPLATE(template_cursor - 0x12u)->base_animation;
-	OBJECT(object)->flags = 2u;
-	OBJECT(object)->kind = 5u;
-	OBJECT(object)->sprite_offset_x = 0;
-	OBJECT(object)->sprite_offset_y = 0;
-	OBJECT(object)->parent = current_object;
-	OBJECT(current_object)->child = object;
-	if (OBJECT(current_object)->catapult.state != 0u)
+	allocate_object(&ignored, &object_2);
+	object_2->sprite_flags = 0x1000u;
+	object_2->sprite_frame = current_object->sprite_frame;
+	object_2->sprite_palette = 0x9000u;
+	object_2->anchor_x = current_object->anchor_x;
+	object_2->anchor_y = current_object->anchor_y;
+	object_2->x = current_object->x;
+	object_2->y = current_object->y;
+	object_2->z = current_object->z;
+	object_2->hitbox_height = current_object->hitbox_height;
+	template_cursor_2 = rom_pointer(game->catapult_pair_template);
+	object_2->hitbox_size_x = template_cursor_2->base_hitbox_size_x;
+	object_2->hitbox_size_y = template_cursor_2->base_hitbox_size_y;
+	object_2->hitbox_offset_x = template_cursor_2->base_hitbox_offset_x;
+	object_2->hitbox_offset_y = template_cursor_2->base_hitbox_offset_y;
+	object_2->handler = template_cursor_2->base_handler;
+	object_2->animation = template_cursor_2->base_animation;
+	object_2->flags = 2u;
+	object_2->kind = 5u;
+	object_2->sprite_offset_x = 0;
+	object_2->sprite_offset_y = 0;
+	object_set_parent(object_2, current_object);
+	object_set_child(current_object, object_2);
+	if (current_object->catapult.state != 0u)
 	{
-		allocate_object(&free_count, &object);
+		allocate_object(&free_count, &object_2);
 		if (free_count != 0u)
 		{
-			OBJECT(object)->handler = catapult_dummy_update_ADDRESS;
-			OBJECT(object)->parent = current_object;
-			OBJECT(object)->x = OBJECT(current_object)->x;
-			OBJECT(object)->y = OBJECT(current_object)->y;
-			OBJECT(object)->flags = 0u;
-			if (OBJECT(current_object)->catapult.rides_platform != 0u)
+			object_set_handler(object_2, FUNCTION_catapult_dummy_update);
+			object_set_parent(object_2, current_object);
+			object_2->x = current_object->x;
+			object_2->y = current_object->y;
+			object_2->flags = 0u;
+			if (current_object->catapult.rides_platform != 0u)
 			{
-				OBJECT(object)->flags |= 8u;
-				OBJECT(object)->platform = OBJECT(current_object)->platform;
+				object_2->flags |= 8u;
+				object_2->platform = current_object->platform;
 			}
 		}
 	}
@@ -1410,20 +1464,21 @@ void catapult_wait_for_platform_setup(uint32_t template_offset, uint32_t object)
    0x14 in states 1-3). */
 void catapult_update(void)
 {
+	struct object *object = NULL, *ignored_object = NULL;
 	uint16_t depth_offset = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, object = 0, off_screen = 0, platform_z = 0;
+	uint32_t depth = 0, ignored = 0, ignored_3 = 0, off_screen = 0, platform_z = 0;
 
 	off_screen = check_left_screen();
 	if ((uint8_t)off_screen != 0u)
 	{
-		object = LINKED(current_object, OBJECT(current_object)->child);
-		delete_object(object, &ignored, &ignored_2);
+		object = object_child(current_object);
+		delete_object(object, &ignored, &ignored_object);
 		delete_current_object();
 		return;
 	}
-	current_player = current_object;
-	current_player = LINKED(current_player, OBJECT(current_object)->child);
-	switch (OBJECT(current_object)->catapult.state)
+	current_player = object_as_player(current_object);
+	current_player = object_as_player(object_child(current_object));
+	switch (current_object->catapult.state)
 	{
 	case 0:
 		catapult_wait_for_rider();
@@ -1443,23 +1498,21 @@ void catapult_update(void)
 	case 5:
 		catapult_wait_for_rider();
 		break;
-	default:
-		invalid_jump(0x810C5u + OBJECT(current_object)->catapult.state * 3u);
 	}
-	if (OBJECT(current_object)->catapult.rides_platform != 0u)
+	if (current_object->catapult.rides_platform != 0u)
 	{
-		platform_z = OBJECT(LINKED(current_object, OBJECT(current_object)->platform))->z;
-		OBJECT(current_object)->floor_z = platform_z;
-		OBJECT(current_object)->z = platform_z;
+		platform_z = object_platform(current_object)->z;
+		current_object->floor_z = platform_z;
+		current_object->z = platform_z;
 	}
 	update_screen_position(&ignored_3, &ignored);
 	add_to_touchable_list(ignored_3);
-	depth = (uint16_t)OBJECT(current_object)->screen_y;
+	depth = (uint16_t)current_object->screen_y;
 	depth_offset = 0xFFECu;
-	if (OBJECT(current_object)->catapult.state >= 1 && OBJECT(current_object)->catapult.state <= 3)
+	if (current_object->catapult.state >= 1 && current_object->catapult.state <= 3)
 		depth_offset = 0x14u;
 	depth = (uint16_t)(depth + depth_offset);
-	queue_sprite_at_depth(&ignored_3, &depth);
+	queue_sprite_at_depth(&ignored_object, &depth);
 }
 
 /* Shows frame 1 (pressed) while touched (flags 4), else frame 0; touched with touch_distance at most
@@ -1469,12 +1522,12 @@ void catapult_wait_for_rider(void)
 	uint32_t frame = 0, steps = 0;
 
 	frame = 0u;
-	if ((OBJECT(current_object)->flags & 4u) != 0u)
+	if ((current_object->flags & 4u) != 0u)
 		frame = 1u;
-	OBJECT(current_object)->animation_frame = frame;
-	steps = OBJECT(current_object)->animation + 2u;
-	set_step_around_anchor(frame, steps);
-	if ((OBJECT(current_object)->flags & 4u) == 0u || OBJECT(current_object)->touch_distance > 0x211)
+	current_object->animation_frame = frame;
+	steps = current_object->animation + 2u;
+	set_step_around_anchor(frame, rom_pointer(steps));
+	if ((current_object->flags & 4u) == 0u || current_object->touch_distance > 0x211)
 		return;
 	catapult_launch();
 }
@@ -1486,11 +1539,11 @@ void catapult_launch(void)
 	uint8_t sound_id = 0;
 	uint32_t ignored = 0, ignored_2 = 0;
 
-	OBJECT(current_object)->catapult.state = 1u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->animation_speed = 3u;
-	OBJECT(current_object)->animation_frame = 1u;
-	OBJECT(current_object)->flags &= ~0x80u;
+	current_object->catapult.state = 1u;
+	current_object->animation_timer = 0;
+	current_object->animation_speed = 3u;
+	current_object->animation_frame = 1u;
+	current_object->flags &= ~0x80u;
 	sound_id = 0x1Du;
 	play_sound(sound_id, &ignored, &ignored_2);
 }
@@ -1504,9 +1557,9 @@ void catapult_swing_up(void)
 	at_last_step = animate_around_anchor();
 	if ((int8_t)at_last_step < 0)
 	{
-		OBJECT(current_object)->catapult.state++;
-		OBJECT(current_object)->animation_timer = 3;
-		OBJECT(current_object)->animation_speed = 0x32u;
+		current_object->catapult.state++;
+		current_object->animation_timer = 3;
+		current_object->animation_speed = 0x32u;
 	}
 }
 
@@ -1519,35 +1572,35 @@ void catapult_hold_up(void)
 	uint32_t frame = 0, steps = 0;
 	uint8_t animation_speed = 0, animation_timer = 0;
 
-	animation_speed = OBJECT(current_object)->animation_speed;
-	OBJECT(current_object)->animation_speed = animation_speed - 1u;
+	animation_speed = current_object->animation_speed;
+	current_object->animation_speed = animation_speed - 1u;
 	if ((int8_t)animation_speed <= 1)
 	{
-		OBJECT(current_object)->catapult.state++;
-		OBJECT(current_object)->flags |= 0x80u;
-		OBJECT(current_object)->animation_timer = 0;
-		OBJECT(current_object)->animation_speed = 4u;
-		OBJECT(current_object)->animation_frame = 4u;
+		current_object->catapult.state++;
+		current_object->flags |= 0x80u;
+		current_object->animation_timer = 0;
+		current_object->animation_speed = 4u;
+		current_object->animation_frame = 4u;
 	}
-	if ((int8_t)OBJECT(current_object)->animation_speed <= 0x1E)
+	if ((int8_t)current_object->animation_speed <= 0x1E)
 	{
 		frame = 4u;
-		OBJECT(current_player)->animation_frame = 4u;
-		steps = OBJECT(current_object)->animation + 2u;
-		set_step_around_anchor(frame, steps);
+		player_as_object(current_player)->animation_frame = 4u;
+		steps = current_object->animation + 2u;
+		set_step_around_anchor(frame, rom_pointer(steps));
 		return;
 	}
-	animation_timer = OBJECT(current_object)->animation_timer;
-	OBJECT(current_object)->animation_timer = animation_timer - 1u;
+	animation_timer = current_object->animation_timer;
+	current_object->animation_timer = animation_timer - 1u;
 	if ((int8_t)animation_timer > 1)
 		return;
-	OBJECT(current_object)->animation_timer = 3;
+	current_object->animation_timer = 3;
 	frame = 5u;
-	if (OBJECT(current_object)->animation_frame != 4u)
+	if (current_object->animation_frame != 4u)
 		frame = 4u;
-	OBJECT(current_object)->animation_frame = frame;
-	steps = OBJECT(current_object)->animation + 2u;
-	set_step_around_anchor(frame, steps);
+	current_object->animation_frame = frame;
+	steps = current_object->animation + 2u;
+	set_step_around_anchor(frame, rom_pointer(steps));
 }
 
 /* Swings the spoon back down around its anchor; at frame 1 or below it shows frame 0 and goes back to
@@ -1557,14 +1610,14 @@ void catapult_swing_down(void)
 	uint32_t frame = 0, steps = 0;
 
 	animate_around_anchor();
-	if ((int8_t)OBJECT(current_object)->animation_frame <= 1)
+	if ((int8_t)current_object->animation_frame <= 1)
 	{
 		frame = 0u;
-		steps = OBJECT(current_object)->animation + 2u;
-		set_step_around_anchor(frame, steps);
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->catapult.state = 0u;
-		OBJECT(current_object)->kind = OBJECT(current_object)->catapult.launch_kind;
+		steps = current_object->animation + 2u;
+		set_step_around_anchor(frame, rom_pointer(steps));
+		current_object->animation_frame = 0u;
+		current_object->catapult.state = 0u;
+		current_object->kind = current_object->catapult.launch_kind;
 	}
 }
 
@@ -1572,7 +1625,7 @@ void catapult_swing_down(void)
    reaches launch_position. No stage list uses a kind with a delay. */
 void catapult_wait_for_scroll(void)
 {
-	if (scroll_position < OBJECT(current_object)->catapult.launch_position)
+	if (game->scroll_position < current_object->catapult.launch_position)
 		return;
 	catapult_launch();
 }
@@ -1581,20 +1634,21 @@ void catapult_wait_for_scroll(void)
    animation_frame - 1, stepped once by animate_around_anchor); queued when it has a sprite_frame. */
 void catapult_base_update(void)
 {
-	uint32_t ignored_2 = 0, ignored_3 = 0, object = 0, parent_z = 0;
+	uint32_t ignored = 0, ignored_3 = 0, parent_z = 0;
+	struct object *object = NULL;
 
-	object = LINKED(current_object, OBJECT(current_object)->parent);
-	parent_z = OBJECT(object)->z;
-	OBJECT(current_object)->floor_z = parent_z;
-	OBJECT(current_object)->z = parent_z;
-	OBJECT(current_object)->animation_frame = OBJECT(object)->animation_frame;
-	OBJECT(current_object)->animation_frame--;
-	OBJECT(current_object)->animation_timer = 0;
+	object = object_parent(current_object);
+	parent_z = object->z;
+	current_object->floor_z = parent_z;
+	current_object->z = parent_z;
+	current_object->animation_frame = object->animation_frame;
+	current_object->animation_frame--;
+	current_object->animation_timer = 0;
 	animate_around_anchor();
-	update_screen_position(&ignored_2, &ignored_3);
-	if (OBJECT(current_object)->sprite_frame == 0u)
+	update_screen_position(&ignored, &ignored_3);
+	if (current_object->sprite_frame == 0u)
 		return;
-	ignored_3 = queue_sprite(ignored_3);
+	queue_sprite(ignored_3);
 }
 
 /* The handler of the dummy part catapult_wait_for_platform_setup adds to a catapult with a launch delay:
@@ -1606,7 +1660,7 @@ void catapult_dummy_update(void)
 /* Sets goal_unlocked to 0xFF and deletes itself (near the ends of stages B to F). */
 void goal_unlocker_start(void)
 {
-	goal_unlocked = 0xFFu;
+	game->goal_unlocked = 0xFFu;
 	delete_current_object();
 }
 
@@ -1616,13 +1670,13 @@ void arrow_board_start(void)
 {
 	uint32_t ignored = 0, ignored_2 = 0;
 
-	OBJECT(current_object)->sprite_flags = 0x1002u;
-	OBJECT(current_object)->sprite_frame = 0x6EB8u;
-	OBJECT(current_object)->sprite_palette = 0x9190u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->handler = arrow_board_wait_for_platform_ADDRESS;
+	current_object->sprite_flags = 0x1002u;
+	current_object->sprite_frame = 0x6EB8u;
+	current_object->sprite_palette = 0x9190u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->flags = 0u;
+	object_set_handler(current_object, FUNCTION_arrow_board_wait_for_platform);
 	project_object(&ignored, &ignored_2);
 	arrow_board_wait_for_platform();
 }
@@ -1630,8 +1684,8 @@ void arrow_board_start(void)
 /* Stays in the rider list until it stands on a platform (flags 8), then arrow_board_ride. */
 void arrow_board_wait_for_platform(void)
 {
-	if ((OBJECT(current_object)->flags & 8u) != 0u)
-		OBJECT(current_object)->handler = arrow_board_ride_ADDRESS;
+	if ((current_object->flags & 8u) != 0u)
+		object_set_handler(current_object, FUNCTION_arrow_board_ride);
 	add_to_rider_list();
 }
 
@@ -1640,51 +1694,52 @@ void arrow_board_wait_for_platform(void)
    grey_screen_active is set, palette 0x9190 again once grey_screen_ended is set. */
 void arrow_board_ride(void)
 {
+	struct object *ignored_object = NULL;
 	uint32_t depth = 0, ignored = 0, ignored_2 = 0, off_screen = 0, platform_z = 0;
 
-	if (grey_screen_active != 0u)
+	if (game->grey_screen_active != 0u)
 	{
-		OBJECT(current_object)->sprite_palette = 0x8400u;
-		platform_z = OBJECT(LINKED(current_object, OBJECT(current_object)->platform))->z;
-		OBJECT(current_object)->floor_z = platform_z;
-		OBJECT(current_object)->z = platform_z;
+		current_object->sprite_palette = 0x8400u;
+		platform_z = object_platform(current_object)->z;
+		current_object->floor_z = platform_z;
+		current_object->z = platform_z;
 		off_screen = check_left_screen();
 		if (off_screen == 0u)
 		{
 			update_screen_position(&ignored, &ignored_2);
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x20u);
-			queue_sprite_at_depth(&ignored, &depth);
+			depth = (uint16_t)(current_object->screen_y - 0x20u);
+			queue_sprite_at_depth(&ignored_object, &depth);
 			return;
 		}
 		delete_current_object();
 		return;
 	}
-	if (grey_screen_ended == 0u)
+	if (game->grey_screen_ended == 0u)
 	{
-		platform_z = OBJECT(LINKED(current_object, OBJECT(current_object)->platform))->z;
-		OBJECT(current_object)->floor_z = platform_z;
-		OBJECT(current_object)->z = platform_z;
+		platform_z = object_platform(current_object)->z;
+		current_object->floor_z = platform_z;
+		current_object->z = platform_z;
 		off_screen = check_left_screen();
 		if (off_screen == 0u)
 		{
 			update_screen_position(&ignored, &ignored_2);
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x20u);
-			queue_sprite_at_depth(&ignored, &depth);
+			depth = (uint16_t)(current_object->screen_y - 0x20u);
+			queue_sprite_at_depth(&ignored_object, &depth);
 			return;
 		}
 		delete_current_object();
 		return;
 	}
-	OBJECT(current_object)->sprite_palette = 0x9190u;
-	platform_z = OBJECT(LINKED(current_object, OBJECT(current_object)->platform))->z;
-	OBJECT(current_object)->floor_z = platform_z;
-	OBJECT(current_object)->z = platform_z;
+	current_object->sprite_palette = 0x9190u;
+	platform_z = object_platform(current_object)->z;
+	current_object->floor_z = platform_z;
+	current_object->z = platform_z;
 	off_screen = check_left_screen();
 	if (off_screen == 0u)
 	{
 		update_screen_position(&ignored, &ignored_2);
-		depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x20u);
-		queue_sprite_at_depth(&ignored, &depth);
+		depth = (uint16_t)(current_object->screen_y - 0x20u);
+		queue_sprite_at_depth(&ignored_object, &depth);
 		return;
 	}
 	delete_current_object();
@@ -1696,29 +1751,30 @@ void pebble_start(void)
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
 
-	OBJECT(current_object)->sprite_flags = 0x1004u;
-	OBJECT(current_object)->sprite_frame = 0x6C60u;
-	OBJECT(current_object)->sprite_palette = 0x9020u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->handler = pebble_update_ADDRESS;
+	current_object->sprite_flags = 0x1004u;
+	current_object->sprite_frame = 0x6C60u;
+	current_object->sprite_palette = 0x9020u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->flags = 0u;
+	object_set_handler(current_object, FUNCTION_pebble_update);
 	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
+	current_object->z = current_object->floor_z;
 	project_object(&ignored, &ignored_2);
 }
 
 /* Queued at screen_y - 0x10 until check_left_screen finds it has left the screen, then deleted. */
 void pebble_update(void)
 {
+	struct object *ignored_object = NULL;
 	uint32_t depth = 0, ignored = 0, ignored_2 = 0, off_screen = 0;
 
 	off_screen = check_left_screen();
 	if (off_screen == 0u)
 	{
 		update_screen_position(&ignored, &ignored_2);
-		depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x10u);
-		queue_sprite_at_depth(&ignored, &depth);
+		depth = (uint16_t)(current_object->screen_y - 0x10u);
+		queue_sprite_at_depth(&ignored_object, &depth);
 		return;
 	}
 	delete_current_object();
@@ -1730,57 +1786,58 @@ void pebble_update(void)
 void propped_board_start(void)
 {
 	uint16_t prop_dy = 0;
-	uint32_t ignored = 0, ignored_2 = 0, object = 0;
+	uint32_t ignored = 0, ignored_2 = 0;
+	struct object *object = NULL;
 	uint16_t props_left_before = 0;
 
-	OBJECT(current_object)->sprite_flags = 0x1000u;
-	OBJECT(current_object)->sprite_frame = 0x6EA8u;
-	OBJECT(current_object)->sprite_palette = 0x9100u;
-	OBJECT(current_object)->hitbox_size_x = 0x10u;
-	OBJECT(current_object)->hitbox_size_y = 0x12Bu;
-	OBJECT(current_object)->hitbox_height = 0xE0u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = -0x2C;
-	OBJECT(current_object)->flags = 2u;
-	OBJECT(current_object)->propped_board.shake_strength = 0;
-	OBJECT(current_object)->propped_board.shake_dx = 0;
-	OBJECT(current_object)->hitbox_offset_x = 0;
-	OBJECT(current_object)->hitbox_offset_y = -0x80;
-	OBJECT(current_object)->speed_z = 0;
-	OBJECT(current_object)->z = 0x2300000;
-	OBJECT(current_object)->kind = 0x11u;
-	OBJECT(current_object)->handler = propped_board_update_ADDRESS;
-	propped_board_object = current_object;
+	current_object->sprite_flags = 0x1000u;
+	current_object->sprite_frame = 0x6EA8u;
+	current_object->sprite_palette = 0x9100u;
+	current_object->hitbox_size_x = 0x10u;
+	current_object->hitbox_size_y = 0x12Bu;
+	current_object->hitbox_height = 0xE0u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = -0x2C;
+	current_object->flags = 2u;
+	current_object->propped_board.shake_strength = 0;
+	current_object->propped_board.shake_dx = 0;
+	current_object->hitbox_offset_x = 0;
+	current_object->hitbox_offset_y = -0x80;
+	current_object->speed_z = 0;
+	current_object->z = 0x2300000;
+	current_object->kind = 0x11u;
+	object_set_handler(current_object, FUNCTION_propped_board_update);
+	game_set_propped_board_object(current_object);
 	project_object(&ignored, &ignored_2);
-	if (free_object_stack < 2)
+	if (game->free_object_stack < 2)
 		return;
-	board_props_left = 2;
+	game->board_props_left = 2;
 	do
 	{
 		allocate_object(&ignored, &object);
-		OBJECT(object)->sprite_flags = 0x1006u;
-		OBJECT(object)->sprite_frame = 0x6EC0u;
-		OBJECT(object)->sprite_palette = 0x91B0u;
-		OBJECT(object)->sprite_offset_x = 0;
-		OBJECT(object)->sprite_offset_y = 6;
-		OBJECT(object)->flags = 2u;
-		OBJECT(object)->hitbox_size_x = 0x30u;
-		OBJECT(object)->hitbox_size_y = 0x20u;
-		OBJECT(object)->hitbox_height = 0x50u;
-		OBJECT(object)->hitbox_offset_x = -2;
-		OBJECT(object)->hitbox_offset_y = -0xC;
-		OBJECT(object)->kind = 0xCu;
-		OBJECT(object)->x = OBJECT(current_object)->x;
-		OBJECT(object)->x_int -= 0x20u;
-		OBJECT(object)->y = OBJECT(current_object)->y;
-		OBJECT(object)->z = OBJECT(current_object)->z;
+		object->sprite_flags = 0x1006u;
+		object->sprite_frame = 0x6EC0u;
+		object->sprite_palette = 0x91B0u;
+		object->sprite_offset_x = 0;
+		object->sprite_offset_y = 6;
+		object->flags = 2u;
+		object->hitbox_size_x = 0x30u;
+		object->hitbox_size_y = 0x20u;
+		object->hitbox_height = 0x50u;
+		object->hitbox_offset_x = -2;
+		object->hitbox_offset_y = -0xC;
+		object->kind = 0xCu;
+		object->x = current_object->x;
+		object->x_int -= 0x20u;
+		object->y = current_object->y;
+		object->z = current_object->z;
 		prop_dy = 0xFF90u;
-		if ((uint16_t)board_props_left != 2u)
+		if ((uint16_t)game->board_props_left != 2u)
 			prop_dy = (uint16_t)(0u - prop_dy);
-		OBJECT(object)->y_int += prop_dy;
-		OBJECT(object)->handler = board_prop_start_ADDRESS;
-		props_left_before = board_props_left;
-		board_props_left = props_left_before - 1u;
+		object->y_int += prop_dy;
+		object_set_handler(object, FUNCTION_board_prop_start);
+		props_left_before = game->board_props_left;
+		game->board_props_left = props_left_before - 1u;
 	} while ((int16_t)props_left_before > 1);
 }
 
@@ -1790,60 +1847,61 @@ void propped_board_start(void)
    rings; touchable, queued at draw_depth. */
 void propped_board_update(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, shake_dx = 0;
+	struct object *ignored_object = NULL;
+	uint32_t depth = 0, ignored = 0, shake_dx = 0;
 	uint16_t shake_strength = 0;
 	uint32_t flags = 0;
 
-	OBJECT(current_object)->health = 0xA;
-	if ((uint16_t)(OBJECT(current_object)->screen_x + 0x88u) >= 0x250u)
+	current_object->health = 0xA;
+	if ((uint16_t)(current_object->screen_x + 0x88u) >= 0x250u)
 	{
-		if ((OBJECT(current_object)->flags & 0x800u) != 0u)
+		if ((current_object->flags & 0x800u) != 0u)
 		{
 			delete_current_object();
 			return;
 		}
 	}
 	else
-		OBJECT(current_object)->flags |= 0x800u;
-	if (OBJECT(current_object)->x_int <= OBJECT(LINKED(current_object, group_leader_1))->x_int)
-		OBJECT(current_object)->speed_z += 0x2000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
+		current_object->flags |= 0x800u;
+	if (current_object->x_int <= game_group_leader_1()->x_int)
+		current_object->speed_z += 0x2000u;
+	current_object->z += current_object->speed_z;
 	update_screen_position(&shake_dx, &ignored);
-	if ((uint32_t)OBJECT(current_object)->speed_z == 0u)
-		OBJECT(current_object)->propped_board.draw_depth = OBJECT(current_object)->screen_y - 0x10u;
-	if (OBJECT(current_object)->screen_y >= 0x180)
+	if ((uint32_t)current_object->speed_z == 0u)
+		current_object->propped_board.draw_depth = current_object->screen_y - 0x10u;
+	if (current_object->screen_y >= 0x180)
 	{
 		delete_current_object();
 		return;
 	}
-	if ((OBJECT(current_object)->flags & 4u) != 0u)
+	if ((current_object->flags & 4u) != 0u)
 	{
-		OBJECT(current_object)->propped_board.shake_strength_low = 0x3Cu;
-		flags = OBJECT(current_object)->flags;
-		OBJECT(current_object)->flags = flags | 1u;
+		current_object->propped_board.shake_strength_low = 0x3Cu;
+		flags = current_object->flags;
+		current_object->flags = flags | 1u;
 		if ((flags & 1u) == 0u)
 			release_board_rings();
 	}
-	if ((uint16_t)OBJECT(current_object)->propped_board.shake_strength == 0u)
+	if ((uint16_t)current_object->propped_board.shake_strength == 0u)
 	{
 		add_to_touchable_list(shake_dx);
-		depth = OBJECT(current_object)->propped_board.draw_depth;
-		queue_sprite_at_depth(&ignored_2, &depth);
+		depth = current_object->propped_board.draw_depth;
+		queue_sprite_at_depth(&ignored_object, &depth);
 		return;
 	}
-	shake_dx = (uint16_t)OBJECT(current_object)->propped_board.shake_strength >> 4;
-	OBJECT(current_object)->propped_board.shake_step++;
-	if ((OBJECT(current_object)->propped_board.shake_step & 1u) == 0u)
+	shake_dx = (uint16_t)current_object->propped_board.shake_strength >> 4;
+	current_object->propped_board.shake_step++;
+	if ((current_object->propped_board.shake_step & 1u) == 0u)
 		shake_dx = (uint16_t)(0u - shake_dx);
-	OBJECT(current_object)->screen_x += shake_dx;
-	OBJECT(current_object)->propped_board.shake_dx = shake_dx;
-	shake_strength = OBJECT(current_object)->propped_board.shake_strength;
-	OBJECT(current_object)->propped_board.shake_strength = shake_strength - 2u;
+	current_object->screen_x += shake_dx;
+	current_object->propped_board.shake_dx = shake_dx;
+	shake_strength = current_object->propped_board.shake_strength;
+	current_object->propped_board.shake_strength = shake_strength - 2u;
 	if ((int16_t)shake_strength <= 2)
-		OBJECT(current_object)->propped_board.shake_strength = 0;
+		current_object->propped_board.shake_strength = 0;
 	add_to_touchable_list(shake_dx);
-	depth = OBJECT(current_object)->propped_board.draw_depth;
-	queue_sprite_at_depth(&ignored_2, &depth);
+	depth = current_object->propped_board.draw_depth;
+	queue_sprite_at_depth(&ignored_object, &depth);
 }
 
 /* Projects the prop from its x and y and goes on to board_prop_update. */
@@ -1852,7 +1910,7 @@ void board_prop_start(void)
 	uint32_t ignored = 0, ignored_2 = 0;
 
 	project_object(&ignored, &ignored_2);
-	OBJECT(current_object)->handler = board_prop_update_ADDRESS;
+	object_set_handler(current_object, FUNCTION_board_prop_update);
 }
 
 /* A prop under the propped board: deleted once it has left the screen; falls with the board (its z moves
@@ -1860,7 +1918,8 @@ void board_prop_start(void)
    with it (shake_dx), is touchable and queued at draw_depth. */
 void board_prop_update(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, object = 0, off_screen = 0;
+	uint32_t depth = 0, ignored = 0, ignored_2 = 0, off_screen = 0;
+	struct object *object = NULL, *ignored_object = NULL;
 
 	off_screen = check_left_screen();
 	if (off_screen != 0u)
@@ -1868,15 +1927,15 @@ void board_prop_update(void)
 		delete_current_object();
 		return;
 	}
-	OBJECT(current_object)->z += OBJECT(LINKED(current_object, propped_board_object))->speed_z;
+	current_object->z += game_propped_board_object()->speed_z;
 	update_screen_position(&ignored, &ignored_2);
-	object = LINKED(current_object, propped_board_object);
-	if ((uint32_t)OBJECT(object)->speed_z == 0u)
-		OBJECT(current_object)->board_prop.draw_depth = OBJECT(current_object)->screen_y - 0xBu;
-	OBJECT(current_object)->screen_x += OBJECT(object)->propped_board.shake_dx;
+	object = game_propped_board_object();
+	if ((uint32_t)object->speed_z == 0u)
+		current_object->board_prop.draw_depth = current_object->screen_y - 0xBu;
+	current_object->screen_x += object->propped_board.shake_dx;
 	add_to_touchable_list(ignored);
-	depth = OBJECT(current_object)->board_prop.draw_depth;
-	queue_sprite_at_depth(&ignored, &depth);
+	depth = current_object->board_prop.draw_depth;
+	queue_sprite_at_depth(&ignored_object, &depth);
 }
 
 /* Scatters the board's rings: scatter_rings_fixed 8 times, from x - 0x40, y - 0x40, z - 0x90 and 0x20
@@ -1887,24 +1946,24 @@ void release_board_rings(void)
 	uint32_t saved_x = 0, saved_y = 0, saved_z = 0;
 	uint16_t rings_left_before = 0;
 
-	saved_x = OBJECT(current_object)->x;
-	saved_y = OBJECT(current_object)->y;
-	saved_z = OBJECT(current_object)->z;
-	OBJECT(current_object)->y_int -= 0x40u;
-	OBJECT(current_object)->x_int -= 0x40u;
-	OBJECT(current_object)->z_int -= 0x90u;
-	board_rings_left = 8;
+	saved_x = current_object->x;
+	saved_y = current_object->y;
+	saved_z = current_object->z;
+	current_object->y_int -= 0x40u;
+	current_object->x_int -= 0x40u;
+	current_object->z_int -= 0x90u;
+	game->board_rings_left = 8;
 	do
 	{
 		count = 1u;
 		scatter_rings_fixed(count, &random_value, &allocated);
-		OBJECT(current_object)->y_int += 0x20u;
-		rings_left_before = board_rings_left;
-		board_rings_left = rings_left_before - 1u;
+		current_object->y_int += 0x20u;
+		rings_left_before = game->board_rings_left;
+		game->board_rings_left = rings_left_before - 1u;
 	} while ((int16_t)rings_left_before > 1);
-	OBJECT(current_object)->z = saved_z;
-	OBJECT(current_object)->y = saved_y;
-	OBJECT(current_object)->x = saved_x;
+	current_object->z = saved_z;
+	current_object->y = saved_y;
+	current_object->x = saved_x;
 }
 
 /* A boulder of stage 4 (boulder_animation, sprite_scale 0x200, kind 9, box 0x80 x 0xC0, height 0x60),
@@ -1912,29 +1971,29 @@ void release_board_rings(void)
    joins the rider list and goes on to boulder_wait. */
 void boulder_start(void)
 {
-	OBJECT(current_object)->sprite_flags = 4u;
-	OBJECT(current_object)->sprite_palette = 0x90F0u;
-	OBJECT(current_object)->sprite_scale = 0x200u;
-	OBJECT(current_object)->hitbox_size_x = 0x80u;
-	OBJECT(current_object)->hitbox_size_y = 0xC0u;
-	OBJECT(current_object)->hitbox_height = 0x60u;
-	OBJECT(current_object)->kind = 9u;
-	OBJECT(current_object)->sprite_offset_x = 0x20;
-	OBJECT(current_object)->sprite_offset_y = 0x10;
-	OBJECT(current_object)->flags = 2u;
-	OBJECT(current_object)->speed_z = 0;
-	OBJECT(current_object)->screen_y = 0;
-	OBJECT(current_object)->hitbox_offset_x = -0x20;
-	OBJECT(current_object)->hitbox_offset_y = -0x60;
-	OBJECT(current_object)->direction = 0x300u;
-	OBJECT(current_object)->animation = boulder_animation_ADDRESS;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->animation_speed = 4u;
-	OBJECT(current_object)->handler = boulder_wait_ADDRESS;
-	OBJECT(current_object)->boulder.wait_timer = 0x78;
-	OBJECT(current_object)->speed = 0x30000;
-	group_leader_0_held = 0xFFu;
+	current_object->sprite_flags = 4u;
+	current_object->sprite_palette = 0x90F0u;
+	current_object->sprite_scale = 0x200u;
+	current_object->hitbox_size_x = 0x80u;
+	current_object->hitbox_size_y = 0xC0u;
+	current_object->hitbox_height = 0x60u;
+	current_object->kind = 9u;
+	current_object->sprite_offset_x = 0x20;
+	current_object->sprite_offset_y = 0x10;
+	current_object->flags = 2u;
+	current_object->speed_z = 0;
+	current_object->screen_y = 0;
+	current_object->hitbox_offset_x = -0x20;
+	current_object->hitbox_offset_y = -0x60;
+	current_object->direction = 0x300u;
+	object_set_animation(current_object, boulder_animation_data);
+	current_object->animation_frame = 0u;
+	current_object->animation_timer = 0;
+	current_object->animation_speed = 4u;
+	object_set_handler(current_object, FUNCTION_boulder_wait);
+	current_object->boulder.wait_timer = 0x78;
+	current_object->speed = 0x30000;
+	game->group_leader_0_held = 0xFFu;
 	add_to_rider_list();
 }
 
@@ -1944,19 +2003,19 @@ void boulder_wait(void)
 {
 	uint16_t wait_timer = 0;
 
-	if (scroll_position >= 0x3B00u)
+	if (game->scroll_position >= 0x3B00u)
 	{
-		OBJECT(current_object)->handler = boulder_roll_ADDRESS;
+		object_set_handler(current_object, FUNCTION_boulder_roll);
 		boulder_roll();
 		return;
 	}
-	if (scroll_position >= 0x3800u)
+	if (game->scroll_position >= 0x3800u)
 	{
-		wait_timer = OBJECT(current_object)->boulder.wait_timer;
-		OBJECT(current_object)->boulder.wait_timer = wait_timer - 1u;
+		wait_timer = current_object->boulder.wait_timer;
+		current_object->boulder.wait_timer = wait_timer - 1u;
 		if ((int16_t)wait_timer <= 1)
 		{
-			OBJECT(current_object)->handler = boulder_roll_ADDRESS;
+			object_set_handler(current_object, FUNCTION_boulder_roll);
 			boulder_roll();
 			return;
 		}
@@ -1973,59 +2032,59 @@ void boulder_roll(void)
 	uint8_t sound_id = 0;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0;
 
-	OBJECT(current_object)->health = 0x7F;
-	if ((OBJECT(current_object)->flags & 1u) == 0u && OBJECT(current_object)->x_int <= 0x180)
+	current_object->health = 0x7F;
+	if ((current_object->flags & 1u) == 0u && current_object->x_int <= 0x180)
 	{
-		OBJECT(current_object)->flags |= 1u;
-		camera_shake_active = 1u;
+		current_object->flags |= 1u;
+		game->camera_shake_active = 1u;
 		sound_id = 0xFu;
 		play_sound(sound_id, &ignored, &ignored_2);
 	}
-	group_leader_0_held = 0u;
-	OBJECT(current_object)->x = OBJECT(LINKED(current_object, group_leaders[0]))->x;
-	OBJECT(current_object)->x_int -= 0x30u;
-	OBJECT(current_object)->speed_x = 0u - ((uint32_t)(uint16_t)chaser_speed << 12);
-	OBJECT(current_object)->speed_y = 0;
+	game->group_leader_0_held = 0u;
+	current_object->x = object_from_link(game->group_leaders[0])->x;
+	current_object->x_int -= 0x30u;
+	current_object->speed_x = 0u - ((uint32_t)(uint16_t)game->chaser_speed << 12);
+	current_object->speed_y = 0;
 	find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-	if ((int16_t)(uint16_t)OBJECT(current_object)->floor_block < 0)
+	if ((int16_t)(uint16_t)current_object->floor_block < 0)
 	{
-		OBJECT(current_object)->speed_z += 0x6000u;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
+		current_object->speed_z += 0x6000u;
+		current_object->z += current_object->speed_z;
 		animate(&ignored, &ignored_6, &ignored_7);
 		project_object(&ignored_3, &ignored);
-		if (OBJECT(current_object)->screen_y < 0x180)
+		if (current_object->screen_y < 0x180)
 		{
 			add_to_touchable_list(ignored_3);
 			add_to_rider_list();
-			ignored = queue_sprite_at_previous_floor();
+			queue_sprite_at_previous_floor();
 			return;
 		}
 		delete_current_object();
 		return;
 	}
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	if ((uint16_t)OBJECT(current_object)->z_int != 0x7FFu)
+	current_object->z = current_object->floor_z;
+	if ((uint16_t)current_object->z_int != 0x7FFu)
 	{
 		animate(&ignored, &ignored_6, &ignored_7);
 		project_object(&ignored_3, &ignored);
-		if (OBJECT(current_object)->screen_y < 0x180)
+		if (current_object->screen_y < 0x180)
 		{
 			add_to_touchable_list(ignored_3);
 			add_to_rider_list();
-			ignored = queue_sprite_at_previous_floor();
+			queue_sprite_at_previous_floor();
 			return;
 		}
 		delete_current_object();
 		return;
 	}
-	OBJECT(current_object)->z_int = 0x230;
+	current_object->z_int = 0x230;
 	animate(&ignored, &ignored_6, &ignored_7);
 	project_object(&ignored_3, &ignored);
-	if (OBJECT(current_object)->screen_y < 0x180)
+	if (current_object->screen_y < 0x180)
 	{
 		add_to_touchable_list(ignored_3);
 		add_to_rider_list();
-		ignored = queue_sprite_at_previous_floor();
+		queue_sprite_at_previous_floor();
 		return;
 	}
 	delete_current_object();
@@ -2038,19 +2097,19 @@ void door_wall_start(void)
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
 
-	OBJECT(current_object)->sprite_flags = 0x1000u;
-	OBJECT(current_object)->sprite_palette = 0x9110u;
-	OBJECT(current_object)->sprite_frame = 0x6EB0u;
-	OBJECT(current_object)->door_wall.fragment = door_fragments_ADDRESS;
-	OBJECT(current_object)->door_wall.pieces_left = 0x10;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->x = -0xE2E0000;
-	OBJECT(current_object)->y = 0xF310000;
-	OBJECT(current_object)->handler = door_wall_wait_to_burst_ADDRESS;
+	current_object->sprite_flags = 0x1000u;
+	current_object->sprite_palette = 0x9110u;
+	current_object->sprite_frame = 0x6EB0u;
+	object_set_door_wall_fragment(current_object, door_fragments_data);
+	current_object->door_wall.pieces_left = 0x10;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->flags = 0u;
+	current_object->x = -0xE2E0000;
+	current_object->y = 0xF310000;
+	object_set_handler(current_object, FUNCTION_door_wall_wait_to_burst);
 	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
+	current_object->z = current_object->floor_z;
 	project_object(&ignored, &ignored_2);
 }
 
@@ -2060,33 +2119,35 @@ void door_wall_start(void)
 void door_wall_wait_to_burst(void)
 {
 	uint32_t carry = 0;
-	uint32_t fragment_animation = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, object = 0, random_bits = 0, random_offsets = 0;
+	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, random_bits = 0, random_offsets = 0;
+	const struct door_fragment *fragment_animation = NULL;
+	struct object *object = NULL;
 	uint8_t pieces_left = 0;
 
-	if ((int8_t)scene_step < 3)
+	if ((int8_t)game->scene_step < 3)
 	{
 		update_screen_position(&ignored_3, &ignored_4);
-		ignored_4 = queue_sprite(ignored_4);
+		queue_sprite(ignored_4);
 		return;
 	}
 	for (;;)
 	{
-		pieces_left = OBJECT(current_object)->door_wall.pieces_left;
-		OBJECT(current_object)->door_wall.pieces_left = pieces_left - 1u;
+		pieces_left = current_object->door_wall.pieces_left;
+		current_object->door_wall.pieces_left = pieces_left - 1u;
 		if ((int8_t)pieces_left < 1)
 			break;
 		allocate_object(&free_count, &object);
 		if (free_count == 0u)
 			break;
-		OBJECT(object)->screen_x = OBJECT(current_object)->screen_x;
-		OBJECT(object)->screen_y = OBJECT(current_object)->screen_y;
+		object->screen_x = current_object->screen_x;
+		object->screen_y = current_object->screen_y;
 		next_random(&random_bits, &ignored, &ignored_2);
-		random_offsets = (random_bits & ~0xFFFFu) | (random_bits & 0x3Fu);
-		OBJECT(object)->screen_x += random_offsets;
-		OBJECT(object)->screen_y += (random_offsets >> 16) & 0x3Fu;
-		random_bits = (random_bits & ~0xFFFFu) | (random_bits & 0xFFu);
+		random_offsets = random_bits & ~0xFFC0u;
+		object->screen_x += random_offsets;
+		object->screen_y += (random_offsets >> 16) & 0x3Fu;
+		random_bits = random_bits & ~0xFF00u;
 		random_bits = (random_bits & ~0xFFFFu) | (uint16_t)(random_bits + 4u);
-		OBJECT(object)->speed_x_fraction = random_bits;
+		object->speed_x_fraction = random_bits;
 		carry = (random_bits >> 16) & 1u;
 		random_bits = random_bits >> 17;
 		if (carry)
@@ -2100,20 +2161,20 @@ void door_wall_wait_to_burst(void)
 			random_bits = random_bits & 0xFFu;
 			random_bits = (uint16_t)(random_bits + 4u);
 		}
-		OBJECT(object)->speed_y_fraction = random_bits;
-		fragment_animation = OBJECT(current_object)->door_wall.fragment + 8u;
-		OBJECT(object)->animation = rock_debris_animations_ADDRESS + DOOR_FRAGMENT(fragment_animation - 0x8u)->animation;
-		OBJECT(current_object)->door_wall.fragment = fragment_animation + 2u;
-		OBJECT(object)->sprite_flags = 0u;
-		OBJECT(object)->sprite_palette = 0x8240u;
-		OBJECT(object)->projected_x = (uint32_t)OBJECT(object)->screen_x << 4;
-		OBJECT(object)->projected_y_fraction = (uint32_t)OBJECT(object)->screen_y << 4;
-		OBJECT(object)->animation_frame = 0u;
-		OBJECT(object)->animation_speed = 4u;
-		OBJECT(object)->animation_timer = 0;
-		OBJECT(object)->flags = 0u;
-		OBJECT(object)->sprite_scale = 0x100u;
-		OBJECT(object)->handler = rock_debris_fly_ADDRESS;
+		object->speed_y_fraction = random_bits;
+		fragment_animation = object_door_wall_fragment(current_object);
+		object_set_animation(object, record_at(rock_debris_animations_data, fragment_animation->animation));
+		current_object->door_wall.fragment = address_of(&fragment_animation->animation) + 2u;
+		object->sprite_flags = 0u;
+		object->sprite_palette = 0x8240u;
+		object->projected_x = (uint32_t)object->screen_x << 4;
+		object->projected_y_fraction = (uint32_t)object->screen_y << 4;
+		object->animation_frame = 0u;
+		object->animation_speed = 4u;
+		object->animation_timer = 0;
+		object->flags = 0u;
+		object->sprite_scale = 0x100u;
+		object_set_handler(object, FUNCTION_rock_debris_fly);
 	}
 	delete_current_object();
 }
@@ -2123,47 +2184,51 @@ void door_wall_wait_to_burst(void)
    their floors, with door_roller_update; current_object is left on the last one. */
 void spawn_door_rollers(uint32_t *p_block_offset, uint32_t *p_slope_height, uint32_t *p_object)
 {
-	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, layout_record = 0;
+	uint32_t free_count = 0, ignored = 0, ignored_2 = 0;
+	const struct door_roller_spawn *layout_record = NULL;
 	uint16_t rollers_left_before = 0;
 
-	door_rollers_left = 4;
+	game->door_rollers_left = 4;
 	do
 	{
-		allocate_object_outside_loop(&free_count, p_object);
-		if (free_count == 0u)
 		{
-			return;
+			struct object unwritten;
+			struct object *made_object = &unwritten;
+			allocate_object_outside_loop(&free_count, &made_object);
+			if (made_object != &unwritten)
+				*p_object = address_of(made_object);
 		}
-		current_object = *p_object;
-		layout_record = door_roller_layout_ADDRESS + (uint16_t)door_rollers_left * 3u * 2u;
-		OBJECT(current_object)->x_int = DOOR_ROLLER_SPAWN(layout_record)->x;
-		OBJECT(current_object)->x_fraction = 0u;
-		layout_record += 2u;
-		OBJECT(current_object)->y_int = DOOR_ROLLER_SPAWN(layout_record - 0x2u)->y;
-		OBJECT(current_object)->y_fraction = 0u;
-		OBJECT(current_object)->animation_frame = DOOR_ROLLER_SPAWN(layout_record - 0x2u)->first_frame;
-		OBJECT(current_object)->sprite_flags = 0x1004u;
-		OBJECT(current_object)->sprite_palette = 0x82F0u;
-		OBJECT(current_object)->hitbox_size_x = 0x10u;
-		OBJECT(current_object)->hitbox_size_y = 0x10u;
-		OBJECT(current_object)->hitbox_height = 0x28u;
-		OBJECT(current_object)->kind = 4u;
-		OBJECT(current_object)->handler = door_roller_update_ADDRESS;
-		OBJECT(current_object)->sprite_offset_x = 0;
-		OBJECT(current_object)->sprite_offset_y = 5;
-		OBJECT(current_object)->flags = 2u;
-		OBJECT(current_object)->speed_z = -0x80000;
-		OBJECT(current_object)->door_roller.state = 0u;
-		OBJECT(current_object)->door_roller.roll_out_timer = 8;
-		OBJECT(current_object)->door_roller.off_screen = 0u;
-		OBJECT(current_object)->animation_speed = 4u;
-		OBJECT(current_object)->animation_timer = 0;
-		OBJECT(current_object)->animation = spiked_roller_animation_ADDRESS;
-		OBJECT(current_object)->sprite_frame = spiked_roller_frames[OBJECT(current_object)->animation_frame];
+		if (free_count == 0u)
+			break;
+		current_object = pointer_if_any(*p_object);
+		layout_record = &door_roller_layout[(uint16_t)game->door_rollers_left];
+		current_object->x_int = layout_record->x;
+		current_object->x_fraction = 0u;
+		current_object->y_int = layout_record->y;
+		current_object->y_fraction = 0u;
+		current_object->animation_frame = layout_record->first_frame;
+		current_object->sprite_flags = 0x1004u;
+		current_object->sprite_palette = 0x82F0u;
+		current_object->hitbox_size_x = 0x10u;
+		current_object->hitbox_size_y = 0x10u;
+		current_object->hitbox_height = 0x28u;
+		current_object->kind = 4u;
+		object_set_handler(current_object, FUNCTION_door_roller_update);
+		current_object->sprite_offset_x = 0;
+		current_object->sprite_offset_y = 5;
+		current_object->flags = 2u;
+		current_object->speed_z = -0x80000;
+		current_object->door_roller.state = 0u;
+		current_object->door_roller.roll_out_timer = 8;
+		current_object->door_roller.off_screen = 0u;
+		current_object->animation_speed = 4u;
+		current_object->animation_timer = 0;
+		object_set_animation(current_object, spiked_roller_animation_data);
+		current_object->sprite_frame = spiked_roller_frames[current_object->animation_frame];
 		find_floor(&ignored, &ignored_2, p_block_offset, p_slope_height, p_object);
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		rollers_left_before = door_rollers_left;
-		door_rollers_left = rollers_left_before - 1u;
+		current_object->z = current_object->floor_z;
+		rollers_left_before = game->door_rollers_left;
+		game->door_rollers_left = rollers_left_before - 1u;
 	} while ((int16_t)rollers_left_before > 1);
 }
 
@@ -2174,7 +2239,7 @@ void door_roller_update(void)
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
 
-	switch (OBJECT(current_object)->door_roller.state)
+	switch (current_object->door_roller.state)
 	{
 	case 0:
 		door_roller_wait();
@@ -2191,27 +2256,25 @@ void door_roller_update(void)
 	case 4:
 		door_roller_wait();
 		break;
-	default:
-		invalid_jump(0x82AC6u + OBJECT(current_object)->door_roller.state * 3u);
 	}
-	if (OBJECT(current_object)->door_roller.off_screen != 0u)
+	if (current_object->door_roller.off_screen != 0u)
 	{
 		delete_current_object();
 		return;
 	}
 	animate(&ignored, &ignored_2, &ignored_3);
 	project_object(&ignored_4, &ignored);
-	if (OBJECT(current_object)->door_roller.state == 0u)
+	if (current_object->door_roller.state == 0u)
 		return;
-	ignored = queue_sprite_at_base(ignored);
+	queue_sprite_at_base(ignored);
 }
 
 /* Health 0x7F; waits for scene_step 3 (the door bursts), then state 1. */
 void door_roller_wait(void)
 {
-	OBJECT(current_object)->health = 0x7F;
-	if ((int8_t)scene_step >= 3)
-		OBJECT(current_object)->door_roller.state++;
+	current_object->health = 0x7F;
+	if ((int8_t)game->scene_step >= 3)
+		current_object->door_roller.state++;
 }
 
 /* Health 0x7F; flies out of the doorway (speed_z starts at -0x80000) and falls 0x6000 a frame, moving 5
@@ -2221,25 +2284,25 @@ void door_roller_drop(void)
 {
 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0;
 
-	OBJECT(current_object)->health = 0x7F;
-	OBJECT(current_object)->speed_z += 0x6000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	OBJECT(current_object)->y_int += 5u;
+	current_object->health = 0x7F;
+	current_object->speed_z += 0x6000u;
+	current_object->z += current_object->speed_z;
+	current_object->y_int += 5u;
 	animate(&ignored, &ignored_2, &ignored_3);
 	find_floor(&ignored_4, &ignored, &ignored_5, &ignored_6, &ignored_7);
-	if (OBJECT(current_object)->z_int < OBJECT(current_object)->floor_z_int)
+	if (current_object->z_int < current_object->floor_z_int)
 	{
 		add_to_rider_list();
 		return;
 	}
-	OBJECT(current_object)->door_roller.state++;
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	if (OBJECT(current_object)->z_int >= 0x800)
+	current_object->door_roller.state++;
+	current_object->z = current_object->floor_z;
+	if (current_object->z_int >= 0x800)
 	{
 		delete_current_object();
 		return;
 	}
-	camera_shake_active = 1u;
+	game->camera_shake_active = 1u;
 	add_to_rider_list();
 }
 
@@ -2249,13 +2312,13 @@ void door_roller_roll_out(void)
 {
 	uint16_t roll_out_timer = 0;
 
-	OBJECT(current_object)->y_int++;
-	roll_out_timer = OBJECT(current_object)->door_roller_roll_out.roll_out_timer;
-	OBJECT(current_object)->door_roller_roll_out.roll_out_timer = roll_out_timer - 1u;
+	current_object->y_int++;
+	roll_out_timer = current_object->door_roller_roll_out.roll_out_timer;
+	current_object->door_roller_roll_out.roll_out_timer = roll_out_timer - 1u;
 	if ((int16_t)roll_out_timer <= 1)
 	{
-		OBJECT(current_object)->flags |= 0x400000u;
-		OBJECT(current_object)->door_roller_roll_out.state++;
+		current_object->flags |= 0x400000u;
+		current_object->door_roller_roll_out.state++;
 	}
 }
 
@@ -2265,15 +2328,15 @@ void door_roller_ride(void)
 {
 	uint32_t z = 0;
 
-	if (OBJECT(current_object)->screen_y < 0x130)
+	if (current_object->screen_y < 0x130)
 	{
-		z = OBJECT(LINKED(current_object, OBJECT(current_object)->platform))->z;
-		OBJECT(current_object)->floor_z = z;
-		OBJECT(current_object)->z = z;
+		z = object_platform(current_object)->z;
+		current_object->floor_z = z;
+		current_object->z = z;
 		add_to_rider_list();
 		return;
 	}
-	OBJECT(current_object)->door_roller.off_screen = 0xFFu;
+	current_object->door_roller.off_screen = 0xFFu;
 }
 
 /* The fireball emitter near the end of stage 4: from the list fireball_emitter_lists gives for its
@@ -2281,21 +2344,20 @@ void door_roller_ride(void)
    fireball_emitter_update. It has no sprite. */
 void fireball_emitter_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, list_cursor = 0;
+	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
+	const struct fireball_emitter_list *list_cursor = NULL;
 
-	list_cursor = fireball_emitter_lists[OBJECT(current_object)->sprite_frame] + fireball_emitter_lists_ADDRESS;
-	OBJECT(current_object)->x_int = FIREBALL_EMITTER_LIST(list_cursor)->x;
-	OBJECT(current_object)->x_fraction = 0u;
-	list_cursor += 2u;
-	OBJECT(current_object)->y_int = FIREBALL_EMITTER_LIST(list_cursor - 0x2u)->y;
-	OBJECT(current_object)->y_fraction = 0u;
-	list_cursor += 2u;
-	OBJECT(current_object)->floor_z_int = FIREBALL_EMITTER_LIST(list_cursor - 0x4u)->floor_z;
-	OBJECT(current_object)->floor_z_fraction = 0u;
-	OBJECT(current_object)->fireball_emitter.shot = list_cursor + 2u;
-	OBJECT(current_object)->flags = 0u;
+	list_cursor = record_at(fireball_emitter_lists_data, fireball_emitter_lists[current_object->sprite_frame]);
+	current_object->x_int = list_cursor->x;
+	current_object->x_fraction = 0u;
+	current_object->y_int = list_cursor->y;
+	current_object->y_fraction = 0u;
+	current_object->floor_z_int = list_cursor->floor_z;
+	current_object->floor_z_fraction = 0u;
+	current_object->fireball_emitter.shot = address_of(&list_cursor->floor_z) + 2u;
+	current_object->flags = 0u;
 	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	OBJECT(current_object)->handler = fireball_emitter_update_ADDRESS;
+	object_set_handler(current_object, FUNCTION_fireball_emitter_update);
 }
 
 /* Moves with the camera's ground speed for its floor's slope (compute_camera_slope_speed) while screen_y
@@ -2305,79 +2367,71 @@ void fireball_emitter_start(void)
 void fireball_emitter_update(void)
 {
 	uint16_t scale = 0;
-	uint32_t floor_slope = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, list_record = 0, object = 0, slope_direction = 0, slope_factor = 0, slope_speed = 0, type_record = 0;
+	uint32_t cursor = 0, floor_slope = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, slope_direction = 0, slope_factor = 0, slope_speed = 0;
+	const struct fireball_shot *list_record = NULL;
+	const struct fireball_type *type_record = NULL;
+	struct object *object = NULL;
 
 	project_object(&ignored, &ignored_2);
-	if (OBJECT(current_object)->screen_y >= -0x40)
+	if (current_object->screen_y >= -0x40)
 	{
 		slope_factor = 0u;
-		if ((OBJECT(current_object)->floor_slope | OBJECT(current_object)->floor_type) != 0u)
+		if ((current_object->floor_slope | current_object->floor_type) != 0u)
 		{
-			floor_slope = OBJECT(current_object)->floor_slope;
+			floor_slope = current_object->floor_slope;
 			slope_factor = floor_slope_factors[(uint16_t)(floor_slope * 2u)];
 		}
 		compute_camera_slope_speed(0u, slope_factor);
-		slope_direction = camera_slope_direction;
-		slope_speed = camera_slope_speed >> 14;
-		OBJECT(current_object)->x += (int32_t)(sine_table[slope_direction] * slope_speed) >> 7;
-		OBJECT(current_object)->y -= (int32_t)(cosine_table[slope_direction] * slope_speed) >> 7;
+		slope_direction = game->camera_slope_direction;
+		slope_speed = game->camera_slope_speed >> 14;
+		current_object->x += (int32_t)(sine_table[slope_direction] * slope_speed) >> 7;
+		current_object->y -= (int32_t)(cosine_table[slope_direction] * slope_speed) >> 7;
 	}
-	find_floor(&ignored, &ignored_2, &ignored_4, &ignored_3, &object);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	if (scroll_position < FIREBALL_SHOT(OBJECT(current_object)->fireball_emitter.shot)->position)
+	find_floor(&ignored, &ignored_2, &ignored_4, &ignored_3, &cursor);
+	current_object->z = current_object->floor_z;
+	if (game->scroll_position < object_fireball_emitter_shot(current_object)->position)
 	{
 		add_to_rider_list();
 		return;
 	}
-	if (free_object_stack <= 0 || free_object_stack_2[0] <= 0)
+	if (game->free_object_stack <= 0 || game->free_object_stack_2[0] <= 0)
 		return;
 	allocate_object(&ignored, &object);
-	OBJECT(object)->handler = bouncing_fireball_update_ADDRESS;
-	OBJECT(object)->flags = 0u;
-	OBJECT(object)->hitbox_size_y = 0u;
-	OBJECT(object)->kind = 0x17u;
-	OBJECT(object)->z = OBJECT(current_object)->floor_z;
-	OBJECT(object)->y = OBJECT(current_object)->y;
-	list_record = OBJECT(current_object)->fireball_emitter.shot + 2u;
-	OBJECT(object)->x_int = FIREBALL_SHOT(list_record - 0x2u)->x;
-	OBJECT(object)->x_fraction = 0u;
-	list_record += 2u;
-	OBJECT(object)->y_int += FIREBALL_SHOT(list_record - 0x4u)->dy;
-	list_record += 2u;
-	OBJECT(object)->speed_y = (uint32_t)FIREBALL_SHOT(list_record - 0x6u)->speed_y << 8;
-	OBJECT(object)->speed_x = 0;
-	list_record += 2u;
-	OBJECT(object)->speed_z = (uint32_t)FIREBALL_SHOT(list_record - 0x8u)->speed_z << 8;
-	type_record = FIREBALL_SHOT(list_record - 0x8u)->type + fireball_types_ADDRESS;
-	OBJECT(object)->sprite_flags = FIREBALL_TYPE(type_record)->sprite_flags;
-	type_record += 2u;
-	OBJECT(object)->sprite_palette = FIREBALL_TYPE(type_record - 0x2u)->sprite_palette;
-	type_record += 2u;
-	OBJECT(object)->sprite_scale = FIREBALL_TYPE(type_record - 0x4u)->sprite_scale;
-	type_record += 2u;
-	OBJECT(object)->hitbox_height = FIREBALL_TYPE(type_record - 0x6u)->hitbox_height;
-	type_record += 2u;
-	OBJECT(object)->hitbox_size_x = FIREBALL_TYPE(type_record - 0x8u)->hitbox_size_x;
-	type_record += 2u;
-	OBJECT(object)->sprite_offset_x = FIREBALL_TYPE(type_record - 0xAu)->sprite_offset_x;
-	type_record++;
-	OBJECT(object)->sprite_offset_y = FIREBALL_TYPE(type_record - 0xBu)->sprite_offset_y;
-	type_record++;
-	OBJECT(object)->hitbox_centre_x = FIREBALL_TYPE(type_record - 0xCu)->hitbox_centre_x;
-	type_record++;
-	OBJECT(object)->hitbox_centre_y = FIREBALL_TYPE(type_record - 0xDu)->hitbox_centre_y;
-	OBJECT(object)->animation = FIREBALL_TYPE(type_record - 0xDu)->animation + blank_fireball_animation_ADDRESS;
-	OBJECT(object)->animation_frame = 0u;
-	OBJECT(object)->animation_timer = 0;
-	OBJECT(object)->animation_speed = 4u;
+	object_set_handler(object, FUNCTION_bouncing_fireball_update);
+	object->flags = 0u;
+	object->hitbox_size_y = 0u;
+	object->kind = 0x17u;
+	object->z = current_object->floor_z;
+	object->y = current_object->y;
+	list_record = object_fireball_emitter_shot(current_object);
+	object->x_int = list_record->x;
+	object->x_fraction = 0u;
+	object->y_int += list_record->dy;
+	object->speed_y = (uint32_t)list_record->speed_y << 8;
+	object->speed_x = 0;
+	object->speed_z = (uint32_t)list_record->speed_z << 8;
+	type_record = record_at(fireball_types_data, list_record->type);
+	object->sprite_flags = type_record->sprite_flags;
+	object->sprite_palette = type_record->sprite_palette;
+	object->sprite_scale = type_record->sprite_scale;
+	object->hitbox_height = type_record->hitbox_height;
+	object->hitbox_size_x = type_record->hitbox_size_x;
+	object->sprite_offset_x = type_record->sprite_offset_x;
+	object->sprite_offset_y = type_record->sprite_offset_y;
+	object->hitbox_centre_x = type_record->hitbox_centre_x;
+	object->hitbox_centre_y = type_record->hitbox_centre_y;
+	object->animation = type_record->animation + blank_fireball_animation_ADDRESS;
+	object->animation_frame = 0u;
+	object->animation_timer = 0;
+	object->animation_speed = 4u;
 	current_object = object;
 	scale = 0x180u;
-	if (OBJECT(current_object)->hitbox_size_x == 0u)
+	if (current_object->hitbox_size_x == 0u)
 		scale = 0x30u;
 	create_child_shadow(scale, object);
 	current_object = object_cursor;
-	OBJECT(current_object)->fireball_emitter.shot += 0xCu;
-	if ((int16_t)FIREBALL_SHOT(OBJECT(current_object)->fireball_emitter.shot)->type < 0)
+	current_object->fireball_emitter.shot += 0xCu;
+	if ((int16_t)object_fireball_emitter_shot(current_object)->type < 0)
 	{
 		delete_current_object();
 		return;
@@ -2391,22 +2445,23 @@ void fireball_emitter_update(void)
    while on a platform. */
 void bouncing_fireball_update(void)
 {
+	struct object *ignored_object = NULL;
 	uint8_t sound_id = 0;
 	uint16_t child = 0, shadow_dx = 0, shadow_dy = 0;
 	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0, off_screen = 0;
 	uint8_t blink_phase = 0;
 
-	OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
+	current_object->x += current_object->speed_x;
+	current_object->y += current_object->speed_y;
 	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	OBJECT(current_object)->speed_z += 0x6000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	if (OBJECT(current_object)->floor_z <= OBJECT(current_object)->z)
+	current_object->speed_z += 0x6000u;
+	current_object->z += current_object->speed_z;
+	if (current_object->floor_z <= current_object->z)
 	{
-		OBJECT(current_object)->speed_z = 0u - OBJECT(current_object)->speed_z;
-		OBJECT(current_object)->speed_z = (int32_t)OBJECT(current_object)->speed_z >> 1;
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		if (OBJECT(current_object)->speed_z_int <= -2)
+		current_object->speed_z = 0u - current_object->speed_z;
+		current_object->speed_z = (int32_t)current_object->speed_z >> 1;
+		current_object->z = current_object->floor_z;
+		if (current_object->speed_z_int <= -2)
 		{
 			sound_id = 0x21u;
 			play_sound(sound_id, &ignored_2, &ignored_3);
@@ -2416,49 +2471,49 @@ void bouncing_fireball_update(void)
 	off_screen = check_left_screen();
 	if (off_screen != 0u)
 	{
-		child = OBJECT(current_object)->child;
+		child = current_object->child;
 		if ((int16_t)child >= 0)
 			free_object_2(child);
 		delete_current_object();
 		return;
 	}
 	animate(&ignored_2, &ignored_6, &ignored_7);
-	if (OBJECT(current_object)->hitbox_size_x != 0u)
+	if (current_object->hitbox_size_x != 0u)
 		add_to_touchable_list(ignored);
-	OBJECT(current_object)->flags &= ~0x10u;
-	if ((OBJECT(current_object)->flags & 8u) != 0u)
-		OBJECT(current_object)->flags |= 0x10u;
+	current_object->flags &= ~0x10u;
+	if ((current_object->flags & 8u) != 0u)
+		current_object->flags |= 0x10u;
 	add_to_rider_list();
 	queue_sprite(ignored_2);
 	shadow_dx = 8u;
 	shadow_dy = 0xFFFDu;
-	if (OBJECT(current_object)->hitbox_size_x == 0u)
+	if (current_object->hitbox_size_x == 0u)
 	{
 		shadow_dx = 0u;
 		shadow_dy = 0xFFFDu;
 	}
-	if (OBJECT(current_object)->floor_block < 0 || (int16_t)OBJECT(current_object)->child < 0)
+	if (current_object->floor_block < 0 || (int16_t)current_object->child < 0)
 		return;
-	current_object = LINKED(current_object, OBJECT(object_cursor)->child);
-	OBJECT(current_object)->screen_x = OBJECT(object_cursor)->projected_x - view_x + shadow_dx;
-	OBJECT(current_object)->screen_y = ((int32_t)((uint32_t)OBJECT(object_cursor)->projected_y + OBJECT(object_cursor)->floor_z) >> 16) - view_y + shadow_dy;
-	OBJECT(current_object)->sprite_palette = 0x9FFEu;
-	if ((OBJECT(object_cursor)->flags & 0x10u) != 0u)
+	current_object = object_child(object_cursor);
+	current_object->screen_x = object_cursor->projected_x - game->view_x + shadow_dx;
+	current_object->screen_y = ((int32_t)((uint32_t)object_cursor->projected_y + object_cursor->floor_z) >> 16) - game->view_y + shadow_dy;
+	current_object->sprite_palette = 0x9FFEu;
+	if ((object_cursor->flags & 0x10u) != 0u)
 	{
-		OBJECT(current_object)->sprite_palette = 0x87A0u;
-		blink_phase = ~OBJECT(current_object)->shadow_blink;
-		OBJECT(current_object)->shadow_blink = blink_phase;
+		current_object->sprite_palette = 0x87A0u;
+		blink_phase = ~current_object->shadow_blink;
+		current_object->shadow_blink = blink_phase;
 		if (blink_phase == 0u)
 		{
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x10u);
-			queue_sprite_at_depth(&ignored, &depth);
-			current_object = (current_object & ~0xFFFFu) | (uint16_t)object_cursor;
+			depth = (uint16_t)(current_object->screen_y - 0x10u);
+			queue_sprite_at_depth(&ignored_object, &depth);
+			current_object = object_cursor;
 		}
 		return;
 	}
-	depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x10u);
-	queue_sprite_at_depth(&ignored, &depth);
-	current_object = (current_object & ~0xFFFFu) | (uint16_t)object_cursor;
+	depth = (uint16_t)(current_object->screen_y - 0x10u);
+	queue_sprite_at_depth(&ignored_object, &depth);
+	current_object = object_cursor;
 }
 
 /* Unused: an empty function, a lone return the original left after bouncing_fireball_update. */
@@ -2472,19 +2527,19 @@ void bouncing_fireball_update_spare_return(void)
 void bouncing_fireball_knocked_away(void)
 {
 	uint16_t turn = 0;
-	uint32_t toucher = 0;
+	struct object *toucher = NULL;
 
-	OBJECT(current_object)->speed_z = -0x80000;
-	toucher = LINKED(current_object, OBJECT(current_object)->touched_by);
-	OBJECT(current_object)->direction = OBJECT(toucher)->direction;
-	OBJECT(current_object)->speed = OBJECT(toucher)->speed;
+	current_object->speed_z = -0x80000;
+	toucher = object_touched_by(current_object);
+	current_object->direction = toucher->direction;
+	current_object->speed = toucher->speed;
 	turn = 0x80u;
-	if ((OBJECT(current_object)->speed_int & 1u) != 0u)
+	if ((current_object->speed_int & 1u) != 0u)
 		turn = (uint16_t)(0u - turn);
-	OBJECT(current_object)->direction += turn;
-	OBJECT(current_object)->direction &= 0x3FFu;
+	current_object->direction += turn;
+	current_object->direction &= 0x3FFu;
 	set_speed_from_direction();
-	OBJECT(current_object)->handler = knocked_object_fly_ADDRESS;
+	object_set_handler(current_object, FUNCTION_knocked_object_fly);
 	knocked_object_fly();
 }
 
@@ -2496,19 +2551,19 @@ void knocked_object_fly(void)
 	uint16_t child = 0;
 	uint32_t ignored = 0, ignored_2 = 0, ignored_4 = 0, ignored_5 = 0, off_screen = 0;
 
-	OBJECT(current_object)->speed_z += 0x6000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
+	current_object->speed_z += 0x6000u;
+	current_object->z += current_object->speed_z;
+	current_object->x += current_object->speed_x;
+	current_object->y += current_object->speed_y;
 	project_object(&ignored, &ignored_2);
 	off_screen = is_off_screen();
 	if (off_screen == 0u)
 	{
 		animate(&ignored_2, &ignored_4, &ignored_5);
-		ignored_2 = queue_sprite(ignored_2);
+		queue_sprite(ignored_2);
 		return;
 	}
-	child = OBJECT(current_object)->child;
+	child = current_object->child;
 	if ((int16_t)child >= 0)
 		free_object_2(child);
 	delete_current_object();

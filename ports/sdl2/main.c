@@ -43,6 +43,10 @@
 #include "game/data.h"
 #include "first_run.h"
 #include "sound/chips.h"
+#ifndef SONIC_SOUND_TIMED
+#include "sound/layer.h"
+#include "sound/sampler.h"
+#endif
 
 #include "settings.h"
 
@@ -59,8 +63,10 @@
 #define QUEUE_FRAMES_MAX   6          /* audio queued beyond this many frames is dropped */
 #define ASSETS_FILE        "segasonic.assets"    /* the game's assets pack (tools/make_pack.py) */
 
+#ifdef SONIC_SOUND_TIMED
 static const double FM_RATE = S32_SOUND_CLOCK / 144.0;
 static const double PCM_RATE = S32_PCM_CLOCK / 384.0;
+#endif
 
 static jmp_buf finished;
 static SDL_Window *window;
@@ -402,6 +408,7 @@ static void drop_used(resampler *chip)
 	chip->position -= (double)used;
 }
 
+#ifdef SONIC_SOUND_TIMED
 /* the frame's samples of the three chips, mixed as MAME's routes do (each YM3438 at 0.30, the RF5C68
    at 0.40) at 48 kHz, at the settings' volume */
 static void play_frame(void)
@@ -440,6 +447,37 @@ static void play_frame(void)
 	if (audio && SDL_GetQueuedAudioSize(audio) < (Uint32)(OUTPUT_RATE / 60 * 4 * QUEUE_FRAMES_MAX))
 		SDL_QueueAudio(audio, mix, (Uint32)(made * 2 * sizeof(int16_t)));
 }
+#else
+/* the frame's samples of the game's sampler (sound/sampler.h, already mixed) at 48 kHz, at the settings' volume */
+static void play_frame(void)
+{
+	static int16_t mix[OUTPUT_RATE / 20 * 2];
+	static int16_t taken[4096 * 2];
+	static int32_t widened[4096 * 2];
+	const size_t count = sound_layer_samples(s32_board.cycles, taken, 4096);
+	size_t made = 0;
+
+	for (size_t index = 0; index < count * 2; index++)
+		widened[index] = taken[index];
+	keep(&chips[0], widened, count);
+	while (made < OUTPUT_RATE / 20 && chips[0].position + 1 < (double)chips[0].count)
+	{
+		double sample[2];
+
+		sample_at(&chips[0], chips[0].position, sample);
+		for (int side = 0; side < 2; side++)
+		{
+			const double value = settings.volume * sample[side];
+			mix[made * 2 + side] = (int16_t)(value > 32767 ? 32767 : (value < -32768 ? -32768 : value));
+		}
+		chips[0].position += chips[0].step;
+		made++;
+	}
+	drop_used(&chips[0]);
+	if (audio && SDL_GetQueuedAudioSize(audio) < (Uint32)(OUTPUT_RATE / 60 * 4 * QUEUE_FRAMES_MAX))
+		SDL_QueueAudio(audio, mix, (Uint32)(made * 2 * sizeof(int16_t)));
+}
+#endif
 
 /* ---- the frame ---- */
 
@@ -510,7 +548,7 @@ static game_data_result load_assets(const char *base, const char *saves, char *p
 
 	snprintf(path, size, "%s" ASSETS_FILE, base ? base : "");
 	result = game_data_load(path);
-	if (result != GAME_DATA_MISSING || !saves)
+	if (result == GAME_DATA_LOADED || !saves)
 		return result;
 	snprintf(path, size, "%s" ASSETS_FILE, saves);
 	return game_data_load(path);
@@ -532,9 +570,10 @@ int main(int argc, char **argv)
 	snprintf(settings_path, sizeof(settings_path), "%ssonic.ini", saves ? saves : "");
 	snprintf(eeprom_path, sizeof(eeprom_path), "%ssonic.eeprom", saves ? saves : "");
 	assets = load_assets(base, saves, assets_path, sizeof(assets_path));
-	if (assets == GAME_DATA_MISSING)
+	if (assets != GAME_DATA_LOADED)
 	{
-		/* (the first run: the pack from the player's ROM set, where the game keeps what it writes) */
+		/* (no pack, or one this build cannot read, as another version's: the first run makes it from the player's ROM
+		   set, where the game keeps what it writes) */
 		snprintf(assets_path, sizeof(assets_path), "%s" ASSETS_FILE, saves ? saves : "");
 		if (!first_run(base, saves, assets_path))
 		{
@@ -579,8 +618,12 @@ int main(int argc, char **argv)
 	audio = SDL_OpenAudioDevice(NULL, 0, &wanted, NULL, 0);
 	if (audio)
 		SDL_PauseAudioDevice(audio, 0);
+#ifdef SONIC_SOUND_TIMED
 	chips[0].step = chips[1].step = FM_RATE / OUTPUT_RATE;
 	chips[2].step = PCM_RATE / OUTPUT_RATE;
+#else
+	chips[0].step = SAMPLER_RATE / OUTPUT_RATE;    /* the first resampler is the sampler's */
+#endif
 
 	/* the board, the video, the sound board and the game, as the headless runs set them up */
 	s32_board.irq_changed = on_irq_changed;
@@ -590,7 +633,9 @@ int main(int argc, char **argv)
 	s32_board.sound_rom = game_sound;
 	s32_video_init(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
 	s32_board.frame_shown = on_frame_shown;
+#ifdef SONIC_SOUND_TIMED
 	sound_chips_attach();
+#endif
 	sound_cpu_attach();
 	s32_init(game_program);
 	load_eeprom();

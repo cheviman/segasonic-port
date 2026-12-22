@@ -19,8 +19,8 @@
  *    --dump-frame saves the board's memories at the end of that frame, in the files tools/reference/s32ref
  *    writes, so the two compare byte by byte. --video-hashes and --video-dump draw every frame with the
  *    board's video (runtime/src/video.c): the hash of each frame, and frames as BMP. --sound-hashes runs the
- *    sound board too (the decompiled sound program and the chips, runtime/src/sound_cpu.c and
- *    sound_chips.c), and writes for each frame the hash of its samples and of the sound board's memories.
+ *    sound program too; in the comparison's build (SONIC_SOUND_TIMED) it runs with the chips and writes for each frame
+ *    the hash of their samples and of the sound board's memories.
  */
 #include "s32/machine.h"
 #include "s32/program.h"
@@ -30,6 +30,10 @@
 #include "game/data.h"
 #include "game/extract.h"
 #include "s32/bus.h"
+#include "s32/byte_order.h"
+#if SONIC_HOST_WORLD
+#include "game/support.h"
+#endif
 
 #include <inttypes.h>
 #include <setjmp.h>
@@ -135,15 +139,33 @@ static void write_file(const char *name, const void *data, size_t size)
 	fclose(output);
 }
 
+/* 16-bit values the host keeps in its own order, each written as the V60 holds it: the low byte first */
+static void write_words(const char *name, const uint16_t *words, size_t count)
+{
+	uint8_t *bytes = (uint8_t *)malloc(count * 2);
+
+	if (!bytes)
+		return;
+	for (size_t index = 0; index < count; index++)
+	{
+		bytes[index * 2] = (uint8_t)words[index];
+		bytes[index * 2 + 1] = (uint8_t)(words[index] >> 8);
+	}
+	write_file(name, bytes, count * 2);
+	free(bytes);
+}
+
+/* every memory in the V60's order, as s32_state_hash reads it, so that two hosts' dumps compare byte by byte (the
+   video and sprite RAM are kept so) */
 static void dump_state(void)
 {
-	write_file("work_ram.bin", s32_board.work_ram, sizeof(s32_board.work_ram));
+	write_file("work_ram.bin", s32_order_v70(s32_board.work_ram), sizeof(s32_board.work_ram));
 	write_file("video_ram.bin", s32_board.video_ram, sizeof(s32_board.video_ram));
 	write_file("sprite_ram.bin", s32_board.sprite_ram, sizeof(s32_board.sprite_ram));
-	write_file("palette.bin", s32_board.palette, sizeof(s32_board.palette));
-	write_file("mixer.bin", s32_board.mixer, sizeof(s32_board.mixer));
-	write_file("shared_ram.bin", s32_board.shared_ram, sizeof(s32_board.shared_ram));
-	write_file("eeprom.bin", s32_board.eeprom.data, sizeof(s32_board.eeprom.data));
+	write_words("palette.bin", s32_board.palette, sizeof(s32_board.palette) / 2);
+	write_words("mixer.bin", s32_board.mixer, sizeof(s32_board.mixer) / 2);
+	write_file("shared_ram.bin", s32_order_v70(s32_board.shared_ram), sizeof(s32_board.shared_ram));
+	write_words("eeprom.bin", s32_board.eeprom.data, sizeof(s32_board.eeprom.data) / 2);
 }
 
 /* The last frame the video drew, as a 24-bit BMP */
@@ -209,6 +231,7 @@ static void on_frame_done(void)
 		dump_state();
 	if (video_hashes)
 		fprintf(video_hashes, "%" PRIu64 " %016" PRIx64 "\n", program_frames() - 1, s32_video_frame_hash());
+#ifdef SONIC_SOUND_TIMED
 	if (sound_hashes)
 	{
 		s32_board.time_passes(s32_board.cycles);
@@ -216,6 +239,7 @@ static void on_frame_done(void)
 		fprintf(sound_hashes, "%" PRIu64 " %016" PRIx64 " %016" PRIx64 "\n", program_frames() - 1,
 			sound_chips_frame_hash(), sound_board_state_hash());
 	}
+#endif
 	for (int index = 0; index < video_dump_count && video_dir; index++)
 		if (video_dumps[index] == program_frames() - 1)
 		{
@@ -231,7 +255,14 @@ static void on_frame_done(void)
 static void on_controls_update(void)
 {
 	/* VBLANK of the board's frame is starting */
+#if SONIC_HOST_WORLD
+	/* (a script's poke may be of a variable the C keeps in the host's memory) */
+	world_ram_begin();
+#endif
 	s32_script_apply(script, s32_board.frame);
+#if SONIC_HOST_WORLD
+	world_ram_end();
+#endif
 }
 
 int main(int argc, char **argv)
@@ -376,9 +407,13 @@ int main(int argc, char **argv)
 	}
 	if (sound_hashes_path)
 	{
+#ifndef SEGASONIC_SCAFFOLD    /* (the scaffold has no sound program) */
 		s32_board.sound_rom = game_sound;
+#ifdef SONIC_SOUND_TIMED
 		sound_chips_attach();
+#endif
 		sound_cpu_attach();
+#endif
 		sound_hashes = fopen(sound_hashes_path, "w");
 	}
 

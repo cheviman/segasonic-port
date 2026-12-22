@@ -16,18 +16,20 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PACK_VERSION   1u
+#define PACK_VERSION   2u
 #define KIND_BYTES     0u
 #define KIND_FILL      1u
-#define REGIONS        4u
+#define REGIONS        5u
 
 uint8_t game_program[GAME_PROGRAM_SIZE];
 uint8_t game_tiles[GAME_TILES_SIZE];
 uint8_t game_sprites[GAME_SPRITES_SIZE];
 uint8_t game_sound[GAME_SOUND_SIZE];
+uint8_t game_synth[GAME_SYNTH_SIZE];
 
-static uint8_t *const regions[REGIONS] = { game_program, game_tiles, game_sprites, game_sound };
-static const uint32_t region_sizes[REGIONS] = { GAME_PROGRAM_SIZE, GAME_TILES_SIZE, GAME_SPRITES_SIZE, GAME_SOUND_SIZE };
+static uint8_t *const regions[REGIONS] = { game_program, game_tiles, game_sprites, game_sound, game_synth };
+static const uint32_t region_sizes[REGIONS] = { GAME_PROGRAM_SIZE, GAME_TILES_SIZE, GAME_SPRITES_SIZE, GAME_SOUND_SIZE,
+	GAME_SYNTH_SIZE };
 
 /* The chips the board decodes more than once (MAME's ROM_START( sonic )): the region, where the chip's
    bytes are, how many, and where they show again */

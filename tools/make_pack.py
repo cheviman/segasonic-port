@@ -42,13 +42,14 @@ sys.path.insert(0, str(ROOT))
 import asset_formats  # noqa: E402
 import data_formats  # noqa: E402
 import extract_assets  # noqa: E402
+import fm_samples  # noqa: E402
 import sonic_rom  # noqa: E402
 
 MAGIC = b"SSAP"
-VERSION = 1
+VERSION = 2
 KIND_BYTES, KIND_FILL = 0, 1
-REGIONS = {"program": 0, "tiles": 1, "sprites": 2, "sound": 3}
-REGION_SIZES = {"program": 0x200000, "tiles": 0x200000, "sprites": 0x1000000, "sound": 0x400000}
+REGIONS = {"program": 0, "tiles": 1, "sprites": 2, "sound": 3, "synth": 4}
+REGION_SIZES = {"program": 0x200000, "tiles": 0x200000, "sprites": 0x1000000, "sound": 0x400000, "synth": 0x80000}
 SPRITE_BLANK = 0xFF    # the sprite chips' bytes where no frame is
 # the board's mirrors (runtime/src/game_data.c does the same): (region, from, size, to...)
 MIRRORS = [
@@ -98,12 +99,18 @@ def sample_entries(asset):
         yield KIND_BYTES, Path(piece["file"]).stem, int(piece["offset"], 16), asset_formats.unsigned_to_rf5c68(samples)
 
 
+def synth_entries(asset):
+    """The bank of the synthesizer's samples (tools/fm_samples.py)."""
+    yield KIND_BYTES, "synth_bank", asset["offset"], fm_samples.bank(ROOT / asset["path"])
+
+
 ENTRIES = {
     "program_data": data_entries,
     "sound_data": data_entries,
     "tiles_16x16x4": tile_entries,
     "sprite_frames": sprite_entries,
     "pcm_samples": sample_entries,
+    "synth_samples": synth_entries,
 }
 
 
@@ -231,6 +238,8 @@ def main():
         path = Path(arguments[1]) if len(arguments) > 1 else ROOT / "runtime" / "src" / "pack_layout.c"
         entries = pack_entries(manifest)
         write_layout(path, entries)
+        (path.parent / "synth_designs.c").write_text(fm_samples.designs_c(ROOT / "tools" / "fm_designs.json"),
+                                                     encoding="ascii")
         print(f"  {path}  ({len(entries)} pieces)")
         return 0
     path = Path(arguments[0]) if arguments else ROOT / "build" / "bin" / "segasonic.assets"

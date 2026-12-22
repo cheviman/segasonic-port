@@ -17,6 +17,7 @@
 #ifndef GAME_EXTRACT_H
 #define GAME_EXTRACT_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -27,7 +28,7 @@ extern "C" {
 typedef struct
 {
 	uint8_t kind;      /* 0 the bytes of the board's memory there, 1 a fill */
-	uint8_t region;    /* 0 program, 1 tiles, 2 sprites, 3 sound */
+	uint8_t region;    /* 0 program, 1 tiles, 2 sprites, 3 sound, 4 synth */
 	uint8_t fill;
 	uint32_t offset, size;
 	const char *name;
@@ -35,6 +36,22 @@ typedef struct
 
 extern const pack_piece pack_pieces[];
 extern const uint32_t pack_piece_count;
+
+/* A synthesizer patch's sample by pitch (synth_designs.c, from tools/fm_designs.json) */
+typedef struct
+{
+	uint8_t patch;
+	uint8_t period_log;       /* values a period of the sample */
+	uint16_t chip_samples;    /* the reference note: samples of the arcade's synthesizer a period */
+	uint32_t hold;            /* ... for which the modulators' envelopes move */
+	uint32_t highest;         /* the highest frequency it plays, in the pitch's units */
+} synth_design;
+
+extern const synth_design synth_designs[];
+extern const uint32_t synth_design_count;
+
+/* The synthesizer's samples from the sound program's ROM into game_synth (extract_synth.c) */
+bool synth_render(const uint8_t *sound);
 
 /* The ROM set at 'source' into game/data.h's regions, laid out as the board has them, the code too (for
    the reference, which runs it, and for extract): NULL, or what is wrong with it */

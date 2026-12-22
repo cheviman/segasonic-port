@@ -4,14 +4,13 @@
  *                 and the sound board's timing model
  *    Version:     0.1.0
  *    Created:     13-10-2026
- *    Modified:    15-10-2026
+ *    Modified:    22-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    The program's memory is the board's (s32/machine.h): SOUND_RAM8/16 is the RAM the Z80 shares with the
- *    V60 (Z80 E000-FFFF), SOUND_ROM8/16 the sound ROM's first 40 KB, and a computed address goes over the
- *    Z80's bus (z80_read8 and the rest: the banked page, the RF5C68). port_in and port_out are its I/O
- *    instructions.
+ *    The program's state is its own (struct sound, src/sound/sound.h); SOUND_RAM8 is the RAM the Z80 shares with the V60
+ *    (Z80 E000-FFFF), where the runtime keeps the original's bytes of it and the runtime's own. The rest of the board
+ *    (the Z80's bus, its ports) is the runtime's side's.
  *
  *    The timing model (runtime/src/sound_cpu.c): every basic block of the original starts with
  *    z80_block(cycles). There the board runs what is due by the Z80's time (the YM3438 timers) and the Z80
@@ -26,30 +25,35 @@
 #include "s32/machine.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define SOUND_RAM8(address)  (s32_board.shared_ram[(address) & 0x1fff])
-#define SOUND_RAM16(address) (*(uint16_t *)&s32_board.shared_ram[(address) & 0x1fff])
-#define SOUND_ROM8(address)  (s32_board.sound_rom[(address)])
-#define SOUND_ROM16(address) ((uint16_t)(SOUND_ROM8(address) | SOUND_ROM8((address) + 1) << 8))
-#define SOUND_RAM8S(address)  (*(int8_t *)&SOUND_RAM8(address))
-#define SOUND_RAM16S(address) (*(int16_t *)&SOUND_RAM8(address))
 
-/* Where an address of the shared RAM or the program ROM is: the program's arrays and structures
-   (sound.h) are laid over these bytes, so the state compares byte for byte with the reference */
-#define sound_ram_at(address) ((void *)&s32_board.shared_ram[(address) & 0x1fff])
-#define sound_rom_at(address) ((const void *)&s32_board.sound_rom[(address)])
+/* The tables of the program's data the C reads by name (src/sound/tables.c): sound_data_attach (sound_cpu.c) sets each
+   one's pointer */
+typedef struct
+{
+	const char *name;
+	uint32_t address;
+	const void **data;
+} sound_table;
 
-/* A part of a variable or field read on its own: the variable's first bytes, or bytes further in */
-#define AS8(variable)  (*(uint8_t *)&(variable))
-#define AS16(variable) (*(uint16_t *)&(variable))
-#define AT8(variable, offset)  (*(uint8_t *)((uint8_t *)&(variable) + (offset)))
-#define AT16(variable, offset) (*(uint16_t *)((uint8_t *)&(variable) + (offset)))
+extern const sound_table sound_tables[];
+extern const size_t sound_table_count;
+
+/* ... those that hold links (16-bit addresses of records of the program's data): the C reads them as arrays of
+   pointers, which sound_data_attach makes, as many as each count says */
+extern const void **const sound_link_tables[];
+extern const size_t sound_link_table_count;
+extern const size_t sound_link_table_counts[];
+
+/* The Z80's LDIR from its ROM's data into the state: count bytes from source, a pointer into the sound ROM made from
+   a 16-bit word, to place, with the LDIR's time */
+void copy_from_data(void *place, const uint8_t *source, uint16_t count);
 
 uint8_t z80_read8(uint16_t address);
-uint16_t z80_read16(uint16_t address);
 void z80_write8(uint16_t address, uint8_t value);
-void z80_write16(uint16_t address, uint16_t value);
 uint8_t port_in(uint8_t port);
 void port_out(uint8_t port, uint8_t value);
 

@@ -91,22 +91,29 @@ decompiled game plays the scenarios of <code>tests/controls/</code>.</sub></p>
       instructions: 3,908 of the others are the code nothing in the program calls (`symbols.txt` says
       what each piece is), and `docs/unreachable.txt` says, for each of the other 625, why no scenario
       runs it (dead code, a hardware fault the board model cannot produce, or a rare situation)
-- [x] System 32 video library (`runtime/src/video.c`): the four tilemaps (zoom, row scroll and row
-      select, clip windows), the text and bitmap layers, the backdrop, the two sprite frame buffers with
-      their list processor, and the mixer (priorities, blending, shadows, color offsets). It draws each
-      frame from the board's memories into a 320 or 416 x 224 picture, and matches MAME's System 32
-      video pixel for pixel in every frame of the scenarios (`check_scenarios.py --video`)
+- [x] The picture without the board: the game's C draws through a video layer (`runtime/include/video/layer.h`: planes,
+      cells, colours, sprite lists, windows), which keeps the picture's own state
+      (`runtime/src/video_layer_native.c`, `video_lists.c`) and draws it (`video_draw.c`) into a 320 or 416 x 224
+      picture: no video RAM, no palette RAM, no video registers. It is the same picture, pixel for pixel, in every
+      frame of the 98 scenarios. The System 32 video library (`runtime/src/video.c`), which matches MAME's, is what
+      the comparison build draws with
 - [x] Sound board model (`runtime/src/sound.c`): the Z80's memory and ports, its interrupt controller,
       the ROM bank, the shared RAM; a reference run of the sound program on MAME's Z80 with ymfm's YM3438
       and MAME's RF5C68 (`s32ref --sound-wav`), and a Z80 disassembler identical to MAME's
-- [x] Sound: the Z80 sound driver decompiled into C (`src/sound/`, written by `tools/decompile_sound.py`
-      from the sound ROM and `sound_symbols.txt`), running on the board's time, and the YM3438 and RF5C68
-      as libraries (`runtime/src/ym3438.c`, `runtime/src/rf5c68.c`) that make the same samples as ymfm and
-      MAME. It matches the reference's samples and sound board memories frame by frame in every scenario
-      (`check_scenarios.py --sound`). It reads like the game's C: its functions, parameters, local
-      variables, variables, structures (the sequence players, the FM and PCM voices, the MIDI parts) and
-      the chips' ports are named in `sound_symbols.txt`, with the evidence for each name, and the bytes the
-      Z80 keeps apart in a register pair (a count in B, a register number in C) are variables of their own
+- [x] Sound: the Z80 sound driver decompiled into C (`src/sound/`, written by `tools/decompile_sound.py` from the sound
+      ROM and `sound_symbols.txt`), with no Z80 timing and no chip in it: it says what each voice plays through a
+      sound layer (`runtime/include/sound/layer.h`), at a fixed rate, and the game's own mixer plays it
+      (`runtime/src/sound_layer.c`, `sampler.c`): the PCM samples, and the FM patches as looped samples made from the
+      player's ROM when the assets are packed (`tools/fm_samples.py`). The comparison build writes the same C with the
+      Z80's time (`--timed`) and turns the layer's events into the board's chips' writes (`tools/sound_reference/`,
+      where the YM3438 and RF5C68 libraries are): the samples and the sound board's memories are the reference's,
+      frame by frame, in every scenario. The game's own mixer is an approximation of the chips by design: its level is
+      within about 0.5 dB of theirs, up to 2.4 dB in one band of the highs in the scenarios measured
+- [ ] The board out of the C (in progress, 22-12-2026): the aim is a C with no address, register or idiom of the arcade
+      left in it, that a big-endian console can build. Done: objects, players and tables reached by pointer and name,
+      the handlers by function number, the video and sound layers above, big-endian data (a PowerPC build runs four
+      scenarios of 1,500 frames with the reference's state and picture). Left: "What is left, and why" below has the
+      counts; the state in memory still has the board's layout; the coin and credit code stays as it is on purpose
 - [x] PC port (`ports/sdl2/`): the game in a window, with its sound, the mouse, the keyboard and game
       controllers, on SDL2; its settings in `sonic.ini`. Built and played on Windows; SDL2's own packages
       should build it on Linux and macOS (not tried yet)
@@ -231,16 +238,33 @@ python tools/decompile.py
 python tools/decompile_sound.py
 ```
 
-`build/bin/s32ref` runs the original program on MAME's V60 core against the same board model. Both
-it and the game take the control scripts of `tests/controls/` (format in
-`runtime/include/s32/script.h`), and both write a hash of the board state after every frame. This runs
-every script on both, compares them frame by frame and checks that the static analysis alone found all
-the code the reference executed; `--video` and `--sound` compare every frame's picture and sound too,
-and `--jobs N` runs N scripts at a time:
+`build/bin/s32ref` runs the original program on MAME's V60 core against a model of the board. The game compares with it
+in a build of its own, which draws from the board's memories and plays through the board's sound chips (the game a
+player runs has neither, so only its picture compares):
 
 ```bash
-python tools/check_scenarios.py
+python tools/decompile_sound.py --timed --out build/sound/timed
 ```
+
+```bash
+cmake -S . -B build/compare -DSONIC_SOUND_TIMED=ON -DSONIC_VIDEO_NATIVE=OFF -DSONIC_BIN_DIR=build/compare/bin
+```
+
+```bash
+cmake --build build/compare --config Release
+```
+
+Both take the control scripts of `tests/controls/` (format in `runtime/include/s32/script.h`), and both write a hash of
+the board state after every frame. This runs every script on both, compares them frame by frame and checks that the
+static analysis alone found all the code the reference executed; `--video` and `--sound` compare every frame's picture
+and sound too, and `--jobs N` runs N scripts at a time:
+
+```bash
+python tools/check_scenarios.py --bin build/compare/bin
+```
+
+With MSVC, `tools/check_float.py` looks for floating point in the game's objects, which its C has none of: MSVC 14.50
+makes a wrong loop with it at `/O2`, so the game's C is built with `/O1`.
 
 `python tools/decompile.py --check` reports what the analysis found (functions, parameters and results,
 the registers code reached through memory slots or interrupts would hand back), and `--trace` makes
@@ -308,10 +332,11 @@ symbols.txt             names of functions, data, variables, board registers, st
                         each part of the game works, and its "comment" lines are what the C says above
                         each function
 sound_symbols.txt       the same for the sound program
-runtime/                System 32 board model (memory map, interrupts, I/O, the sound board), the video
-                        library, the YM3438 and RF5C68 libraries, and what the decompiled game and sound
-                        driver use besides memory (src/game.c, src/sound_cpu.c, include/game/support.h,
-                        include/sound/support.h), in C; part of the game
+runtime/                what the decompiled game and sound driver use besides memory (src/game.c,
+                        include/game/support.h, include/game/platform.h), the video layer (include/video/)
+                        and the sound layer (include/sound/) with the game's own picture and mixer, the
+                        data in a big-endian host's order (src/data_order.c), and the System 32 board
+                        model the comparison runs on, in C
 ports/headless/         runs the game with no screen or sound, for comparisons
 ports/sdl2/             the game in a window, on SDL2: picture, sound, controls, settings (sonic.ini);
                         first_run.c, the window that asks for the ROM set when there is no assets pack
@@ -352,6 +377,11 @@ tools/palette_census.py runs the scenarios with the sprite and tile censuses on 
                         --sprite-census, --tile-census) and finds each frame's and tile's palette in the
                         program ROM: writes sprite_palettes.json and tile_palettes.json
 tools/check_scenarios.py  runs the control scripts on the reference and on the decompiled game
+tools/sound_reference/  the comparison build's sound: the Z80's time, the YM3438 and RF5C68 libraries, and the
+                        sound layer written to them
+tools/data_order.py     the map of the data's values, for a big-endian host
+tools/fm_samples.py     the synthesizer's patches as looped samples (fm_designs.json: how each is rendered)
+tools/video_*.py        the rules that say the video in the layer's terms, for the decompiler
 tools/check_structure.py  checks that the C's control flow runs what the program's jumps run
 tools/noise_report.py   counts the leftovers in the C against tools/noise_baseline.txt
 tools/reference/        MAME's V60 and Z80 cores and disassemblers, its System 32 video and RF5C68, and
@@ -428,43 +458,23 @@ the stretches of its subject, such as a stage's objects from both code chips, an
 order of their addresses. `sound_symbols.txt` does the same for `src/sound/`. What the C uses besides
 memory is in `runtime/include/game/support.h`.
 
-- **Memory.** The game's variables are lvalues over the work RAM (`stage`, `scroll_position`), its tables
-  read-only arrays over the program ROM (`stage_camera_origins_x[stage]`), and its two structures,
-  `struct object` and `struct player`, are reached with `OBJECT(address)` and `PLAYER(address)`: the game
-  keeps 24-bit addresses in its variables, as the original does. Each object type's own variables are a
-  view of the object (`OBJECT(current_object)->tornado.path`) where the code shows which type the object
-  is: its own object, one it gives a handler (`OBJECT(object)->saw_blade.state` after
-  `OBJECT(object)->handler = saw_blade_update_ADDRESS`), or one a link leads to that `symbols.txt` types
-  with the family (a button box's `parent` is Eggman's scene object:
-  `OBJECT(LINKED(current_object, OBJECT(current_object)->parent))->eggman_scene.phase`); elsewhere those
-  bytes keep their generic names (`var_80`). The records the code walks through pointers are structures
-  too: in the work RAM, the ranking records, the palette cycles, the sprite part lists; in the program
-  ROM, read only, every record the code reads through a pointer, from the stage's floor blocks
-  (`FLOOR_BLOCK(block)->slope`) and spawn lists to the chasers' paths, the ending's timed frames and the
-  sound driver's register pairs. A record by its number from a pointer is `STRUCT(p)[i].field` (the one
-  after the pointer's, `[1]`; the one before, `[-1]`), and a table of records at a fixed place is read by
-  its name (`hud_gauge_positions_3p[kind].y`), and one a byte offset the game keeps reaches, from where the
-  offset counts (a floor type's attribute record,
-  `FLOOR_ATTRIBUTE_RECORD(floor_types_ADDRESS + OBJECT(o)->floor_attribute)->height`). A field can be an array, in the record
-  (`shocked_palettes[kind].palettes[frame]`, `crawler_walk_steps[variant].steps[step]`) or after it, as an
-  animation's frames follow its last frame's number
-  (`FRAME_ANIMATION(OBJECT(o)->animation)->frames[frame]`). Values a pointer walks one at a time, a text's
-  characters, a list of words, a script's bytes, are arrays of their kind
-  (`SPRITE_FRAME_NUMBERS(frame_list)[frame]`, `VRAM_SCRIPT(script)[0]`). What the code reads or writes
-  through any other address it computes goes
-  through the board's bus: `mem_read16(p)`, `mem_write8(io_cnt, x)` (the board registers are addresses):
-  the routines that fill, copy or draw into the board's memories wherever they are told, the memory tests.
-  A part of a variable or field with no name of its own
-  reads as a cast (`(uint8_t)(OBJECT(o)->flags >> 8u)`) and is written keeping the rest
-  (`x = (x & 0xFF00u) | ...`); where the code reads or writes several fields at once (two words copied as
-  one long, a halfword from a field's second byte on), the C reads those fields put together
-  (`OBJECT(o)->sprite_flags | (uint32_t)OBJECT(o)->sprite_frame << 16u`) and writes each of them its bytes.
-  A number the code divides by, counts or compares with has a name where symbols.txt gives it one
-  (`divx_pair(FRAMES_PER_HOUR, ...)`, `initials == INITIALS_SEX`). Where the code starts walking a list from an
-  address that is no structure, the C says what that address is: `hitter_list_ADDRESS - 0x68u`, where a
-  structure would have the list's head as its link field (`hit_list_next`, at 0x68).
-- **Links.** The game links its objects by the low half of their addresses: `LINKED(current_object,
-  OBJECT(current_object)->child)` is the object `child` names, in the work RAM page.
+- **Memory.** The game's variables are the members of one structure (`game->stage`, `game->scroll_position`) and its
+  tables read-only arrays (`stage_camera_origins_x[stage]`). `struct object` and `struct player` are reached by
+  pointer (`current_object->x`); each object type's own variables are a member of the object named after the type
+  (`current_object->tornado.path`), where the code shows which type it is: its own object, one it gives a handler
+  (`object_set_handler(object, FUNCTION_saw_blade_update)`: the handlers are functions' numbers), or one a link leads
+  to that `symbols.txt` types. The records the code walks are structures too, in the state and in the data, and values
+  a pointer walks one at a time are arrays of their kind. Where the C still holds an address of the original's as a
+  number, `pointer_to()` and `rom_pointer()` make the pointer and `address_of()` the number, and `mem_read16(p)`,
+  `mem_write8(p, x)` read and write through one: mostly the bitmap layer's drawing routines and the memory tests.
+  A part of a variable with no name of its own reads as a cast and is written keeping the rest
+  (`x = (x & 0xFF00u) | ...`). A number the code divides by, counts or compares with has a name where symbols.txt gives
+  it one (`divx_pair(FRAMES_PER_HOUR, ...)`, `initials == INITIALS_SEX`).
+- **Links.** The game's objects name each other: `object_child(current_object)`, `object_parent(current_object)`,
+  `object_set_parent(object, current_object)`, and `OBJECT_NONE` ends a list.
+- **The picture.** What the game draws it says to the video layer: `video_text_place(...)`, `video_tile_word(...)`,
+  `video_planes_hide(...)`, `video_window_set(...)`. A place (a cell, a colour, a sprite of a list) is a cursor only
+  the layer reads.
 - **Registers.** `current_object`, `object_cursor`, `current_player`... are the registers the whole program
   keeps (R20, R23, R18): global variables. Everything else a function keeps in registers is a local
   variable or a parameter. What a call hands back and nothing reads goes to a variable of the function kept
@@ -514,52 +524,50 @@ memory is in `runtime/include/game/support.h`.
   V60's stack pointer is a global variable, `stack_pointer`, and the stack stays in work RAM, as on the
   board. An instruction the V60 would refuse (a bit operand in a register) is `invalid_operand(address)`,
   which stops the game, as MAME does.
-- **The sound driver.** `src/sound/` is the Z80 program the same way. The sound chips are read and
-  written through `port_in`/`port_out` by the ports' names; its variables are names over the sound RAM
-  (`sound.h`), its structures are reached with `FM_VOICE(voice)->`, `SAMPLE_VOICE(voice)->`,
-  `MIDI_PART(part)->`, the records of its ROM with `INSTRUMENT(instrument)->`, `SONG_RECORD(song)->` and
-  the like, and what it reads through any other address it
-  computes goes through the board's bus (`z80_read8`, `z80_write8`: the bank window, whose contents
-  depend on the bank register, and the RF5C68); `z80_block(cycles)` opens each
-  stretch of code with the time it takes, so the chips' timers, the interrupt and the samples happen when
-  they did on the board. Its unused routines are in the C too, as the game's are (the last section of
-  `sound_symbols.txt`): among them a driver for a MIDI port, an 8251 USART at ports F0 and F1 that the
-  System 32 board does not have.
+- **The sound driver.** `src/sound/` is the Z80 program the same way: its state is one structure (`sound->voices`), its
+  songs, instruments and patches typed records, and what it plays goes to the sound layer by voice number
+  (`sampled_load(voice_number(voice), ...)`). Its unused routines are in the C too, as the game's are (the last section
+  of `sound_symbols.txt`).
 
 ### What is left, and why
 
-`tools/noise_report.py` counts these in `src/` and `src/sound/` against `tools/noise_baseline.txt`; none
-of them can go without the C doing something the original does not:
+`tools/noise_report.py` counts what is left of the CPU, the board and the decompiler in `src/`, against
+`tools/noise_baseline.txt`. On 22-12-2026, 82.6% of the 1,764 functions (97.8% of the lines) have none of the first
+group; 62.0% of the game's 1,725 functions (94.5% of their lines) and 37 of the sound program's 39 have nothing of the
+board's memory model. There is no `goto`, no function or memory named after an address, no function without a comment,
+no jump out of a table, no code address and no variable at a fixed address.
 
-| What | Count | Why it stays |
+| What | Count | |
 |---|---:|---|
-| `goto`, functions or memory named after an address (`sub_`, `unk_`), functions without a comment, data read through its ROM address (`ROM16(...)`: 1,137 of them before the program's data had names), numbers in the ROM's range left as numbers (below 0x10000 too, where an instruction names the address: 2 more), parameters and locals named after a register (98 before this round; the sound program's after the Z80's, `de`, `a`: 2 more), several fields read or written at once (`AS16`, `AT8`: 67), values the decompiler works out once named by a number (`t1`, `stored1`: 7), stack slots named after their offset (`stack_4`: 2) | 0 | |
-| Results written back again before an early return (`*p_x = x; return;`) | 274 | a function writes its results back once, at its end, where its ways back meet (1,500 copies at every `return` before); these are the ways out of a loop, a `switch` case or a branch that could only reach the end through a control variable |
-| Memory through a computed address (`mem_read16`, `mem_write32`) | 1199 | the board's memories and registers (video RAM, palette RAM, the I/O ports) and the generic routines that fill, copy and draw wherever they are told |
-| Partial writes of a variable (`(x & ~0xFFFFu) \| y`) | 720 | the original writes the low byte or halfword of a register and keeps the rest |
-| `default: invalid_jump(...)` | 243 | the original never checks a jump table's index; the C stops where it would leave the table |
-| Object fields without a name (`var_80`) | 14 | all in `init_object_fields_tail`, which clears a new object: every object type uses those bytes (0x7F-0x9F) its own way, so where the engine clears them for any type they have no one name |
-| Functions with `bool` control variables | 4 | a test with statements between its halves, as C writes it (`check_hit`, `fill_span_list`, `step_fm_vibrato`), and the sprite list's multi-part tail, which only a 60-line copy would take away (see Control flow) |
-| Functions the board puts its own in place of (`runtime/replaced.txt`, `BOARD_ORIGINAL`) | 1 | `check_rom_checksums`, the MEMORY TEST's ROM part: it measures ROM chips, and the decompiled game has none (it finds no error, as a board with good chips does) |
-| Bytes of the code the game also reads as data (`assets.json`, `read_as_data`) | 999 | the original reads them through a null pointer or past a table's end: a structure or a text at a null pointer (the program's first 512 bytes, and the frames of its characters past `text_frames`), the map trail and marker of a stage with none, a rope bridge's sag. Each piece takes all a pointer or an index can reach there; the assets hold them, and no other byte of the code |
+| Memory through a computed address (`mem_read16`, `mem_write32`) | 489 | on its way out: a third of it is the bitmap layer's drawing, by pixel; the test mode's memory tests keep theirs |
+| Structures, tables and state reached through an address (`OBJECT(x)->field`, `NAME_ADDRESS`) | 521, 668, 286 | on their way out |
+| Pointers turned into the original's address, or made from one (`address_of`, `pointer_to`, `rom_pointer`) | 1,609 | on their way out: where the C still keeps an object or a record as a number |
+| Registers the whole program keeps, still by a register's name (`r14`) | 403 | on their way out |
+| Partial writes of a variable (`(x & ~0xFFFFu) \| y`) | 225 | the original writes the low byte or halfword of a register and keeps the rest |
+| Results written back again before an early return (`*p_x = x; return;`) | 191 | the ways out of a loop, a `switch` case or a branch that could only reach the end through a control variable |
+| Reads and writes of the board's devices through the bus | 100 | mostly the coins, the EEPROM and the test mode |
+| Object fields without a name (`var_80`) | 14 | `init_object_fields_tail` clears a new object's own variables, which every object type uses its own way |
+| Functions with `bool` control variables | 2 | a test with statements between its halves, as C writes it |
+| Functions the board puts its own in place of (`runtime/replaced.txt`) | 1 | `check_rom_checksums`, the MEMORY TEST's ROM part: the decompiled game has no ROM chips to measure |
+| Bytes of the code the game also reads as data (`assets.json`, `read_as_data`) | 999 | the original reads them through a null pointer or past a table's end; the assets hold them, and no other byte of the code |
+
+The sound program's C has 126 places a rule of its own rewrites (`tools/sound_rewrites.py`), each with its reason.
 
 ## How the port works
 
-- **Game code.** The V60 machine code is decompiled to C (`src/`), so the game runs natively with no CPU
-  emulation. The game is that C and the assets: the build packs them (`tools/make_pack.py`) and the game
-  loads the pack when it starts (`runtime/src/game_data.c`), each asset where the board's memory has it,
-  so the program reads its data tables and level data, and the video and sound chips their graphics and
-  samples, where the original reads them from its ROM chips. The original code is in no file and no
-  executable, except the few bytes of it the game also reads as data (`assets.json`, `read_as_data`).
-  Only the reference (`s32ref`), which runs the original code as MAME does, reads your ROM set, when it
-  starts.
-- **Video.** The System 32 video hardware is a library (`runtime/src/video.c`) that draws every frame
-  from the board's memories, as the board does, into a 320 or 416 x 224 picture; a platform shows that
-  picture as a texture, scaled and filtered as it likes.
-- **Sound.** The Z80 sound driver went through the same decompilation (`src/sound/`); the YM3438 and
-  RF5C68 chips are libraries that make the samples a platform plays.
-- **Platforms.** Each port only provides a window, input, audio output and the presentation of the
-  picture, through the board's hooks (`runtime/include/s32/machine.h`); `ports/sdl2/` is the first.
+- **Game code.** The V60 machine code is decompiled to C (`src/`), so the game runs natively with no CPU emulation. The
+  game is that C and the assets: the build packs them (`tools/make_pack.py`) and the game loads the pack when it starts
+  (`runtime/src/game_data.c`). The original code is in no file and no executable, except the few bytes of it the game
+  also reads as data (`assets.json`, `read_as_data`). Only the reference (`s32ref`), which runs the original code as
+  MAME does, reads your ROM set, when it starts.
+- **Video.** The game says what it draws to the video layer, which keeps the picture's state and draws every frame into
+  a 320 or 416 x 224 picture; a platform shows it as a texture, or answers the layer with its own hardware.
+- **Sound.** The sound driver's C says what each voice plays to the sound layer; the game's mixer makes the samples a
+  platform plays, or a platform answers the layer with its own hardware.
+- **The comparison build** answers both layers with the System 32's video and sound chips, to compare every frame with
+  the original.
+- **Platforms.** Each port only provides a window, input, audio output and the presentation of the picture, through the
+  hooks of `runtime/include/s32/machine.h`; `ports/sdl2/` is the first.
 
 ## Legal
 

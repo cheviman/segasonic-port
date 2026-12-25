@@ -524,3 +524,6 @@ if(SEGASONIC_REFERENCE_TOOLS)
 		target_compile_options(chipcheck PRIVATE /wd4244 /wd4267 /wd4100 /wd4146 /wd4127)
 	endif()
 endif()
+
+# The GPU's frames (ports/sdl/gl_mixer.c) against the CPU's: SEGASONIC_GL_CHECK
+include(cmake/gl_mixer_check.cmake)

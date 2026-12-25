@@ -973,14 +973,19 @@ static void draw_rows(void *context, int first, int last)
 	}
 }
 
+void picture_drawn_elsewhere(void)
+{
+	video.side = video_frame_wide && !video_state.settings.wide ? PICTURE_WIDE_SIDE : 0;
+	video.width = (video_state.settings.wide ? 416 : 320) + 2 * video.side;
+}
+
 void picture_draw_frame(void)
 {
 	struct video_frame *frame = &video.list;
 	struct frame_work work = { frame, 0 };
 	uint32_t offsets_used = 0;
 
-	video.side = video_frame_wide && !video_state.settings.wide ? PICTURE_WIDE_SIDE : 0;
-	video.width = (video_state.settings.wide ? 416 : 320) + 2 * video.side;
+	picture_drawn_elsewhere();    /* (its width) */
 	if (!video_state.settings.display_on)
 	{
 		memset(video.frame, 0, sizeof(video.frame));
@@ -1041,6 +1046,12 @@ void picture_set_cells(const uint16_t *words, const uint8_t *marks)
 {
 	own_words = words;
 	own_marks = words ? marks : NULL;
+}
+
+void picture_cells(const uint16_t **words, const uint8_t **marks)
+{
+	*words = own_words;
+	*marks = own_marks;
 }
 
 void picture_set_wide(bool wide)

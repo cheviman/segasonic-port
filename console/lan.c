@@ -399,6 +399,18 @@ uint64_t console_lan_state_hash(void)
 	return hash;
 }
 
+/* Whom the game waits for when the library says no one: the host says it of the others, and a host unheard says nothing,
+   so a guest's picture stood still with no word till HOST GONE, 3 seconds later */
+static void wait_for_host(void)
+{
+	lan_member members[LAN_DEVICES];
+
+	if (!lan_hosting(lan.device) && lan_members(lan.device, members) > 0 && !members[0].heard)
+		memcpy(lan.waiting, members[0].name, sizeof(lan.waiting));
+	else
+		lan.waiting[0] = '\0';
+}
+
 bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSOLE_LAN_SLOTS][CONSOLE_LAN_INPUT])
 {
 	uint8_t all[LAN_PLAYERS * CONSOLE_LAN_INPUT];
@@ -429,7 +441,7 @@ bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSO
 	if (!lan_next_frame(lan.device, all))
 	{
 		if (!lan_waiting(lan.device, lan.waiting))
-			lan.waiting[0] = '\0';
+			wait_for_host();
 		return false;
 	}
 	lan.waiting[0] = '\0';

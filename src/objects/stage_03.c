@@ -3,2908 +3,2435 @@
  *    Description: stage 3's objects: the spiked panels and the electric poles, the crate pushed to a post, the breakable panel, the spiked roller that chases the players (also in stage E) and the floor that crumbles at the finale, the machine at 8300 with its fire and fireballs, the fire vents, the end pillar
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-10-2026
+ *    Modified:    23-12-2026
  *    Author:      Sebastian Toyos
  *
- *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
- *    tools/decompile.py, with the names of symbols.txt.
+ *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
  */
 #include "game.h"
 
-/* The spiked panel and four spawned parts: 1-2 (kind 0xC, spike_panel_part_idle), 3 a hitbox 0x8D x 0xBC
-   (kind 0x12, spike_panel_hitbox_update), 4 the plate 0x6B58 (spike_panel_base_draw), cut off the chain.
-   The head: step = start_step, step_timer = spawn_arg_2, trigger_delay 0x1E, spike_panel_hold. */
+/* in the flags of the roller's leader and of the machine's fire: its script has started */
+#define SCRIPT_STARTED 0x80000000u
+/* in the flags of a roller or of a part of it: not drawn, not touched */
+#define ROLLER_HIDDEN 0x1u
+/* in a roller part's player: spiked_roller_update removes it */
+#define PART_REMOVED 0xFFu
+/* an animation_frame that animate() is no longer called on */
+#define ANIMATION_STOPPED 0xFFu
+
+/* The spiked panel and its four parts: two solid ones spike_panel_update moves, an invisible hazard box 141
+   wide and 188 deep (spike_panel_hitbox_update) and the plate with the holes (spike_panel_base_draw), which
+   is cut off the chain. The head starts at start_step and holds it (spike_panel_hold) for its step time
+   spawn_arg_2, after a trigger_delay of 30 frames. */
 void spike_panel_init(void)
 {
-	uint32_t block = 0, first = 0, object = 0, parts_left = 0, spawned = 0;
+	struct object *first = NULL;
 
-	spawn_count = 4u;
-	spawn_objects(0x00F092u, &spawned, &first, &block);
-	if ((uint8_t)spawned == 0u)
+	game->spawn_count = 4u;
+	if (!spawn_objects(&first))
 		return;
-	OBJECT(current_object)->spike_panel.step = OBJECT(current_object)->spike_panel.start_step;
-	OBJECT(current_object)->spike_panel.step_timer = OBJECT(current_object)->spawn_arg_2;
-	OBJECT(current_object)->spike_panel.trigger_delay = 0x1Eu;
-	OBJECT(current_object)->child = first;
-	OBJECT(current_object)->sprite_palette = 0x9020u;
-	OBJECT(current_object)->sprite_flags = 6u;
-	OBJECT(current_object)->flags |= 2u;
-	OBJECT(current_object)->hitbox_offset_y = -0x16;
-	OBJECT(current_object)->hitbox_height = 0x3Cu;
-	OBJECT(current_object)->kind = 0xCu;
-	OBJECT(current_object)->handler = spike_panel_hold_ADDRESS;
-	parts_left = 2u;
-	do
+	current_object->spike_panel.step = current_object->start_step;
+	current_object->spike_panel.step_timer = current_object->spawn_arg_2;
+	current_object->spike_panel.trigger_delay = 30;
+	current_object->child = first;
+	current_object->sprite_palette = 0x9020u;
+	current_object->sprite_flags = 6u;
+	current_object->flags |= FLAG_BOX;
+	current_object->hitbox_offset_y = -22;
+	current_object->hitbox_height = 60;
+	current_object->kind = CONTACT_SOLID_STURDY;
+	current_object->handler = spike_panel_hold;
+	for (int part = 0; part < 2; part++)
 	{
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		OBJECT(current_object)->z = OBJECT(object_cursor)->z;
-		OBJECT(current_object)->floor_z = OBJECT(object_cursor)->floor_z;
-		OBJECT(current_object)->sprite_palette = 0x9020u;
-		OBJECT(current_object)->flags |= 2u;
-		OBJECT(current_object)->hitbox_offset_y = -0x1A;
-		OBJECT(current_object)->hitbox_height = 0x3Cu;
-		OBJECT(current_object)->kind = 0xCu;
-		OBJECT(current_object)->handler = spike_panel_part_idle_ADDRESS;
-		parts_left--;
-	} while (parts_left != 0u);
-	OBJECT(current_object)->sprite_flags = 6u;
-	OBJECT(current_object)->projected_x = OBJECT(object_cursor)->projected_x;
-	OBJECT(current_object)->projected_y = OBJECT(object_cursor)->projected_y;
-	OBJECT(current_object)->projected_x -= 0x7Bu;
-	OBJECT(current_object)->projected_y_int -= 0x3Cu;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->direction = 0x300u;
-	OBJECT(current_object)->flags |= 2u;
-	OBJECT(current_object)->hitbox_size_x = 0x8Du;
-	OBJECT(current_object)->hitbox_size_y = 0xBCu;
-	OBJECT(current_object)->hitbox_offset_x = 0;
-	OBJECT(current_object)->hitbox_offset_y = 0;
-	OBJECT(current_object)->hitbox_height = 0x3Cu;
-	OBJECT(current_object)->kind = 0x12u;
-	OBJECT(current_object)->handler = spike_panel_hitbox_update_ADDRESS;
-	object = LINKED(first, OBJECT(current_object)->child);
-	OBJECT(current_object)->child = 0xFFFFu;
-	copy_position_to(object);
-	OBJECT(object)->projected_x -= 0x7Cu;
-	OBJECT(object)->projected_y_int += 0x38u;
-	OBJECT(object)->sprite_frame = 0x6B58u;
-	OBJECT(object)->sprite_palette = 0x11E0u;
-	OBJECT(object)->handler = spike_panel_base_draw_ADDRESS;
+		current_object = current_object->child;
+		current_object->z = object_cursor->z;
+		current_object->floor_z = object_cursor->floor_z;
+		current_object->sprite_palette = 0x9020u;
+		current_object->flags |= FLAG_BOX;
+		current_object->hitbox_offset_y = -26;
+		current_object->hitbox_height = 60;
+		current_object->kind = CONTACT_SOLID_STURDY;
+		current_object->handler = spike_panel_part_idle;
+	}
+	current_object->sprite_flags = 6u;
+	current_object->projected_x = object_cursor->projected_x;
+	current_object->projected_y = object_cursor->projected_y;
+	current_object->projected_x -= 123;
+	current_object->projected_y_int -= 60;
+	current_object = current_object->child;
+	current_object->direction = 768;
+	current_object->flags |= FLAG_BOX;
+	current_object->hitbox_size_x = 141;
+	current_object->hitbox_size_y = 188;
+	current_object->hitbox_offset_x = 0;
+	current_object->hitbox_offset_y = 0;
+	current_object->hitbox_height = 60;
+	current_object->kind = CONTACT_SPIKE_PANEL;
+	current_object->handler = spike_panel_hitbox_update;
+	struct object *base = current_object->child;
+	current_object->child = NULL;
+	copy_position_to(base);
+	base->projected_x -= 124;
+	base->projected_y_int += 56;
+	base->sprite_frame = 0x6B58u;
+	base->sprite_palette = 0x11E0u;
+	base->handler = spike_panel_base_draw;
 }
 
-/* Holds the panel at start_step while no player is within 0x40 in x (find_nearest_player_x); with one
-   there, or from the start when start_step is 0, trigger_delay counts down, then start_step = 0 and
+/* Holds the panel at start_step while no player is within 64 in x (find_nearest_player_x); with one there,
+   or from the start when start_step is 0, trigger_delay counts down, then start_step = 0 and
    spike_panel_update takes over. Runs spike_panel_update. */
 void spike_panel_hold(void)
 {
-	uint16_t trigger_delay = 0;
-
-	if (OBJECT(current_object)->spike_panel.start_step == 0u)
+	if (current_object->start_step != 0u)
+		find_nearest_player_x();
+	if ((current_object->start_step == 0u || game->nearest_player_distance <= 64)
+	    && current_object->spike_panel.trigger_delay-- == 0u)
 	{
-		trigger_delay = OBJECT(current_object)->spike_panel.trigger_delay;
-		OBJECT(current_object)->spike_panel.trigger_delay = trigger_delay - 1u;
-		if (trigger_delay == 0u)
-		{
-			OBJECT(current_object)->spike_panel.start_step = 0u;
-			OBJECT(current_object)->handler = spike_panel_update_ADDRESS;
-			spike_panel_update();
-			return;
-		}
-		OBJECT(current_object)->spike_panel.step_timer = 0;
-		OBJECT(current_object)->spike_panel.step = OBJECT(current_object)->spike_panel.start_step;
+		current_object->start_step = 0u;
+		current_object->handler = spike_panel_update;
 		spike_panel_update();
 		return;
 	}
-	find_nearest_player_x();
-	if (nearest_player_distance > 0x40)
-	{
-		OBJECT(current_object)->spike_panel.step_timer = 0;
-		OBJECT(current_object)->spike_panel.step = OBJECT(current_object)->spike_panel.start_step;
-		spike_panel_update();
-		return;
-	}
-	trigger_delay = OBJECT(current_object)->spike_panel.trigger_delay;
-	OBJECT(current_object)->spike_panel.trigger_delay = trigger_delay - 1u;
-	if (trigger_delay == 0u)
-	{
-		OBJECT(current_object)->spike_panel.start_step = 0u;
-		OBJECT(current_object)->handler = spike_panel_update_ADDRESS;
-		spike_panel_update();
-		return;
-	}
-	OBJECT(current_object)->spike_panel.step_timer = 0;
-	OBJECT(current_object)->spike_panel.step = OBJECT(current_object)->spike_panel.start_step;
+	current_object->spike_panel.step_timer = 0;
+	current_object->spike_panel.step = current_object->start_step;
 	spike_panel_update();
 }
 
-/* With chaser_object at a direction between 0x100 and 0x378 the panel is removed in 0xF debris; else it
-   steps spike_panel_frame_sequence (spike_panel_step_durations) and places, sizes and draws the head and
-   parts 1-2 by the frame. Sound 0x25 sits where frame_index is under 3: it never plays. */
+/* chaser_object coming at the panel (at a direction of 257 to 887) smashes it into debris; true then. */
+static bool spike_panel_smashed(void)
+{
+	face_object(object_or_first(game->chaser_object));
+	if ((int16_t)current_object->direction <= 256 || (int16_t)current_object->direction >= 888)
+		return false;
+	current_object->projected_x -= 144;
+	current_object->projected_y_int -= 64;
+	spawn_debris(15);
+	delete_object_and_children();
+	return true;
+}
+
+/* The next of the panel's 9 steps when step_timer runs out, unless it is still waiting at its start step. */
+static void spike_panel_next_step(void)
+{
+	current_object->spike_panel.step_timer--;
+	if (current_object->spike_panel.step_timer >= 0 || current_object->start_step != 0u)
+		return;
+	current_object->spike_panel.step++;
+	current_object->spike_panel.step_timer = spike_panel_step_durations[(uint8_t)current_object->spike_panel.step];
+	if (current_object->spike_panel.step > 8)
+	{
+		current_object->spike_panel.step = 0;
+		current_object->spike_panel.step_timer = current_object->spawn_arg_2;
+	}
+}
+
+/* The head: placed, boxed and drawn by the step's frame. */
+static void spike_panel_draw_head(void)
+{
+	const uint8_t frame_index = spike_panel_frame_sequence[(uint8_t)current_object->spike_panel.step];
+
+	current_object->spike_panel.frame_index = frame_index;
+	const struct spike_panel_screen_offset *screen_offset = &spike_panel_head_offsets[frame_index];
+	current_object->screen_x += screen_offset->dx;
+	current_object->screen_y += screen_offset->dy;
+	current_object->sprite_frame = spike_panel_head_sprites[frame_index];
+	if ((int8_t)frame_index >= 5)
+	{
+		current_object->hitbox_size_x = 101;
+		current_object->hitbox_size_y = 48;
+		current_object->hitbox_offset_x = -17;
+	}
+	else
+	{
+		current_object->hitbox_size_x = 84;
+		current_object->hitbox_size_y = 48;
+		current_object->hitbox_offset_x = -1;
+	}
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y - 15u));
+	current_object->health = 127;
+	add_to_touchable_list();
+}
+
+/* The first part, placed from the head by the head's frame. */
+static void spike_panel_draw_first_part(void)
+{
+	current_object->direction = 768;
+	current_object->projected_x = object_cursor->projected_x;
+	current_object->projected_y = object_cursor->projected_y;
+	current_object->z = object_cursor->z;
+	const uint8_t frame_index = object_cursor->spike_panel.frame_index;
+	const struct spike_panel_part_offset *offset = &spike_panel_part_1_offsets[frame_index];
+	current_object->projected_x += offset->dx;
+	current_object->projected_y_int += offset->dy;
+	current_object->z_int += offset->dz;
+	current_object->sprite_flags = spike_panel_part_1_sprite_flags[frame_index];
+	current_object->sprite_frame = spike_panel_part_1_sprites[frame_index];
+	unproject_object();
+	if (object_cursor->spike_panel.frame_index >= 3)
+		queue_sprite();
+	else if (object_cursor->spike_panel.frame_index != 5)
+		queue_sprite_at_previous_floor();
+	else
+	{
+		play_sound(SOUND_BOUNCE);
+		queue_sprite_in_bucket(0u);
+	}
+}
+
+/* The second part, placed on the screen and boxed by the head's frame. */
+static void spike_panel_draw_second_part(void)
+{
+	unproject_object();
+	const uint8_t part_2_frame = object_cursor->spike_panel.frame_index;
+	const struct spike_panel_screen_offset *screen_offset = &spike_panel_part_2_offsets[part_2_frame];
+	current_object->sprite_frame = spike_panel_part_2_sprites[part_2_frame];
+	int8_t box_frame = part_2_frame;
+	if (part_2_frame != 3u)
+	{
+		current_object->screen_x += screen_offset->dx;
+		current_object->screen_y += screen_offset->dy;
+		const uint32_t depth = queue_sprite_at_depth((uint16_t)(current_object->screen_y - 15u));
+
+		/* a bug kept: once drawn, the box goes by where the draw bucket is kept, not by the frame */
+		box_frame = (int8_t)((0xFFu - depth) * 2u + 2u);
+	}
+	if (box_frame >= 5)
+	{
+		current_object->hitbox_size_x = 89;
+		current_object->hitbox_size_y = 42;
+		current_object->hitbox_offset_x = -20;
+	}
+	else
+	{
+		current_object->hitbox_size_x = 75;
+		current_object->hitbox_size_y = 42;
+		current_object->hitbox_offset_x = -5;
+	}
+	current_object->health = 127;
+	add_to_touchable_list();
+}
+
+/* A panel chaser_object comes at is smashed; else it steps spike_panel_frame_sequence
+   (spike_panel_step_durations), and the head and its two parts are placed, boxed and drawn by the frame.
+   SOUND_BOUNCE sits where the frame is under 3: it never plays. */
 void spike_panel_update(void)
 {
-	uint8_t bucket = 0, sound_id = 0;
-	uint16_t count = 0;
-	uint32_t chaser_distance = 0, cursor = 0, deleted = 0, depth = 0, frame_index = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, offset_record = 0, part_2_frame = 0;
-
-	unproject_object(&ignored, &ignored_2, &ignored_3, &cursor);
-	delete_if_off_screen(&deleted, &ignored_2, &ignored_3);
-	if ((uint8_t)deleted != 0u)
+	unproject_object();
+	if (delete_if_off_screen())
 		return;
-	r14 = LINKED(WORK_RAM, chaser_object);
-	chaser_distance = face_object();
-	if ((int16_t)OBJECT(current_object)->direction <= 0x100 || (int16_t)OBJECT(current_object)->direction >= 0x378)
-	{
-		OBJECT(current_object)->spike_panel.step_timer--;
-		if (OBJECT(current_object)->spike_panel.step_timer < 0 && OBJECT(current_object)->spike_panel.start_step == 0u)
-		{
-			OBJECT(current_object)->spike_panel.step++;
-			OBJECT(current_object)->spike_panel.step_timer = spike_panel_step_durations[(uint8_t)OBJECT(current_object)->spike_panel.step];
-			if (OBJECT(current_object)->spike_panel.step > 8)
-			{
-				OBJECT(current_object)->spike_panel.step = 0;
-				OBJECT(current_object)->spike_panel.step_timer = OBJECT(current_object)->spawn_arg_2;
-			}
-		}
-		frame_index = spike_panel_frame_sequence[(uint8_t)OBJECT(current_object)->spike_panel.step];
-		OBJECT(current_object)->spike_panel.frame_index = frame_index;
-		offset_record = spike_panel_head_offsets_ADDRESS + frame_index * 4u;
-		OBJECT(current_object)->screen_x += SPIKE_PANEL_SCREEN_OFFSET(offset_record)->dx;
-		OBJECT(current_object)->screen_y += SPIKE_PANEL_SCREEN_OFFSET(offset_record)->dy;
-		OBJECT(current_object)->sprite_frame = spike_panel_head_sprites[frame_index];
-		if ((int8_t)frame_index >= 5)
-		{
-			OBJECT(current_object)->hitbox_size_x = 0x65u;
-			OBJECT(current_object)->hitbox_size_y = 0x30u;
-			OBJECT(current_object)->hitbox_offset_x = -0x11;
-		}
-		else
-		{
-			OBJECT(current_object)->hitbox_size_x = 0x54u;
-			OBJECT(current_object)->hitbox_size_y = 0x30u;
-			OBJECT(current_object)->hitbox_offset_x = -1;
-		}
-		depth = (uint16_t)(OBJECT(current_object)->screen_y - 0xFu);
-		queue_sprite_at_depth(&ignored, &depth);
-		OBJECT(current_object)->health = 0x7F;
-		add_to_touchable_list(ignored);
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		OBJECT(current_object)->direction = 0x300u;
-		OBJECT(current_object)->projected_x = OBJECT(object_cursor)->projected_x;
-		OBJECT(current_object)->projected_y = OBJECT(object_cursor)->projected_y;
-		OBJECT(current_object)->z = OBJECT(object_cursor)->z;
-		frame_index = (uint8_t)OBJECT(object_cursor)->spike_panel.frame_index;
-		offset_record = spike_panel_part_1_offsets_ADDRESS + (frame_index * 2u * 2u + frame_index + frame_index);
-		OBJECT(current_object)->projected_x += SPIKE_PANEL_PART_OFFSET(offset_record)->dx;
-		offset_record += 2u;
-		OBJECT(current_object)->projected_y_int += SPIKE_PANEL_PART_OFFSET(offset_record - 0x2u)->dy;
-		OBJECT(current_object)->z_int += SPIKE_PANEL_PART_OFFSET(offset_record - 0x2u)->dz;
-		OBJECT(current_object)->sprite_flags = spike_panel_part_1_sprite_flags[frame_index];
-		OBJECT(current_object)->sprite_frame = spike_panel_part_1_sprites[frame_index];
-		unproject_object(&ignored, &ignored_2, &ignored_3, &cursor);
-		if (OBJECT(object_cursor)->spike_panel.frame_index >= 3)
-			queue_sprite(offset_record);
-		else if ((uint8_t)OBJECT(object_cursor)->spike_panel.frame_index != 5u)
-			queue_sprite_at_previous_floor_2();
-		else
-		{
-			sound_id = 0x25u;
-			play_sound(sound_id, &ignored_4, &ignored_2);
-			bucket = 0u;
-			queue_sprite_in_bucket(bucket);
-		}
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_5);
-		part_2_frame = (uint8_t)OBJECT(object_cursor)->spike_panel.frame_index;
-		offset_record = spike_panel_part_2_offsets_ADDRESS + part_2_frame * 4u;
-		OBJECT(current_object)->sprite_frame = spike_panel_part_2_sprites[part_2_frame];
-		if (part_2_frame != 3u)
-		{
-			OBJECT(current_object)->screen_x += SPIKE_PANEL_SCREEN_OFFSET(offset_record)->dx;
-			OBJECT(current_object)->screen_y += SPIKE_PANEL_SCREEN_OFFSET(offset_record)->dy;
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - 0xFu);
-			queue_sprite_at_depth(&part_2_frame, &depth);
-		}
-		if ((int8_t)part_2_frame >= 5)
-		{
-			OBJECT(current_object)->hitbox_size_x = 0x59u;
-			OBJECT(current_object)->hitbox_size_y = 0x2Au;
-			OBJECT(current_object)->hitbox_offset_x = -0x14;
-		}
-		else
-		{
-			OBJECT(current_object)->hitbox_size_x = 0x4Bu;
-			OBJECT(current_object)->hitbox_size_y = 0x2Au;
-			OBJECT(current_object)->hitbox_offset_x = -5;
-		}
-		OBJECT(current_object)->health = 0x7F;
-		add_to_touchable_list(part_2_frame);
+	if (spike_panel_smashed())
 		return;
-	}
-	count = 0xFu;
-	OBJECT(current_object)->projected_x -= 0x90u;
-	OBJECT(current_object)->projected_y_int -= 0x40u;
-	spawn_debris(chaser_distance, count, cursor);
-	delete_object_and_children(&ignored, &ignored_2, &ignored_3);
+	spike_panel_next_step();
+	spike_panel_draw_head();
+	current_object = current_object->child;
+	spike_panel_draw_first_part();
+	current_object = current_object->child;
+	spike_panel_draw_second_part();
 }
 
-/* Part 4, the plate with the holes: drawn in bucket 0xFF, behind everything, until it is removed off
-   screen. */
+/* The plate with the holes: drawn behind everything until it is removed off screen. */
 void spike_panel_base_draw(void)
 {
-	uint8_t bucket = 0;
-	uint32_t deleted = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	delete_if_off_screen(&deleted, &ignored_2, &ignored_3);
-	if ((uint8_t)deleted != 1u)
-	{
-		bucket = 0xFFu;
-		queue_sprite_in_bucket(bucket);
-		return;
-	}
+	unproject_object();
+	if (!delete_if_off_screen())
+		queue_sprite_in_bucket(255);
 }
 
-/* Part 3, touchable only while the panel's frame_index is 4 or more: at part 1's place 0xD8 back in
-   projected x, kind 0x12, or 0xC from the panel's step 5. */
+/* The hazard box, touchable only while the panel's frame is 4 or more: 216 back in projected x from the
+   first part, a spike panel up to the panel's step 4 and solid from step 5. */
 void spike_panel_hitbox_update(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	current_object = LINKED(current_object, OBJECT(object_cursor)->parent);
-	if (OBJECT(current_object)->spike_panel.frame_index < 4)
+	current_object = object_cursor->parent;
+	if (current_object->spike_panel.frame_index < 4)
 		return;
-	OBJECT(object_cursor)->kind = 0x12u;
-	if (OBJECT(current_object)->spike_panel.step >= 5)
-		OBJECT(object_cursor)->kind = 0xCu;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(object_cursor)->projected_x = OBJECT(current_object)->projected_x;
-	OBJECT(object_cursor)->projected_y = OBJECT(current_object)->projected_y;
-	OBJECT(object_cursor)->z = OBJECT(current_object)->z;
-	OBJECT(object_cursor)->floor_z = OBJECT(current_object)->floor_z;
-	OBJECT(object_cursor)->projected_x -= 0xD8u;
-	current_object = (current_object & ~0xFFFFu) | (uint16_t)object_cursor;
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	OBJECT(current_object)->health = 0x7F;
-	add_to_touchable_list(ignored);
+	object_cursor->kind = current_object->spike_panel.step >= 5 ? 12u : 18u;
+	current_object = current_object->child;
+	object_cursor->projected_x = current_object->projected_x;
+	object_cursor->projected_y = current_object->projected_y;
+	object_cursor->z = current_object->z;
+	object_cursor->floor_z = current_object->floor_z;
+	object_cursor->projected_x -= 216;
+	current_object = object_cursor;
+	unproject_object();
+	current_object->health = 127;
+	add_to_touchable_list();
 }
 
-/* The handler of parts 1 and 2: does nothing, as spike_panel_update moves and draws them. */
+/* The handler of the two solid parts: does nothing, as spike_panel_update moves and draws them. */
 void spike_panel_part_idle(void)
 {
 }
 
-/* The electric pole, closed (sprite 0x67D8): hitbox_size_x 0x19, height 0x53, health 4 (against
-   attacks), kind 5, electric_pole_wait; its three spark pieces get palette 0x83D0, the third a step
-   ahead. */
+/* The electric pole, closed: a box 25 wide and 83 high, health 4 (against attacks), solid,
+   electric_pole_wait; its three spark pieces get their palette, the third a frame ahead. */
 void electric_pole_init(void)
 {
-	OBJECT(current_object)->sprite_frame = 0x67D8u;
-	OBJECT(current_object)->sprite_palette = 0x87F0u;
-	OBJECT(current_object)->hitbox_size_x = 0x19u;
-	OBJECT(current_object)->hitbox_height = 0x53u;
-	OBJECT(current_object)->health = 4;
-	OBJECT(current_object)->kind = 5u;
-	OBJECT(current_object)->handler = electric_pole_wait_ADDRESS;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->sprite_palette = 0x83D0u;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->sprite_frame = 0x6850u;
-	OBJECT(current_object)->sprite_palette = 0x83D0u;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->direction = 0x401u;
-	OBJECT(current_object)->sprite_frame = 0x6850u;
-	OBJECT(current_object)->sprite_palette = 0x83D0u;
+	current_object->sprite_frame = 0x67D8u;
+	current_object->sprite_palette = 0x87F0u;
+	current_object->hitbox_size_x = 25;
+	current_object->hitbox_height = 83;
+	current_object->health = 4;
+	current_object->kind = CONTACT_SOLID;
+	current_object->handler = electric_pole_wait;
+	current_object = current_object->child;
+	current_object->sprite_palette = 0x83D0u;
+	current_object = current_object->child;
+	current_object->sprite_frame = 0x6850u;
+	current_object->sprite_palette = 0x83D0u;
+	current_object = current_object->child;
+	current_object->spark_frame = 1u;
+	current_object->spark_toggle = 4;
+	current_object->sprite_frame = 0x6850u;
+	current_object->sprite_palette = 0x83D0u;
 }
 
-/* Waits closed (electric_pole_update) until the nearest player (face_nearest_player) is within 0x70,
-   then electric_pole_rise. */
+/* Waits closed (electric_pole_update) until the nearest player (face_nearest_player) is within 112, then
+   electric_pole_rise. */
 void electric_pole_wait(void)
 {
-	face_nearest_player(0u, 0u);
-	if (nearest_player_distance > 0x70)
+	face_nearest_player(0u);
+	if (game->nearest_player_distance > 112)
 	{
 		electric_pole_update();
 		return;
 	}
-	OBJECT(current_object)->handler = electric_pole_rise_ADDRESS;
+	current_object->handler = electric_pole_rise;
 	electric_pole_rise();
 }
 
-/* Every other frame the next of electric_pole_rise_frames (through electric_pole_sprites); at step 0xA
-   it is up: projected_y_int - 0xB (draw_offset_y 0xB puts the sprite back) and electric_pole_update
-   takes over. Runs electric_pole_update. */
+/* Every other frame the next of electric_pole_rise_frames (through electric_pole_sprites); at step 10 it is
+   up: projected_y_int 11 higher (draw_offset_y puts the sprite back) and electric_pole_update takes over.
+   Runs electric_pole_update. */
 void electric_pole_rise(void)
 {
-	uint16_t odd_frame = 0;
-
-	OBJECT(current_object)->electric_pole.frame_toggle++;
-	odd_frame = OBJECT(current_object)->electric_pole.frame_toggle & 1u;
-	OBJECT(current_object)->electric_pole.frame_toggle = odd_frame;
-	if (odd_frame == 0u)
+	current_object->explosion.frame_toggle = (current_object->explosion.frame_toggle + 1u) & 1u;
+	if (current_object->explosion.frame_toggle == 0u)
 	{
-		OBJECT(current_object)->electric_pole.frame_index++;
-		OBJECT(current_object)->sprite_frame = electric_pole_sprites[electric_pole_rise_frames[(uint8_t)OBJECT(current_object)->electric_pole.frame_index]];
-		if (OBJECT(current_object)->electric_pole.frame_index >= 0xA)
+		current_object->explosion.frame_index++;
+		current_object->sprite_frame = electric_pole_sprites[electric_pole_rise_frames[(uint8_t)current_object->explosion.frame_index]];
+		if (current_object->explosion.frame_index >= 10)
 		{
-			OBJECT(current_object)->projected_y_int -= 0xBu;
-			OBJECT(current_object)->electric_pole.draw_offset_y = 0xBu;
-			OBJECT(current_object)->handler = electric_pole_update_ADDRESS;
-			electric_pole_update();
-			return;
+			current_object->projected_y_int -= 11;
+			current_object->electric_pole.draw_offset_y = 11;
+			current_object->handler = electric_pole_update;
 		}
 	}
 	electric_pole_update();
 }
 
-/* Explodes (sprite_scale 0x200, explosion_animate, sound 7) when chaser_object comes within 0xF in x or
-   it is touched with health under 4; touched with health 4 or more it becomes kind 0x15. Then
-   electric_pole_draw. */
+/* The pole blows up: explosion_animate at double size, with sound 7. */
+static void electric_pole_explode(void)
+{
+	current_object->sprite_scale = 0x200;
+	current_object->projected_y_int += 11;
+	current_object->explosion.frame_index = 0;
+	current_object->explosion.last_frame = 15;
+	current_object->sprite_palette = 0x9000u;
+	current_object->handler = explosion_animate;
+	current_object->explosion.frame_toggle = 0u;
+	play_sound(SOUND_EXPLOSION);
+}
+
+/* Explodes when chaser_object comes within 15 in x, or it is touched with health under 4; touched with
+   health 4 or more it shocks (CONTACT_ELECTRIC_POLE). Then electric_pole_draw. */
 void electric_pole_update(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	r14 = LINKED(WORK_RAM, chaser_object);
-	distance_xy_to_object(&ignored, &ignored_2);
-	if (distance_to_player_1 <= 0xF)
+	distance_xy_to_object(object_or_first(game->chaser_object));
+	if (game->distance_to_player_1 > 15)
 	{
-		OBJECT(current_object)->sprite_scale = 0x200u;
-		OBJECT(current_object)->projected_y_int += 0xBu;
-		OBJECT(current_object)->electric_pole.frame_index = 0;
-		OBJECT(current_object)->electric_pole.last_frame = 0xF;
-		OBJECT(current_object)->sprite_palette = 0x9000u;
-		OBJECT(current_object)->handler = explosion_animate_ADDRESS;
-		OBJECT(current_object)->electric_pole.frame_toggle = 0u;
-		sound_id = 7u;
-		play_sound(sound_id, &ignored_2, &ignored_3);
-		return;
+		if ((current_object->flags & FLAG_TOUCHED) == 0u)
+		{
+			electric_pole_draw();
+			return;
+		}
+		if (current_object->health >= 4)
+		{
+			current_object->kind = CONTACT_ELECTRIC_POLE;
+			electric_pole_draw();
+			return;
+		}
 	}
-	if ((OBJECT(current_object)->flags & 4u) == 0u)
-	{
-		electric_pole_draw();
-		return;
-	}
-	if (OBJECT(current_object)->health >= 4)
-	{
-		OBJECT(current_object)->kind = 0x15u;
-		electric_pole_draw();
-		return;
-	}
-	OBJECT(current_object)->sprite_scale = 0x200u;
-	OBJECT(current_object)->projected_y_int += 0xBu;
-	OBJECT(current_object)->electric_pole.frame_index = 0;
-	OBJECT(current_object)->electric_pole.last_frame = 0xF;
-	OBJECT(current_object)->sprite_palette = 0x9000u;
-	OBJECT(current_object)->handler = explosion_animate_ADDRESS;
-	OBJECT(current_object)->electric_pole.frame_toggle = 0u;
-	sound_id = 7u;
-	play_sound(sound_id, &ignored_2, &ignored_3);
+	electric_pole_explode();
 }
 
-/* Drawn draw_offset_y lower unless removed off screen. Rising (frame_index under 0xA) it shows the
-   charging spark and is touchable from frame 2 on; risen, it is touchable and the front spark and two
-   side sparks step through their 7 frames every other frame. */
+/* The current spark: every other frame the next of its 7 frames. */
+static void electric_pole_spark_step(const uint16_t *sprites)
+{
+	current_object->spark_toggle = (current_object->spark_toggle + 1u) & 1u;
+	if (current_object->spark_toggle != 0u)
+		return;
+	current_object->spark_frame++;
+	if ((int8_t)current_object->spark_frame > 6)
+		current_object->spark_frame = 0u;
+	current_object->sprite_frame = sprites[current_object->spark_frame];
+}
+
+/* Drawn draw_offset_y lower unless removed off screen. Rising (frame index under 10) it shows the charging
+   spark and is touchable from frame 2 on; risen, it is touchable and the front spark and two side sparks
+   step through their 7 frames every other frame. */
 void electric_pole_draw(void)
 {
-	uint32_t charging_spark_y = 0, deleted = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, spark_y = 0;
-	uint8_t front_odd_frame = 0, side_odd_frame = 0;
-
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	delete_if_off_screen(&deleted, &ignored_2, &ignored_3);
-	if ((uint8_t)deleted == 1u)
+	unproject_object();
+	if (delete_if_off_screen())
 		return;
-	OBJECT(current_object)->screen_y += OBJECT(current_object)->electric_pole.draw_offset_y;
-	queue_sprite(0u);
-	if (OBJECT(object_cursor)->electric_pole.frame_index_word < 0xA)
+	current_object->screen_y += current_object->electric_pole.draw_offset_y;
+	queue_sprite();
+	if (object_cursor->explosion.frame_index_word < 10)
 	{
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		if (OBJECT(object_cursor)->electric_pole.frame_index < 2)
+		current_object = current_object->child;
+		if (object_cursor->explosion.frame_index < 2)
 			return;
-		OBJECT(current_object)->sprite_frame = electric_pole_side_spark_sprites[(uint8_t)OBJECT(object_cursor)->electric_pole.frame_index - 2u];
-		OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-		charging_spark_y = (uint16_t)OBJECT(object_cursor)->screen_y;
-		OBJECT(current_object)->screen_y = charging_spark_y;
-		charging_spark_y++;
-		queue_sprite_at_depth(&ignored, &charging_spark_y);
+		current_object->sprite_frame = electric_pole_side_spark_sprites[(uint8_t)object_cursor->explosion.frame_index - 2u];
+		current_object->screen_x = object_cursor->screen_x;
+		current_object->screen_y = object_cursor->screen_y;
+		queue_sprite_at_depth((uint16_t)object_cursor->screen_y + 1u);
 		current_object = object_cursor;
-		add_to_touchable_list(ignored);
+		add_to_touchable_list();
 		return;
 	}
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->direction_high++;
-	front_odd_frame = OBJECT(current_object)->direction_high & 1u;
-	OBJECT(current_object)->direction_high = front_odd_frame;
-	if (front_odd_frame == 0u)
+
+	/* the front spark, then the two at its sides */
+	current_object = current_object->child;
+	electric_pole_spark_step(electric_pole_front_spark_sprites);
+	current_object->screen_x = object_cursor->screen_x;
+	current_object->screen_y = object_cursor->screen_y - 10;
+	queue_sprite_at_depth((uint16_t)(object_cursor->screen_y - 10u) + 11u);
+	for (int side = 1; side >= 0; side--)
 	{
-		OBJECT(current_object)->direction_low++;
-		if ((int8_t)OBJECT(current_object)->direction_low > 6)
-			OBJECT(current_object)->direction = 0u;
-		OBJECT(current_object)->sprite_frame = electric_pole_front_spark_sprites[OBJECT(current_object)->direction_low];
+		current_object = current_object->child;
+		electric_pole_spark_step(electric_pole_side_spark_sprites);
+		current_object->screen_x = object_cursor->screen_x;
+		current_object->screen_x += electric_pole_side_spark_offsets_x[side];
+		current_object->screen_y = object_cursor->screen_y - 16;
+		queue_sprite_at_depth((uint16_t)(object_cursor->screen_y - 16u) + 17u);
 	}
-	OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-	spark_y = (uint16_t)(OBJECT(object_cursor)->screen_y - 0xAu);
-	OBJECT(current_object)->screen_y = spark_y;
-	spark_y += 0xBu;
-	queue_sprite_at_depth(&ignored, &spark_y);
-	r14 = 2u;
-	do
-	{
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		OBJECT(current_object)->direction_high++;
-		side_odd_frame = OBJECT(current_object)->direction_high & 1u;
-		OBJECT(current_object)->direction_high = side_odd_frame;
-		if (side_odd_frame == 0u)
-		{
-			OBJECT(current_object)->direction_low++;
-			if ((int8_t)OBJECT(current_object)->direction_low > 6)
-				OBJECT(current_object)->direction = 0u;
-			OBJECT(current_object)->sprite_frame = electric_pole_side_spark_sprites[OBJECT(current_object)->direction_low];
-		}
-		OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-		OBJECT(current_object)->screen_x += electric_pole_side_spark_offsets_x[r14 - 1u];
-		spark_y = (uint16_t)(OBJECT(object_cursor)->screen_y - 0x10u);
-		OBJECT(current_object)->screen_y = spark_y;
-		spark_y += 0x11u;
-		queue_sprite_at_depth(&ignored, &spark_y);
-		r14 = r14 - 1u;
-	} while (r14 != 0u);
 	current_object = object_cursor;
-	add_to_touchable_list(ignored);
+	add_to_touchable_list();
 }
 
-/* The crate (0x6968, box hitbox, kind 0x20, push_crate_update) and its stop post with a top piece
-   (spawn_object_with_pieces 2, push_crate_stop_post_update), set back post_distance * (0x22, 0x11) +
-   (0x11, 0x1D). child, which held the crate's own piece, now points at the post. */
+/* push_crate.break_frame of the broken crate */
+enum
+{
+	CRATE_BROKEN = 2
+};
+
+/* The crate (box hitbox, push_crate_update) and its stop post with a top piece (push_crate_stop_post_update),
+   set back from it post_distance * (34, 17) + (17, 29). The crate's child, which was its own piece, now is
+   the post. */
 void push_crate_init(void)
 {
-	uint16_t post_distance = 0;
-	uint32_t block = 0, free_count = 0, ignored = 0, ignored_2 = 0, object = 0;
-
-	OBJECT(current_object)->sprite_frame = 0x6968u;
-	OBJECT(current_object)->sprite_palette = 0x9D0u;
-	OBJECT(current_object)->flags |= 2u;
-	OBJECT(current_object)->hitbox_size_x = 0x40u;
-	OBJECT(current_object)->hitbox_size_y = 0x4Bu;
-	OBJECT(current_object)->hitbox_offset_x = -9;
-	OBJECT(current_object)->hitbox_offset_y = -0x42;
-	OBJECT(current_object)->hitbox_height = 0x20u;
-	OBJECT(current_object)->kind = 0x20u;
-	OBJECT(current_object)->push_crate.frame_count = 0x12Cu;
-	OBJECT(current_object)->handler = push_crate_update_ADDRESS;
-	spawn_count = 2u;
-	spawn_object_with_pieces(0x011203u, &ignored, &ignored_2, &free_count, &object, &block);
-	OBJECT(object_cursor)->child = object;
-	copy_position_to(object);
-	post_distance = OBJECT(object_cursor)->push_crate.post_distance;
-	OBJECT(object)->projected_x -= post_distance * 0x22u + 0x11u;
-	OBJECT(object)->projected_y_int -= post_distance * 0x11u + 0x1Du;
-	OBJECT(object)->sprite_frame = 0x73B0u;
-	OBJECT(object)->sprite_palette = 0x89E0u;
-	OBJECT(object)->handler = push_crate_stop_post_update_ADDRESS;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_frame = 0x73B0u;
-	OBJECT(object)->sprite_palette = 0x89E0u;
+	current_object->sprite_frame = 0x6968u;
+	current_object->sprite_palette = 0x9D0u;
+	current_object->flags |= FLAG_BOX;
+	current_object->hitbox_size_x = 64;
+	current_object->hitbox_size_y = 75;
+	current_object->hitbox_offset_x = -9;
+	current_object->hitbox_offset_y = -66;
+	current_object->hitbox_height = 32;
+	current_object->kind = CONTACT_CRATE;
+	current_object->push_crate.frame_count = 300;
+	current_object->handler = push_crate_update;
+	game->spawn_count = 2u;
+	struct object *post = spawn_object_with_pieces(NULL);
+	object_cursor->child = post;
+	copy_position_to(post);
+	const uint16_t post_distance = object_cursor->post_distance;
+	post->projected_x -= post_distance * 34u + 17u;
+	post->projected_y_int -= post_distance * 17u + 29u;
+	post->sprite_frame = 0x73B0u;
+	post->sprite_palette = 0x89E0u;
+	post->handler = push_crate_stop_post_update;
+	struct object *top = post->child;
+	top->sprite_frame = 0x73B0u;
+	top->sprite_palette = 0x89E0u;
 }
 
-/* chaser_object within 3 in y, or a touch by an attacking object (flag 0x40): push_crate_break. Touched
-   by an object whose (direction + 0x40) / 0x40 - 1 equals push_quadrant, unless stopped: speed along
+/* chaser_object within 3 in y, or a touch by an attacking object, breaks it (push_crate_break). Touched by
+   an object whose direction matches push_quadrant, unless stopped: speed along
    push_crate_push_angles[push_quadrant] at the toucher's speed. Then push_crate_move. */
 void push_crate_update(void)
 {
-	uint32_t direction = 0, distance_y = 0, ignored = 0, object = 0, speed = 0, speed_x = 0, speed_y = 0;
+	const int16_t distance_y = distance_xy_to_object(object_or_first(game->chaser_object)).y;
+	if (distance_y <= 3
+	    || ((current_object->flags & FLAG_TOUCHED) != 0u && (current_object->touched_by->flags & FLAG_ATTACKING) != 0u))
+	{
+		current_object->speed_x = 0;
+		current_object->speed_y = 0;
+		current_object->handler = push_crate_break;
+		push_crate_break();
+		return;
+	}
+	if ((current_object->flags & FLAG_TOUCHED) != 0u && current_object->push_crate.stopped == 0u)
+	{
+		const struct object *toucher = object_or_first(current_object->touched_by);
 
-	r14 = LINKED(WORK_RAM, chaser_object);
-	distance_xy_to_object(&ignored, &distance_y);
-	if ((int16_t)distance_y <= 3)
-	{
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		OBJECT(current_object)->handler = push_crate_break_ADDRESS;
-		push_crate_break();
-		return;
+		if (current_object->push_quadrant == (int16_t)(toucher->direction + 64u) / 64 - 1)
+			direction_to_speed((uint32_t)toucher->speed >> 16, push_crate_push_angles[current_object->push_quadrant],
+			                   &current_object->speed_x, &current_object->speed_y);
 	}
-	if ((OBJECT(current_object)->flags & 4u) == 0u)
-	{
-		push_crate_move(0u, 0u, 0u);
-		return;
-	}
-	object = LINKED(WORK_RAM, OBJECT(current_object)->touched_by);
-	if ((OBJECT(object)->flags & 0x40u) != 0u)
-	{
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		OBJECT(current_object)->handler = push_crate_break_ADDRESS;
-		push_crate_break();
-		return;
-	}
-	if (OBJECT(current_object)->push_crate.stopped != 0u || OBJECT(current_object)->push_crate.push_quadrant != (uint16_t)((int16_t)(OBJECT(object)->direction + 0x40u) / 0x40 - 1u))
-	{
-		push_crate_move(0u, 0u, 0u);
-		return;
-	}
-	direction = push_crate_push_angles[OBJECT(current_object)->push_crate.push_quadrant];
-	speed = (uint32_t)OBJECT(object)->speed >> 16;
-	direction_to_speed(speed, &direction, &speed_x, &speed_y);
-	OBJECT(current_object)->speed_x = speed_x;
-	OBJECT(current_object)->speed_y = speed_y;
-	push_crate_move(0u, 0u, 0u);
+	push_crate_move();
 }
 
-/* Every other frame the next of push_crate_break_sprites; at the last (2) push_crate_move takes over,
-   after push_crate_release_all_rings when ring_count is above 0. Then push_crate_move. */
+/* Every other frame the next of push_crate_break_sprites; at the last every ring the crate still holds is
+   released and push_crate_move takes over. Then push_crate_move. */
 void push_crate_break(void)
 {
-	uint32_t allocated = 0, break_frame = 0, random_value = 0, ring = 0;
-	uint16_t odd_frame = 0;
-
-	OBJECT(current_object)->push_crate.frame_count++;
-	odd_frame = OBJECT(current_object)->push_crate.frame_count & 1u;
-	OBJECT(current_object)->push_crate.frame_count = odd_frame;
-	if (odd_frame == 0u)
+	current_object->push_crate.frame_count = (current_object->push_crate.frame_count + 1u) & 1u;
+	if (current_object->push_crate.frame_count == 0u)
 	{
-		OBJECT(current_object)->push_crate.break_frame++;
-		break_frame = OBJECT(current_object)->push_crate.break_frame;
-		OBJECT(current_object)->sprite_frame = push_crate_break_sprites[break_frame];
-		if (break_frame == 2u)
+		const uint8_t break_frame = ++current_object->push_crate.break_frame;
+
+		current_object->sprite_frame = push_crate_break_sprites[break_frame];
+		if (break_frame == CRATE_BROKEN)
 		{
-			OBJECT(current_object)->handler = push_crate_move_ADDRESS;
-			if (OBJECT(current_object)->push_crate.ring_count > 0)
+			current_object->handler = push_crate_move;
+			if (current_object->push_crate_ring_count > 0)
 			{
-				push_crate_release_all_rings(&allocated, &random_value, &ring);
-				push_crate_move(allocated, random_value, ring);
-				return;
+				game->rings_to_release = current_object->push_crate_ring_count;
+				push_crate_release_rings();
 			}
 		}
 	}
-	push_crate_move(0u, 0u, 0u);
+	push_crate_move();
 }
 
-/* Moves, removed off screen. Whole: touchable, drawn at screen_y - 0xD, and while speed_x is not 0 a
-   ring (push_crate_release_rings) each time ring_timer runs out (reloaded with 0x10) while ring_count
-   lasts. Broken: drawn in bucket 0xFF, under everything. */
-void push_crate_move(uint32_t cursor, uint32_t random_value, uint32_t ring)
+/* Moves, removed off screen. Whole: touchable, drawn 13 up, and while it slides in x a ring each time
+   ring_timer runs out (every 17 frames) while ring_count lasts. Broken: drawn under everything. */
+void push_crate_move(void)
 {
-	uint32_t deleted = 0, depth = 0, ignored = 0, ignored_2 = 0, slope_height = 0;
-	uint16_t ring_delay = 0;
-
-	move_object_projected(&ignored, &ignored_2, &slope_height, &cursor);
-	delete_if_off_screen(&deleted, &ignored_2, &slope_height);
-	if ((uint8_t)deleted == 1u)
+	move_object_projected();
+	if (delete_if_off_screen())
 		return;
-	if (OBJECT(current_object)->push_crate.break_frame != 2u)
+	if (current_object->push_crate.break_frame == CRATE_BROKEN)
 	{
-		OBJECT(current_object)->health = 0x7F;
-		add_to_touchable_list(deleted);
-		depth = (uint16_t)(OBJECT(current_object)->screen_y - 0xDu);
-		queue_sprite_at_depth(&ignored, &depth);
-		if ((uint32_t)OBJECT(current_object)->speed_x != 0u)
-		{
-			ring_delay = OBJECT(current_object)->push_crate.ring_timer - 1u;
-			OBJECT(current_object)->push_crate.ring_timer = ring_delay;
-			if ((int16_t)ring_delay < 0 && OBJECT(current_object)->push_crate.ring_count > 0)
-			{
-				OBJECT(current_object)->push_crate.ring_count--;
-				OBJECT(current_object)->push_crate.ring_timer = 0x10;
-				rings_to_release = 1u;
-				push_crate_release_rings(slope_height, &cursor, &random_value, &ring);
-			}
-		}
+		queue_sprite_in_bucket(255);
+		return;
 	}
-	else
+	current_object->health = 127;
+	add_to_touchable_list();
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y - 13u));
+	if (current_object->speed_x != 0 && --current_object->push_crate.ring_timer < 0
+	    && current_object->push_crate_ring_count > 0)
 	{
-		deleted = (uint16_t)(deleted + 0xFFu);
-		queue_sprite_in_bucket(deleted);
+		current_object->push_crate_ring_count--;
+		current_object->push_crate.ring_timer = 16;
+		game->rings_to_release = 1u;
+		push_crate_release_rings();
 	}
 }
 
-/* The stop post: when its crate (parent) comes within 0x33 in y, the crate stops for good (stopped,
-   speeds 0). Draws the post (queue_sprite) and its top piece 0xF higher, at screen_y + 0x11. */
+/* The stop post: when its crate (parent) comes within 51 in y, the crate stops for good. Draws the post and
+   its top piece 15 higher, sorted 17 in front. */
 void push_crate_stop_post_update(void)
 {
-	uint16_t offset_x = 0, offset_y = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
-
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	r14 = LINKED(WORK_RAM, OBJECT(current_object)->parent);
-	distance_xy_to_object(&ignored, &ignored_5);
-	if (distance_to_player_2 <= 0x33)
+	unproject_object();
+	struct object *crate = current_object->parent;
+	distance_xy_to_object(crate);
+	if (game->distance_to_player_2 <= 51)
 	{
-		OBJECT(r14)->push_crate.stopped = 1u;
-		OBJECT(r14)->speed_x = 0;
-		OBJECT(r14)->speed_y = 0;
+		crate->push_crate.stopped = 1u;
+		crate->speed_x = 0;
+		crate->speed_y = 0;
 	}
-	queue_sprite(ignored_5);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	offset_x = 0u;
-	offset_y = 0xFFF1u;
-	place_sprite_near_cursor(offset_x, offset_y);
-	depth = (uint16_t)(OBJECT(current_object)->screen_y + 0x11u);
-	queue_sprite_at_depth(&ignored, &depth);
+	queue_sprite();
+	current_object = current_object->child;
+	place_sprite_near_cursor(0, -15);
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y + 17u));
 }
 
-/* rings_to_release = ring_count, then push_crate_release_rings: every ring the crate still holds. */
-void push_crate_release_all_rings(uint32_t *p_allocated, uint32_t *p_random_value, uint32_t *p_ring)
+/* Drops rings_to_release rings behind the crate, opposite its push_quadrant, with no flip and no random
+   spread. */
+void push_crate_release_rings(void)
 {
-	rings_to_release = OBJECT(current_object)->push_crate.ring_count;
-	push_crate_release_rings(0u, p_allocated, p_random_value, p_ring);
+	game->released_ring_angle = push_crate_push_angles[(current_object->push_quadrant + 2u) & 3u];
+	game->released_ring_flip = 0u;
+	game->released_rings_random = 0u;
+	drop_rings();
 }
 
-/* drop_rings rings_to_release rings behind the crate: released_ring_angle =
-   push_crate_push_angles[(push_quadrant + 2) & 3], no flip, no random spread. */
-void push_crate_release_rings(uint32_t seed, uint32_t *p_allocated, uint32_t *p_random_value, uint32_t *p_ring)
-{
-	uint32_t opposite_quadrant = 0;
-
-	opposite_quadrant = OBJECT(current_object)->push_crate.push_quadrant;
-	opposite_quadrant = (uint8_t)(opposite_quadrant + 2u);
-	released_ring_angle = push_crate_push_angles[opposite_quadrant & 3u];
-	released_ring_flip = 0u;
-	released_rings_random = 0u;
-	drop_rings(seed, p_allocated, p_random_value, p_ring);
-}
-
-/* The blue stone panel (sprite 0x9278, palette 0x91F0): box 7 x 0x40, height 0x64, kind 5,
-   breakable_panel_wait. Its piece is the arch outline (0x9308) whose palette draw_breakable_panel
-   cycles. */
+/* The blue stone panel: a box 7 x 64, 100 high, solid, breakable_panel_wait. Its piece is the arch outline
+   whose palette draw_breakable_panel cycles. */
 void breakable_panel_init(void)
 {
-	OBJECT(current_object)->sprite_frame = 0x9278u;
-	OBJECT(current_object)->sprite_palette = 0x91F0u;
-	OBJECT(current_object)->flags |= 2u;
-	OBJECT(current_object)->hitbox_size_x = 7u;
-	OBJECT(current_object)->hitbox_size_y = 0x40u;
-	OBJECT(current_object)->hitbox_offset_x = -4;
-	OBJECT(current_object)->hitbox_offset_y = -0x28;
-	OBJECT(current_object)->hitbox_height = 0x64u;
-	OBJECT(current_object)->kind = 5u;
-	OBJECT(current_object)->handler = breakable_panel_wait_ADDRESS;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->sprite_frame = 0x9308u;
-	OBJECT(current_object)->sprite_palette = 0x9200u;
+	current_object->sprite_frame = 0x9278u;
+	current_object->sprite_palette = 0x91F0u;
+	current_object->flags |= FLAG_BOX;
+	current_object->hitbox_size_x = 7u;
+	current_object->hitbox_size_y = 64;
+	current_object->hitbox_offset_x = -4;
+	current_object->hitbox_offset_y = -40;
+	current_object->hitbox_height = 100;
+	current_object->kind = CONTACT_SOLID;
+	current_object->handler = breakable_panel_wait;
+	current_object = current_object->child;
+	current_object->sprite_frame = 0x9308u;
+	current_object->sprite_palette = 0x9200u;
 }
 
-/* Once touched by an attacking object (flag 0x40 of touched_by): drop_rings spawn_arg_2 rings at angle
-   spawn_arg_1, spread at random, and breakable_panel_break. Until then draw_breakable_panel. */
+/* Once touched by an attacking object: spawn_arg_2 rings spread at random around angle spawn_arg_1, and
+   breakable_panel_break. Until then draw_breakable_panel. */
 void breakable_panel_wait(void)
 {
-	uint32_t allocated = 0, random_value = 0, ring = 0;
-
-	if ((OBJECT(current_object)->flags & 4u) == 0u || (OBJECT(LINKED(WORK_RAM, OBJECT(current_object)->touched_by))->flags & 0x40u) == 0u)
+	if ((current_object->flags & FLAG_TOUCHED) == 0u || (current_object->touched_by->flags & FLAG_ATTACKING) == 0u)
 	{
 		draw_breakable_panel();
 		return;
 	}
-	released_ring_flip = 0u;
-	released_rings_random = 1u;
-	released_ring_angle = OBJECT(current_object)->spawn_arg_1;
-	rings_to_release = OBJECT(current_object)->spawn_arg_2;
-	drop_rings(0u, &allocated, &random_value, &ring);
-	OBJECT(current_object)->handler = breakable_panel_break_ADDRESS;
+	game->released_ring_flip = 0u;
+	game->released_rings_random = 1u;
+	game->released_ring_angle = current_object->spawn_arg_1;
+	game->rings_to_release = current_object->spawn_arg_2;
+	drop_rings();
+	current_object->handler = breakable_panel_break;
 	breakable_panel_break();
 }
 
-/* Plays breakable_panel_break_frames 0-0x10, one every 3 frames (frame_timer), as the panel cracks open
-   to an arched doorway; then only draw_breakable_panel. Drawn every frame. */
+/* Plays the 17 breakable_panel_break_frames, one every 3 frames, as the panel cracks open to an arched
+   doorway; then only draw_breakable_panel. Drawn every frame. */
 void breakable_panel_break(void)
 {
-	uint16_t frame_timer = 0;
-
-	frame_timer = OBJECT(current_object)->breakable_panel.frame_timer;
-	OBJECT(current_object)->breakable_panel.frame_timer = frame_timer - 1u;
-	if (frame_timer == 0u)
+	if (current_object->breakable_panel.frame_timer-- == 0u)
 	{
-		OBJECT(current_object)->sprite_frame = breakable_panel_break_frames[(uint8_t)OBJECT(current_object)->breakable_panel.frame_index];
-		OBJECT(current_object)->breakable_panel.frame_timer = 2u;
-		OBJECT(current_object)->breakable_panel.frame_index++;
-		if (OBJECT(current_object)->breakable_panel.frame_index > 0x10)
-		{
-			OBJECT(current_object)->handler = draw_breakable_panel_ADDRESS;
-			draw_breakable_panel();
-			return;
-		}
+		current_object->sprite_frame = breakable_panel_break_frames[(uint8_t)current_object->breakable_panel.frame_index];
+		current_object->breakable_panel.frame_timer = 2u;
+		current_object->breakable_panel.frame_index++;
+		if (current_object->breakable_panel.frame_index > 16)
+			current_object->handler = draw_breakable_panel;
 	}
 	draw_breakable_panel();
 }
 
-/* Drawn at screen_y - 0x20 and touchable, even open; removed off screen. Unbroken, its outline piece is
-   drawn at screen_y - 0x19 and its palette steps through breakable_panel_glow_steps every 3 frames,
-   pausing midway and at the end. */
+/* Drawn 32 up and touchable, even open; removed off screen. Unbroken, its outline piece is drawn 25 up and
+   its palette steps through breakable_panel_glow_steps every 3 frames, pausing midway and at the end. */
 void draw_breakable_panel(void)
 {
-	uint16_t offset_x = 0, offset_y = 0;
-	uint32_t deleted = 0, depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-	uint16_t direction = 0;
+	unproject_object();
+	if (delete_if_off_screen())
+		return;
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y - 32u));
+	add_to_touchable_list();
+	if (current_object->breakable_panel.frame_index != 0)
+		return;
 
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	delete_if_off_screen(&deleted, &ignored_2, &ignored_3);
-	if ((uint8_t)deleted != 0u)
-		return;
-	depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x20u);
-	queue_sprite_at_depth(&ignored, &depth);
-	add_to_touchable_list(ignored);
-	if ((uint8_t)OBJECT(current_object)->draw_breakable_panel.frame_index != 0u)
-		return;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	direction = OBJECT(current_object)->direction;
-	OBJECT(current_object)->direction = direction - 1u;
-	if (direction != 0u)
+	/* the outline glows: each colour of its steps for its time */
+	current_object = current_object->child;
+	if (current_object->breakable_panel_outline.glow_timer-- == 0u)
 	{
-		offset_x = 0u;
-		offset_y = 0u;
-		place_sprite_near_cursor(offset_x, offset_y);
-		depth = (uint16_t)(OBJECT(object_cursor)->screen_y - 0x19u);
-		queue_sprite_at_depth(&ignored, &depth);
-		return;
+		current_object->sprite_palette = breakable_panel_glow_palettes[breakable_panel_glow_steps[(uint8_t)current_object->breakable_panel_outline.glow_step]];
+		current_object->breakable_panel_outline.glow_timer = 2u;
+		current_object->breakable_panel_outline.glow_step++;
+		if (current_object->breakable_panel_outline.glow_step == 15)
+			current_object->breakable_panel_outline.glow_timer = 15;
+		if (current_object->breakable_panel_outline.glow_step > 28)
+		{
+			current_object->breakable_panel_outline.glow_timer = 30;
+			current_object->breakable_panel_outline.glow_step = 0;
+		}
 	}
-	OBJECT(current_object)->sprite_palette = breakable_panel_glow_palettes[breakable_panel_glow_steps[(uint8_t)OBJECT(current_object)->piece_frame]];
-	OBJECT(current_object)->direction = 2u;
-	OBJECT(current_object)->piece_frame++;
-	if ((uint8_t)OBJECT(current_object)->piece_frame == 0xFu)
-		OBJECT(current_object)->direction = 0xFu;
-	if (OBJECT(current_object)->piece_frame <= 0x1C)
-	{
-		offset_x = 0u;
-		offset_y = 0u;
-		place_sprite_near_cursor(offset_x, offset_y);
-		depth = (uint16_t)(OBJECT(object_cursor)->screen_y - 0x19u);
-		queue_sprite_at_depth(&ignored, &depth);
-		return;
-	}
-	OBJECT(current_object)->direction = 0x1Eu;
-	OBJECT(current_object)->piece_frame = 0;
-	offset_x = 0u;
-	offset_y = 0u;
-	place_sprite_near_cursor(offset_x, offset_y);
-	depth = (uint16_t)(OBJECT(object_cursor)->screen_y - 0x19u);
-	queue_sprite_at_depth(&ignored, &depth);
+	place_sprite_near_cursor(0u, 0u);
+	queue_sprite_at_depth((uint16_t)(object_cursor->screen_y - 25u));
 }
 
-/* A stone floor block of the stage 3 finale: its kind (sprite_frame, kept in speed_x_int) gives from
-   stage_03_floor_block_kinds its sprite offsets, a depth offset (speed_y_fraction), the animation and
-   which stage_03_floor_block_falls byte it waits for (speed_x_fraction). Clears both bytes; z 0. */
+/* A stone floor block of the stage 3 finale: its kind (the spawn's sprite_frame) gives
+   its sprite offsets, a depth offset, the animation and which
+   stage_03_floor_block_falls mark it waits for. Clears both marks. */
 void stage_03_floor_block_start(void)
 {
-	uint32_t block_kind = 0, ignored = 0, ignored_2 = 0, kind_entry = 0, kind_record = 0;
-
-	block_kind = OBJECT(current_object)->sprite_frame;
-	OBJECT(current_object)->speed_x_int = block_kind;
-	kind_entry = stage_03_floor_block_kinds_ADDRESS + block_kind * 4u;
-	kind_record = STAGE_03_FLOOR_BLOCK_KIND(kind_entry)->shape + stage_03_floor_block_kinds_ADDRESS;
-	OBJECT(current_object)->sprite_offset_x = STAGE_03_FLOOR_BLOCK_SHAPE(kind_record)->sprite_offset_x;
-	kind_record++;
-	OBJECT(current_object)->sprite_offset_y = STAGE_03_FLOOR_BLOCK_SHAPE(kind_record - 0x1u)->sprite_offset_y;
-	kind_record++;
-	OBJECT(current_object)->speed_y_fraction = STAGE_03_FLOOR_BLOCK_SHAPE(kind_record - 0x2u)->depth_offset;
-	OBJECT(current_object)->animation = kind_record + 2u;
-	OBJECT(current_object)->speed_x_fraction = STAGE_03_FLOOR_BLOCK_KIND(kind_entry)->fall_flag;
-	OBJECT(current_object)->sprite_flags = 0x1004u;
-	OBJECT(current_object)->sprite_palette = 0x9040u;
-	OBJECT(current_object)->handler = stage_03_floor_block_update_ADDRESS;
-	OBJECT(current_object)->hitbox_size_x = 0x10u;
-	OBJECT(current_object)->hitbox_size_y = 0x10u;
-	OBJECT(current_object)->speed_z = 0;
-	OBJECT(current_object)->flags = 2u;
-	stage_03_floor_block_falls[0] = 0u;
-	stage_03_floor_block_falls_1 = 0u;
-	OBJECT(current_object)->sprite_frame = STAGE_03_FLOOR_BLOCK_ANIMATION(OBJECT(current_object)->animation)->first_frame;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_speed = 8u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->z = 0;
-	project_object(&ignored, &ignored_2);
+	const uint32_t block_kind = current_object->sprite_frame;
+	current_object->stage_03_floor_block.kind = block_kind;
+	const struct stage_03_floor_block_kind *kind = &stage_03_floor_block_kinds[block_kind];
+	const struct stage_03_floor_block_shape *shape = record_at(stage_03_floor_block_kinds_data, kind->shape);
+	current_object->sprite_offset_x = shape->sprite_offset_x;
+	current_object->sprite_offset_y = shape->sprite_offset_y;
+	current_object->stage_03_floor_block.depth_offset = shape->depth_offset;
+	/* its animation follows the shape */
+	const struct stage_03_floor_block_animation *animation = (const void *)(shape + 1);
+	current_object->animation = (const void *)animation;
+	current_object->stage_03_floor_block.fall_mark = kind->fall_flag;
+	current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED | SPRITE_ANCHOR_FEET;
+	current_object->sprite_palette = 0x9040u;
+	current_object->handler = stage_03_floor_block_update;
+	current_object->hitbox_size_x = 16;
+	current_object->hitbox_size_y = 16;
+	current_object->speed_z = 0;
+	current_object->flags = FLAG_BOX;
+	game->stage_03_floor_block_falls[0] = 0u;
+	game->stage_03_floor_block_falls[1] = 0u;
+	current_object->sprite_frame = animation->first_frame;
+	current_object->animation_frame = 0u;
+	current_object->animation_speed = 8;
+	current_object->animation_timer = 0;
+	current_object->z = 0;
+	project_object();
 }
 
-/* Waits until its stage_03_floor_block_falls byte is set, then falls (speed_z + 0x1000 a frame), kinds
-   0-3 dropping their sprite offsets, and plays its crumble animation once. Drawn at screen_y - the depth
-   offset - sprite_offset_y; removed below screen y 0x158. */
+/* A floor block of the finale on the screen: drawn, or removed below screen y 344. */
+static void stage_03_floor_block_draw(void)
+{
+	update_screen_position();
+	if (current_object->screen_y >= 344)
+	{
+		delete_current_object();
+		return;
+	}
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y - current_object->stage_03_floor_block.depth_offset - current_object->sprite_offset_y));
+}
+
+/* Waits until its stage_03_floor_block_falls mark is set, then falls with gravity, kinds 0 to 3 losing
+   their sprite offsets, and plays its crumble animation once. Removed below screen y 344. */
 void stage_03_floor_block_update(void)
 {
-	uint32_t at_last_step = 0, depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	if (stage_03_floor_block_falls[OBJECT(current_object)->speed_x_fraction] == 0u)
+	if (game->stage_03_floor_block_falls[current_object->stage_03_floor_block.fall_mark] != 0u)
 	{
-		update_screen_position(&ignored_3, &ignored);
-		if (OBJECT(current_object)->screen_y < 0x158)
+		current_object->speed_z += 0x1000u;
+		current_object->z += current_object->speed_z;
+		if (current_object->stage_03_floor_block.kind < 4)
 		{
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->speed_y_fraction - OBJECT(current_object)->sprite_offset_y);
-			queue_sprite_at_depth(&ignored_3, &depth);
-			return;
+			current_object->sprite_offset_x = 0;
+			current_object->sprite_offset_y = 0;
 		}
-		delete_current_object();
-		return;
+		if (current_object->animation_speed >= 0 && animate().at_last_step)
+			current_object->animation_speed = -1;
 	}
-	OBJECT(current_object)->speed_z += 0x1000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	if (OBJECT(current_object)->speed_x_int < 4)
-	{
-		OBJECT(current_object)->sprite_offset_x = 0;
-		OBJECT(current_object)->sprite_offset_y = 0;
-	}
-	if ((int8_t)OBJECT(current_object)->animation_speed < 0)
-	{
-		update_screen_position(&ignored_3, &ignored);
-		if (OBJECT(current_object)->screen_y < 0x158)
-		{
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->speed_y_fraction - OBJECT(current_object)->sprite_offset_y);
-			queue_sprite_at_depth(&ignored_3, &depth);
-			return;
-		}
-		delete_current_object();
-		return;
-	}
-	animate(&ignored, &ignored_2, &at_last_step);
-	if ((uint8_t)at_last_step == 0u)
-	{
-		update_screen_position(&ignored_3, &ignored);
-		if (OBJECT(current_object)->screen_y < 0x158)
-		{
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->speed_y_fraction - OBJECT(current_object)->sprite_offset_y);
-			queue_sprite_at_depth(&ignored_3, &depth);
-			return;
-		}
-		delete_current_object();
-		return;
-	}
-	OBJECT(current_object)->animation_speed = 0xFFu;
-	update_screen_position(&ignored_3, &ignored);
-	if (OBJECT(current_object)->screen_y < 0x158)
-	{
-		depth = (uint16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->speed_y_fraction - OBJECT(current_object)->sprite_offset_y);
-		queue_sprite_at_depth(&ignored_3, &depth);
-		return;
-	}
-	delete_current_object();
+	stage_03_floor_block_draw();
 }
 
-/* Builds a spiked roller of kind sprite_frame (spiked_roller_kinds): its parts side by side (spacing and
-   part record from its layout) in state 2 behind the leader, which takes the first state (0 sets
-   players_frozen, 0xE hides it at z 0x50), the script, the back zone and chaser_object if free. */
+/* spiked_roller.state (the values spiked_roller_kinds and spiked_roller_events give) */
+enum
+{
+	ROLLER_CHASE = 0,
+	ROLLER_FALL_OFF_LEDGE = 1,
+	ROLLER_FOLLOW_LEADER = 2,
+	ROLLER_DROP_IN = 3,
+	ROLLER_RAM = 4,
+	ROLLER_REMOVE = 5,
+	ROLLER_CRASH_INTO_MACHINE = 6,
+	ROLLER_SINK_AND_JUMP = 7,
+	ROLLER_FALL = 8,
+	ROLLER_BURST_OUT = 9,
+	ROLLER_SMASH_WALL = 10,
+	ROLLER_WAIT_FOR_TURN = 11,
+	ROLLER_WAIT_TO_BURST_OUT = 12,
+	ROLLER_SHIFT_BOX = 13,
+	ROLLER_WAIT_HIDDEN = 14,
+	ROLLER_SPAWN_FIXED_ZONE = 15,
+	ROLLER_CHASE_AGAIN = 16
+};
+
+/* spiked_roller.substate while ramming, while crashing into the machine, and while sinking */
+enum
+{
+	RAM_CHARGE = 0,
+	RAM_PAUSE = 1,
+	RAM_BACK_OFF = 2,
+	RAM_TURN = 3,
+	RAM_CHARGE_AGAIN = 4
+};
+enum
+{
+	CRASH_START = 0,
+	CRASH_ROLL = 1,
+	CRASH_HIT = 2,
+	CRASH_SINK = 3,
+	CRASH_START_AGAIN = 4
+};
+enum
+{
+	SINK_DOWN = 0,
+	SINK_JUMP = 1
+};
+
+/* spiked_roller.path_direction, the way the roller goes (enum quarter), can also be this: it moves as
+   QUARTER_Y_UP and leaves the screen as QUARTER_Y_DOWN. A spiked_roller_events record's test names the way
+   the roller must have reached its coordinate. */
+#define QUARTER_Y_UP_LEADING_LEFT 4
+
+/* One part of a new roller, linked behind previous_part, with the box and the way of the layout's part
+   record and the next animation frame of spiked_roller_part_frames; object_cursor is the leader. */
+static void spiked_roller_set_up_part(struct object *previous_part)
+{
+	current_object->sprite_palette = 0x82F0u;
+	current_object->hitbox_height = 240;
+	current_object->kind = CONTACT_SOLID_STURDY;
+	current_object->handler = spiked_roller_update;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 5;
+	current_object->speed_z = 0;
+	current_object->spiked_roller.state = ROLLER_FOLLOW_LEADER;
+	current_object->spiked_roller.removed = 0u;
+	current_object->speed_x = 0;
+	current_object->speed_y = 0;
+	const struct spiked_roller_part *part = game->roller_part_record;
+	current_object->sprite_flags = part->sprite_flags;
+	current_object->hitbox_size_x = part->hitbox_size_x;
+	current_object->hitbox_size_y = part->hitbox_size_y;
+	current_object->spiked_roller.path_direction = part->path_direction;
+	current_object->flags = part->flags;
+	current_object->hitbox_offset_x = part->hitbox_offset_x;
+	current_object->hitbox_offset_y = part->hitbox_offset_y;
+	current_object->direction = current_object->spiked_roller.path_direction << 8;
+	current_object->spiked_roller.leader = object_cursor;
+	current_object->parent = previous_part;
+	previous_part->child = current_object;
+	current_object->animation_timer = 0;
+	current_object->animation = spiked_roller_animation_data;
+	current_object->animation_frame = game->roller_part_frame_cursor[0];
+	game->roller_part_frame_cursor = game->roller_part_frame_cursor + 1;
+	current_object->sprite_frame = spiked_roller_frames[current_object->animation_frame];
+}
+
+/* Whether no roller is the chaser. */
+static bool no_chaser(void)
+{
+	return game->chaser_object == NULL;
+}
+
+/* Builds a spiked roller of kind sprite_frame (spiked_roller_kinds): its parts side by side (spacing and part
+   record from its layout), following the leader, which takes the kind's first state (ROLLER_CHASE freezes
+   the players, ROLLER_WAIT_HIDDEN holds it high above), its script, its back zone and chaser_object if no
+   roller has it. */
 void spiked_roller_start(void)
 {
-	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, layout_cursor = 0, object = 0, record_cursor = 0, roller_kind = 0, zone_index = 0;
-	uint8_t parts_left = 0;
-
-	roller_kind = OBJECT(current_object)->sprite_frame;
-	OBJECT(current_object)->spiked_roller.roller_kind = roller_kind;
-	OBJECT(current_object)->spiked_roller.event_offset = spiked_roller_events[roller_kind];
-	record_cursor = spiked_roller_kinds_ADDRESS + spiked_roller_kinds[roller_kind];
-	roller_parts_left = SPIKED_ROLLER_KIND(record_cursor)->part_count;
-	record_cursor++;
-	layout_cursor = SPIKED_ROLLER_KIND(record_cursor - 0x1u)->layout;
-	record_cursor += 2u;
-	roller_first_state = SPIKED_ROLLER_KIND(record_cursor - 0x3u)->first_state;
-	record_cursor += 2u;
-	roller_back_zone_index = SPIKED_ROLLER_KIND(record_cursor - 0x5u)->back_zone;
-	OBJECT(current_object)->spiked_roller.path = record_cursor + 2u;
-	layout_cursor += spiked_roller_layouts_ADDRESS;
-	roller_step_x = (uint32_t)SPIKED_ROLLER_LAYOUT(layout_cursor)->step_x << 16;
-	layout_cursor++;
-	roller_step_y = (uint32_t)SPIKED_ROLLER_LAYOUT(layout_cursor - 0x1u)->step_y << 16;
-	layout_cursor++;
-	roller_part_record = layout_cursor;
-	OBJECT(current_object)->flags = 0u;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &layout_cursor);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	OBJECT(current_object)->spiked_roller.screen_threshold = 0;
-	OBJECT(current_object)->spiked_roller.catch_up_factor = 0u;
-	OBJECT(current_object)->spiked_roller.base_speed = 0;
-	OBJECT(current_object)->spiked_roller.wait_timer = 0;
-	OBJECT(current_object)->spiked_roller.rumble_timer = 0u;
-	OBJECT(current_object)->spiked_roller.substate = 0u;
-	OBJECT(current_object)->player = 0u;
-	OBJECT(current_object)->spiked_roller.holding_back = 0u;
-	roller_ram_count = 0u;
-	roller_ram_hit = 0u;
-	machine_fire_done = 0u;
-	OBJECT(current_object)->spiked_roller.rumble_off_screen = 0xFFu;
-	if (chaser_object == 0u)
-		chaser_object = current_object;
-	roller_part_x = OBJECT(current_object)->x;
-	roller_part_y = OBJECT(current_object)->y;
-	roller_part_frame_cursor = spiked_roller_part_frames_ADDRESS;
-	object = current_object;
+	const uint32_t roller_kind = current_object->sprite_frame;
+	current_object->spiked_roller.roller_kind = roller_kind;
+	current_object->spiked_roller.event_offset = spiked_roller_events[roller_kind];
+	const struct spiked_roller_kind *kind = record_at(spiked_roller_kinds_data, spiked_roller_kinds[roller_kind]);
+	game->roller_parts_left = kind->part_count;
+	game->roller_first_state = kind->first_state;
+	game->roller_back_zone_index = kind->back_zone;
+	/* its chase script follows the record */
+	current_object->spiked_roller.path = (const void *)(kind + 1);
+	const struct spiked_roller_layout *layout = record_at(spiked_roller_layouts_data, kind->layout);
+	game->roller_step_x = (uint32_t)layout->step_x << 16;
+	game->roller_step_y = (uint32_t)layout->step_y << 16;
+	/* every part takes the record that follows the two steps */
+	game->roller_part_record = (const void *)layout->pad_02;
+	current_object->flags = 0u;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	current_object->chaser.screen_threshold = 0;
+	current_object->chaser.catch_up_factor = 0u;
+	current_object->chaser.base_speed = 0;
+	current_object->chaser.wait_timer = 0;
+	current_object->spiked_roller.rumble_timer = 0u;
+	current_object->spiked_roller.substate = RAM_CHARGE;
+	current_object->spiked_roller.removed = 0u;
+	current_object->spiked_roller.holding_back = 0u;
+	game->roller_ram_count = 0u;
+	game->roller_ram_hit = 0u;
+	game->machine_fire_done = 0u;
+	current_object->spiked_roller.rumble_off_screen = 0xFFu;
+	if (no_chaser())
+		game->chaser_object = current_object;
+	game->roller_part_x = current_object->x;
+	game->roller_part_y = current_object->y;
+	game->roller_part_frame_cursor = spiked_roller_part_frames_data;
+	struct object *previous_part = current_object;
 	for (;;)
 	{
-		OBJECT(current_object)->sprite_palette = 0x82F0u;
-		OBJECT(current_object)->hitbox_height = 0xF0u;
-		OBJECT(current_object)->kind = 0xCu;
-		OBJECT(current_object)->handler = spiked_roller_update_ADDRESS;
-		OBJECT(current_object)->sprite_offset_x = 0;
-		OBJECT(current_object)->sprite_offset_y = 5;
-		OBJECT(current_object)->speed_z = 0;
-		OBJECT(current_object)->spiked_roller.state = 2u;
-		OBJECT(current_object)->player = 0u;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		record_cursor = roller_part_record;
-		OBJECT(current_object)->sprite_flags = SPIKED_ROLLER_PART(record_cursor)->sprite_flags;
-		record_cursor += 2u;
-		OBJECT(current_object)->hitbox_size_x = SPIKED_ROLLER_PART(record_cursor - 0x2u)->hitbox_size_x;
-		record_cursor += 2u;
-		OBJECT(current_object)->hitbox_size_y = SPIKED_ROLLER_PART(record_cursor - 0x4u)->hitbox_size_y;
-		record_cursor += 2u;
-		OBJECT(current_object)->spiked_roller.path_direction = SPIKED_ROLLER_PART(record_cursor - 0x6u)->path_direction;
-		record_cursor += 2u;
-		OBJECT(current_object)->flags = SPIKED_ROLLER_PART(record_cursor - 0x8u)->flags;
-		record_cursor += 4u;
-		OBJECT(current_object)->hitbox_offset_x = SPIKED_ROLLER_PART(record_cursor - 0xCu)->hitbox_offset_x;
-		OBJECT(current_object)->hitbox_offset_y = SPIKED_ROLLER_PART(record_cursor - 0xCu)->hitbox_offset_y;
-		OBJECT(current_object)->direction = (uint32_t)OBJECT(current_object)->spiked_roller.path_direction << 8;
-		OBJECT(current_object)->spiked_roller.leader = object_cursor;
-		OBJECT(current_object)->parent = object;
-		OBJECT(object)->child = current_object;
-		object = (object & ~0xFFFFu) | (uint16_t)current_object;
-		OBJECT(current_object)->animation_timer = 0;
-		OBJECT(current_object)->animation = spiked_roller_animation_ADDRESS;
-		OBJECT(current_object)->animation_frame = SPIKED_ROLLER_START_FRAMES(roller_part_frame_cursor)[0];
-		roller_part_frame_cursor++;
-		OBJECT(current_object)->sprite_frame = spiked_roller_frames[OBJECT(current_object)->animation_frame];
-		parts_left = roller_parts_left;
-		roller_parts_left = parts_left - 1u;
-		if ((int8_t)parts_left <= 1)
+		spiked_roller_set_up_part(previous_part);
+		previous_part = current_object;
+		if (game->roller_parts_left-- <= 1)
 			break;
-		allocate_object(&free_count, &layout_cursor);
-		if (free_count == 0u)
+		struct object *next_part = allocate_object();
+		if (next_part == NULL)
 			return;
-		current_object = layout_cursor;
-		roller_part_x += roller_step_x;
-		OBJECT(current_object)->x = roller_part_x;
-		roller_part_y += roller_step_y;
-		OBJECT(current_object)->y = roller_part_y;
-		OBJECT(current_object)->z = OBJECT(object_cursor)->z;
-		OBJECT(current_object)->spiked_roller.path_direction = OBJECT(object_cursor)->spiked_roller.path_direction;
+		current_object = next_part;
+		game->roller_part_x += game->roller_step_x;
+		current_object->x = game->roller_part_x;
+		game->roller_part_y += game->roller_step_y;
+		current_object->y = game->roller_part_y;
+		current_object->z = object_cursor->z;
+		current_object->spiked_roller.path_direction = object_cursor->spiked_roller.path_direction;
 	}
-	OBJECT(current_object)->child = 0xFFFFu;
-	OBJECT(object_cursor)->spiked_roller.state_word = roller_first_state;
-	zone_index = roller_back_zone_index;
-	spawn_roller_back_zone(zone_index, layout_cursor);
-	if (OBJECT(object_cursor)->spiked_roller.state == 0u)
-		players_frozen = 0xFFu;
-	if (OBJECT(object_cursor)->spiked_roller.state == 0xEu)
+	current_object->child = NULL;
+	object_cursor->spiked_roller.state_word = game->roller_first_state;
+	spawn_roller_back_zone(game->roller_back_zone_index);
+	if (object_cursor->spiked_roller.state == ROLLER_CHASE)
+		game->players_frozen = 0xFFu;
+	if (object_cursor->spiked_roller.state == ROLLER_WAIT_HIDDEN)
 	{
-		OBJECT(object_cursor)->speed_z = -0x100000;
-		OBJECT(object_cursor)->z = 0x500000;
-		OBJECT(object_cursor)->speed_x = 0x8000;
-		OBJECT(object_cursor)->speed_y = 0;
-		OBJECT(object_cursor)->flags |= 1u;
+		object_cursor->speed_z = -0x100000;
+		object_cursor->z = 0x500000;
+		object_cursor->speed_x = 0x8000;
+		object_cursor->speed_y = 0;
+		object_cursor->flags |= ROLLER_HIDDEN;
 	}
 }
 
-/* Every roller part's handler: the state's routine (0-0x10); then a part marked in player is removed
-   (clearing chaser_object if it is it), a hidden one (flags bit 0) is not drawn, and the rest join the
-   zone list and are drawn (queue_sprite_at_base, at the previous floor in state 1). */
+/* Every roller part's handler: the state's routine; then a part marked PART_REMOVED goes (clearing
+   chaser_object if it is it), a hidden one is not drawn, and the rest join the zone list and are drawn (at
+   the previous floor while falling off a ledge). */
 void spiked_roller_update(void)
 {
-	uint32_t ignored_2 = 0;
-
-	switch (OBJECT(current_object)->spiked_roller.state)
+	switch (current_object->spiked_roller.state)
 	{
-	case 0:
+	case ROLLER_CHASE:
 		spiked_roller_chase();
 		break;
-	case 1:
+	case ROLLER_FALL_OFF_LEDGE:
 		spiked_roller_fall_off_ledge();
 		break;
-	case 2:
+	case ROLLER_FOLLOW_LEADER:
 		spiked_roller_follow_leader();
 		break;
-	case 3:
+	case ROLLER_DROP_IN:
 		spiked_roller_drop_in();
 		break;
-	case 4:
+	case ROLLER_RAM:
 		spiked_roller_ram();
 		break;
-	case 5:
+	case ROLLER_REMOVE:
 		spiked_roller_remove();
 		break;
-	case 6:
+	case ROLLER_CRASH_INTO_MACHINE:
 		spiked_roller_crash_into_machine();
 		break;
-	case 7:
+	case ROLLER_SINK_AND_JUMP:
 		spiked_roller_sink_and_jump();
 		break;
-	case 8:
+	case ROLLER_FALL:
 		spiked_roller_fall();
 		break;
-	case 9:
+	case ROLLER_BURST_OUT:
 		spiked_roller_burst_out();
 		break;
-	case 10:
+	case ROLLER_SMASH_WALL:
 		spiked_roller_smash_wall();
 		break;
-	case 11:
+	case ROLLER_WAIT_FOR_TURN:
 		spiked_roller_wait_for_turn();
 		break;
-	case 12:
+	case ROLLER_WAIT_TO_BURST_OUT:
 		spiked_roller_wait_to_burst_out();
 		break;
-	case 13:
+	case ROLLER_SHIFT_BOX:
 		spiked_roller_shift_box();
 		break;
-	case 14:
+	case ROLLER_WAIT_HIDDEN:
 		spiked_roller_wait_hidden();
 		break;
-	case 15:
+	case ROLLER_SPAWN_FIXED_ZONE:
 		spiked_roller_spawn_fixed_zone();
 		break;
-	case 16:
+	case ROLLER_CHASE_AGAIN:
 		spiked_roller_chase();
 		break;
-	default:
-		invalid_jump(0x803BBu + OBJECT(current_object)->spiked_roller.state * 3u);
 	}
-	if (OBJECT(current_object)->player != 0u)
+	if (current_object->spiked_roller.removed != 0u)
 	{
-		if (chaser_object == (uint16_t)current_object)
-			chaser_object = 0u;
+		if (game->chaser_object == current_object)
+			game->chaser_object = NULL;
 		delete_current_object();
 		return;
 	}
-	if ((OBJECT(current_object)->flags & 1u) != 0u)
+	if ((current_object->flags & ROLLER_HIDDEN) != 0u)
 		return;
-	add_to_zone_list(0u);
-	if (OBJECT(current_object)->spiked_roller.state == 1u)
+	add_to_zone_list();
+	if (current_object->spiked_roller.state == ROLLER_FALL_OFF_LEDGE)
 	{
-		ignored_2 = queue_sprite_at_previous_floor();
+		queue_sprite_at_previous_floor();
 		return;
 	}
-	ignored_2 = queue_sprite_at_base(0u);
+	queue_sprite_at_base();
 }
 
-/* State 0, the leader: the first frame and, unless holding back, every frame with no player mishap
-   (no_player_in_play, player_mishap, player_dropping_in) read the script; a mishap starts holding back
-   (base_speed 0, screen_threshold 0x160 or -0x20, hold_timer 0xFF). Then spiked_roller_chase_move_step. */
+/* The leader's chase: its first frame, and unless holding back every frame no player is in trouble, reads
+   the script; a player in trouble starts holding back (base_speed 0, screen_threshold at the edge ahead).
+   Then spiked_roller_chase_move_step. */
 void spiked_roller_chase(void)
 {
-	uint32_t flags = 0;
-
-	flags = OBJECT(current_object)->flags;
-	OBJECT(current_object)->flags = flags | 0x80000000u;
-	if ((flags & 0x80000000u) == 0u)
+	const uint32_t flags = current_object->flags;
+	current_object->flags = flags | SCRIPT_STARTED;
+	if ((flags & SCRIPT_STARTED) == 0u)
 	{
 		spiked_roller_chase_read_script();
 		return;
 	}
-	if (OBJECT(current_object)->spiked_roller.holding_back != 0u)
+	if (current_object->spiked_roller.holding_back != 0u)
 	{
 		spiked_roller_chase_move_step();
 		return;
 	}
-	if (no_player_in_play == 0u && player_mishap == 0u && player_dropping_in == 0u)
+	if (game->no_player_in_play == 0u && game->player_mishap == 0u && game->player_dropping_in == 0u)
 	{
 		spiked_roller_chase_read_script();
 		return;
 	}
-	OBJECT(current_object)->spiked_roller.holding_back = 0xFFu;
-	OBJECT(current_object)->spiked_roller.saved_base_speed = OBJECT(current_object)->spiked_roller.base_speed;
-	OBJECT(current_object)->spiked_roller.base_speed = 0;
-	OBJECT(current_object)->spiked_roller.hold_start_position = scroll_position;
-	OBJECT(current_object)->spiked_roller.hold_timer = 0xFFu;
-	OBJECT(current_object)->spiked_roller.saved_threshold = OBJECT(current_object)->spiked_roller.screen_threshold;
-	switch (OBJECT(current_object)->spiked_roller.path_direction)
+	current_object->spiked_roller.holding_back = 0xFFu;
+	current_object->chaser.saved_base_speed = current_object->chaser.base_speed;
+	current_object->chaser.base_speed = 0;
+	current_object->chaser.hold_start_position = game->scroll_position;
+	current_object->chaser.hold_timer = 0xFFu;
+	current_object->chaser.saved_threshold = current_object->chaser.screen_threshold;
+	switch (current_object->spiked_roller.path_direction)
 	{
-	case 0:
-	case 3:
-	case 4:
-		OBJECT(current_object)->spiked_roller.screen_threshold = 0x160;
-		spiked_roller_chase_move_step();
-		return;
-	case 1:
-	case 2:
-		OBJECT(current_object)->spiked_roller.screen_threshold = -0x20;
-		spiked_roller_chase_move_step();
-		return;
+	case QUARTER_Y_DOWN:
+	case QUARTER_X_DOWN:
+	case QUARTER_Y_UP_LEADING_LEFT:
+		current_object->chaser.screen_threshold = 352;
+		break;
+	case QUARTER_X_UP:
+	case QUARTER_Y_UP:
+		current_object->chaser.screen_threshold = -32;
+		break;
 	default:
-		invalid_jump(0x80448u + OBJECT(current_object)->spiked_roller.path_direction * 2u);
+		return;
 	}
+	spiked_roller_chase_move_step();
 }
 
-/* With wait_timer out and scroll_position at the next path record: loads screen_threshold,
-   catch_up_factor, base_speed and wait_timer (no wait: kind 0x18 and players_frozen 0); a negative
-   factor ends the path (speeds 0, state 5 once off screen). Then spiked_roller_chase_move_step. */
+/* With wait_timer out and scroll_position at the next path record: loads screen_threshold, catch_up_factor,
+   base_speed and wait_timer (no wait: it hurts and the players are free); a negative factor ends the path
+   (the roller goes once off screen). Then spiked_roller_chase_move_step. */
 void spiked_roller_chase_read_script(void)
 {
-	uint32_t off_screen = 0, record_cursor = 0;
-	uint16_t record_position = 0;
+	if (current_object->chaser.wait_timer == 0)
+	{
+		const struct spiked_roller_chase_step *record = current_object->spiked_roller.path;
 
-	if ((uint16_t)OBJECT(current_object)->spiked_roller.wait_timer != 0u)
-	{
-		spiked_roller_chase_move_step();
-		return;
-	}
-	record_cursor = OBJECT(current_object)->spiked_roller.path;
-	record_position = SPIKED_ROLLER_CHASE_STEP(record_cursor)->position;
-	record_cursor += 2u;
-	if (scroll_position < record_position)
-	{
-		spiked_roller_chase_move_step();
-		return;
-	}
-	if (SPIKED_ROLLER_CHASE_STEP(record_cursor - 0x2u)->catch_up_factor >= 0)
-	{
-		OBJECT(current_object)->spiked_roller.screen_threshold = SPIKED_ROLLER_CHASE_STEP(record_cursor - 0x2u)->screen_threshold;
-		record_cursor += 2u;
-		OBJECT(current_object)->spiked_roller.catch_up_factor = SPIKED_ROLLER_CHASE_STEP(record_cursor - 0x4u)->catch_up_factor;
-		record_cursor += 2u;
-		OBJECT(current_object)->spiked_roller.base_speed = SPIKED_ROLLER_CHASE_STEP(record_cursor - 0x6u)->base_speed;
-		record_cursor += 2u;
-		OBJECT(current_object)->spiked_roller.wait_timer = SPIKED_ROLLER_CHASE_STEP(record_cursor - 0x8u)->wait;
-		OBJECT(current_object)->spiked_roller.path = record_cursor + 2u;
-		if ((uint16_t)OBJECT(current_object)->spiked_roller.wait_timer != 0u)
+		if (game->scroll_position >= record->position)
 		{
-			spiked_roller_chase_move_step();
-			return;
+			if (record->catch_up_factor >= 0)
+			{
+				current_object->chaser.screen_threshold = record->screen_threshold;
+				current_object->chaser.catch_up_factor = record->catch_up_factor;
+				current_object->chaser.base_speed = record->base_speed;
+				current_object->chaser.wait_timer = record->wait;
+				current_object->spiked_roller.path = record + 1;
+				if (current_object->chaser.wait_timer == 0)
+				{
+					current_object->kind = CONTACT_ROLLER;
+					game->players_frozen = 0u;
+				}
+			}
+			else
+			{
+				current_object->chaser.catch_up_factor = 0u;
+				current_object->chaser.base_speed = 0;
+				if (is_off_screen())
+				{
+					current_object->spiked_roller.state = ROLLER_REMOVE;
+					return;
+				}
+			}
 		}
-		OBJECT(current_object)->kind = 0x18u;
-		players_frozen = 0u;
-		spiked_roller_chase_move_step();
-		return;
 	}
-	OBJECT(current_object)->spiked_roller.catch_up_factor = 0u;
-	OBJECT(current_object)->spiked_roller.base_speed = 0;
-	off_screen = is_off_screen();
-	if (off_screen == 0u)
-	{
-		spiked_roller_chase_move_step();
-		return;
-	}
-	OBJECT(current_object)->spiked_roller.state = 5u;
+	spiked_roller_chase_move_step();
 }
 
-/* Keeps to its floor (not kinds 2 and 5; a drop over 8: state 1, chaser_object 0); chaser_speed =
-   base_speed past screen_threshold, else camera ground speed x catch_up_factor >> 8 (at least base), in
-   the hold-back limits; after wait_timer it moves along path_direction unless grey_screen_active. */
-void spiked_roller_chase_move_step(void)
+/* All three players have finished and the goal is still locked. */
+static bool stage_03_all_finished(void)
 {
-	uint16_t chase_speed = 0, height_above_floor = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0, move_step = 0, speed_level = 0;
-	uint8_t hold_timer = 0;
-	uint16_t z_int = 0, floor_z_int = 0;
+	return game->players_finished[0] == 0xFFu && game->players_finished[1] == 0xFFu
+	       && game->players_finished[2] == 0xFFu && game->goal_unlocked == 0u;
+}
 
-	if (OBJECT(current_object)->spiked_roller.roller_kind != 5u && OBJECT(current_object)->spiked_roller.roller_kind != 2u)
+/* The roller stops holding back: its threshold and base speed again. */
+static void spiked_roller_stop_holding_back(void)
+{
+	current_object->spiked_roller.holding_back = 0u;
+	current_object->chaser.screen_threshold = current_object->chaser.saved_threshold;
+	current_object->chaser.base_speed = current_object->chaser.saved_base_speed;
+}
+
+/* The speed that keeps up with the camera: factor / 256 of its ground speed, and at least base_speed. */
+static int16_t catch_up_speed(uint16_t factor, int16_t base_speed)
+{
+	compute_camera_ground_speed();
+	const int16_t speed = (uint16_t)((uint32_t)game->camera_ground_speed_int * factor) >> 8;
+
+	return speed <= base_speed ? base_speed : speed;
+}
+
+/* base_speed while the roller is past screen_threshold the way it goes (path_direction), else catching up. */
+static int16_t spiked_roller_speed(void)
+{
+	switch (current_object->spiked_roller.path_direction)
 	{
-		find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-		z_int = OBJECT(current_object)->z_int;
-		floor_z_int = OBJECT(current_object)->floor_z_int;
-		height_above_floor = (uint16_t)(floor_z_int - z_int);
-		if (floor_z_int == z_int || (int16_t)height_above_floor <= 8)
-			OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		else
-		{
-			OBJECT(current_object)->spiked_roller.state = 1u;
-			chaser_object = 0u;
-		}
+	case QUARTER_Y_DOWN:
+	case QUARTER_X_DOWN:
+		if (current_object->screen_x <= current_object->chaser.screen_threshold)
+			return current_object->chaser.base_speed;
+		break;
+	case QUARTER_X_UP:
+	case QUARTER_Y_UP:
+	case QUARTER_Y_UP_LEADING_LEFT:
+		if (current_object->chaser.screen_threshold <= current_object->screen_x)
+			return current_object->chaser.base_speed;
+		break;
+	default:
+		return 0;
 	}
-	project_object(&ignored, &ignored_2);
-	if (OBJECT(current_object)->spiked_roller.holding_back == 0u)
-	{
-		switch (OBJECT(current_object)->spiked_roller.path_direction)
-		{
-		case 0:
-		case 3:
-			if (OBJECT(current_object)->screen_x <= OBJECT(current_object)->spiked_roller.screen_threshold)
-				chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-			else
-			{
-				OBJECT(current_object)->spiked_roller.wait_timer = 0;
-				if (OBJECT(current_object)->spiked_roller.holding_back != 0u)
-				{
-					OBJECT(current_object)->spiked_roller.holding_back = 0u;
-					OBJECT(current_object)->spiked_roller.screen_threshold = OBJECT(current_object)->spiked_roller.saved_threshold;
-					OBJECT(current_object)->spiked_roller.base_speed = OBJECT(current_object)->spiked_roller.saved_base_speed;
-				}
-				compute_camera_ground_speed(ignored_4);
-				chase_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->spiked_roller.catch_up_factor) >> 8;
-				if ((int16_t)chase_speed <= OBJECT(current_object)->spiked_roller.base_speed)
-					chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-			}
-			break;
-		case 1:
-		case 2:
-		case 4:
-			if (OBJECT(current_object)->spiked_roller.screen_threshold <= OBJECT(current_object)->screen_x)
-				chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-			else
-			{
-				OBJECT(current_object)->spiked_roller.wait_timer = 0;
-				if (OBJECT(current_object)->spiked_roller.holding_back != 0u)
-				{
-					OBJECT(current_object)->spiked_roller.holding_back = 0u;
-					OBJECT(current_object)->spiked_roller.screen_threshold = OBJECT(current_object)->spiked_roller.saved_threshold;
-					OBJECT(current_object)->spiked_roller.base_speed = OBJECT(current_object)->spiked_roller.saved_base_speed;
-				}
-				compute_camera_ground_speed(ignored_4);
-				chase_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->spiked_roller.catch_up_factor) >> 8;
-				if ((int16_t)chase_speed <= OBJECT(current_object)->spiked_roller.base_speed)
-					chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-			}
-			break;
-		default:
-			invalid_jump(0x80548u + OBJECT(current_object)->spiked_roller.path_direction * 2u);
-		}
-	}
-	else if ((int16_t)(scroll_position - OBJECT(current_object)->spiked_roller.hold_start_position) >= 0x300)
-	{
-		OBJECT(current_object)->spiked_roller.holding_back = 0u;
-		OBJECT(current_object)->spiked_roller.screen_threshold = OBJECT(current_object)->spiked_roller.saved_threshold;
-		OBJECT(current_object)->spiked_roller.base_speed = OBJECT(current_object)->spiked_roller.saved_base_speed;
-		compute_camera_ground_speed(ignored_4);
-		chase_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->spiked_roller.catch_up_factor) >> 8;
-		if ((int16_t)chase_speed <= OBJECT(current_object)->spiked_roller.base_speed)
-			chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-	}
+	current_object->chaser.wait_timer = 0;
+	if (current_object->spiked_roller.holding_back != 0u)
+		spiked_roller_stop_holding_back();
+	return catch_up_speed(current_object->chaser.catch_up_factor, current_object->chaser.base_speed);
+}
+
+/* The roller turns as fast as chaser_speed says. */
+static void spiked_roller_set_animation_speed(void)
+{
+	int16_t speed_level = (uint16_t)game->chaser_speed >> 4;
+
+	if (speed_level > 5)
+		speed_level = 5;
+	current_object->animation_speed = spiked_roller_animation_speeds[speed_level];
+}
+
+/* Keeps to the floor under it (not roller kinds 2 and 5); over a drop of more than 8 it falls off and is no
+   longer chaser_object. */
+static void spiked_roller_keep_to_floor(void)
+{
+	if (current_object->spiked_roller.roller_kind == 5u || current_object->spiked_roller.roller_kind == 2u)
+		return;
+	find_floor();
+	const uint16_t z_int = current_object->z_int;
+	const uint16_t floor_z_int = current_object->floor_z_int;
+	const int16_t height_above_floor = floor_z_int - z_int;
+	if (floor_z_int == z_int || height_above_floor <= 8)
+		current_object->z = current_object->floor_z;
 	else
 	{
-		if (no_player_in_play != 0u)
-			OBJECT(current_object)->spiked_roller.hold_timer = 0xFFu;
-		hold_timer = OBJECT(current_object)->spiked_roller.hold_timer;
-		OBJECT(current_object)->spiked_roller.hold_timer = hold_timer - 1u;
-		if (hold_timer == 0u || (players_finished[0] | ((uint32_t)players_finished[1] << 8u) | ((uint32_t)players_finished[2] << 16u) | ((uint32_t)goal_unlocked << 24u)) == 0xFFFFFFu)
-		{
-			OBJECT(current_object)->spiked_roller.holding_back = 0u;
-			OBJECT(current_object)->spiked_roller.screen_threshold = OBJECT(current_object)->spiked_roller.saved_threshold;
-			OBJECT(current_object)->spiked_roller.base_speed = OBJECT(current_object)->spiked_roller.saved_base_speed;
-			compute_camera_ground_speed(ignored_4);
-			chase_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->spiked_roller.catch_up_factor) >> 8;
-			if ((int16_t)chase_speed <= OBJECT(current_object)->spiked_roller.base_speed)
-				chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-		}
-		else
-		{
-			switch (OBJECT(current_object)->spiked_roller.path_direction)
-			{
-			case 0:
-			case 3:
-				if (OBJECT(current_object)->screen_x <= OBJECT(current_object)->spiked_roller.screen_threshold)
-					chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-				else
-				{
-					OBJECT(current_object)->spiked_roller.wait_timer = 0;
-					if (OBJECT(current_object)->spiked_roller.holding_back != 0u)
-					{
-						OBJECT(current_object)->spiked_roller.holding_back = 0u;
-						OBJECT(current_object)->spiked_roller.screen_threshold = OBJECT(current_object)->spiked_roller.saved_threshold;
-						OBJECT(current_object)->spiked_roller.base_speed = OBJECT(current_object)->spiked_roller.saved_base_speed;
-					}
-					compute_camera_ground_speed(ignored_4);
-					chase_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->spiked_roller.catch_up_factor) >> 8;
-					if ((int16_t)chase_speed <= OBJECT(current_object)->spiked_roller.base_speed)
-						chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-				}
-				break;
-			case 1:
-			case 2:
-			case 4:
-				if (OBJECT(current_object)->spiked_roller.screen_threshold <= OBJECT(current_object)->screen_x)
-					chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-				else
-				{
-					OBJECT(current_object)->spiked_roller.wait_timer = 0;
-					if (OBJECT(current_object)->spiked_roller.holding_back != 0u)
-					{
-						OBJECT(current_object)->spiked_roller.holding_back = 0u;
-						OBJECT(current_object)->spiked_roller.screen_threshold = OBJECT(current_object)->spiked_roller.saved_threshold;
-						OBJECT(current_object)->spiked_roller.base_speed = OBJECT(current_object)->spiked_roller.saved_base_speed;
-					}
-					compute_camera_ground_speed(ignored_4);
-					chase_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->spiked_roller.catch_up_factor) >> 8;
-					if ((int16_t)chase_speed <= OBJECT(current_object)->spiked_roller.base_speed)
-						chase_speed = (uint16_t)OBJECT(current_object)->spiked_roller.base_speed;
-				}
-				break;
-			default:
-				invalid_jump(0x80548u + OBJECT(current_object)->spiked_roller.path_direction * 2u);
-			}
-		}
-	}
-	chaser_speed = chase_speed;
-	if (current_game_mode != 0x11u)
-		OBJECT(current_object)->spiked_roller.wait_timer--;
-	if (OBJECT(current_object)->spiked_roller.wait_timer <= 0)
-	{
-		OBJECT(current_object)->spiked_roller.wait_timer = 0;
-		if (grey_screen_active == 0u)
-		{
-			switch (OBJECT(current_object)->spiked_roller.path_direction)
-			{
-			case 0:
-				move_step = (uint32_t)chaser_speed << 12;
-				OBJECT(current_object)->y -= move_step;
-				OBJECT(current_object)->speed_y = move_step;
-				OBJECT(current_object)->speed_x = 0;
-				break;
-			case 1:
-				move_step = (uint32_t)chaser_speed << 12;
-				OBJECT(current_object)->x += move_step;
-				OBJECT(current_object)->speed_x = move_step;
-				OBJECT(current_object)->speed_y = 0;
-				break;
-			case 2:
-			case 4:
-				move_step = (uint32_t)chaser_speed << 12;
-				OBJECT(current_object)->y += move_step;
-				OBJECT(current_object)->speed_y = move_step;
-				OBJECT(current_object)->speed_x = 0;
-				break;
-			case 3:
-				move_step = (uint32_t)chaser_speed << 12;
-				OBJECT(current_object)->x -= move_step;
-				OBJECT(current_object)->speed_x = move_step;
-				OBJECT(current_object)->speed_y = 0;
-				break;
-			default:
-				invalid_jump(0x805E4u + OBJECT(current_object)->spiked_roller.path_direction * 2u);
-			}
-		}
-		else
-			chaser_speed = 0;
-	}
-	if ((uint16_t)chaser_speed != 0u)
-	{
-		speed_level = (uint16_t)chaser_speed >> 4;
-		if ((int16_t)speed_level > 5)
-			speed_level = 5u;
-		OBJECT(current_object)->animation_speed = spiked_roller_animation_speeds[speed_level];
-		animate(&ignored_2, &ignored_6, &ignored_7);
-	}
-	switch (OBJECT(current_object)->spiked_roller.path_direction)
-	{
-	case 0:
-	case 4:
-		if (OBJECT(current_object)->screen_x > 0x140)
-		{
-			OBJECT(current_object)->spiked_roller.rumble_off_screen = 0xFFu;
-			spiked_roller_chase_check_event();
-			return;
-		}
-		spiked_roller_chase_rumble();
-		return;
-	case 1:
-		if (OBJECT(current_object)->screen_x < -0x50)
-		{
-			OBJECT(current_object)->spiked_roller.rumble_off_screen = 0xFFu;
-			spiked_roller_chase_check_event();
-			return;
-		}
-		spiked_roller_chase_rumble();
-		return;
-	case 2:
-		if (OBJECT(current_object)->screen_x < 0)
-		{
-			OBJECT(current_object)->spiked_roller.rumble_off_screen = 0xFFu;
-			spiked_roller_chase_check_event();
-			return;
-		}
-		spiked_roller_chase_rumble();
-		return;
-	case 3:
-		if (OBJECT(current_object)->screen_x > 0x140)
-		{
-			OBJECT(current_object)->spiked_roller.rumble_off_screen = 0xFFu;
-			spiked_roller_chase_check_event();
-			return;
-		}
-		spiked_roller_chase_rumble();
-		return;
-	default:
-		invalid_jump(0x80678u + OBJECT(current_object)->spiked_roller.path_direction * 2u);
+		current_object->spiked_roller.state = ROLLER_FALL_OFF_LEDGE;
+		game->chaser_object = NULL;
 	}
 }
 
-/* The rumble on screen: back from off screen (rumble_off_screen) rumble_timer restarts; while it moves,
-   sound 0xB every spiked_roller_rumble_delays[chaser_speed >> 4] frames. Then
-   spiked_roller_chase_check_event. */
+/* This frame's speed: by the threshold, or while holding back the slower of the two until it has scrolled
+   768, its hold_timer runs out or all three players have finished. */
+static int16_t spiked_roller_chase_speed(void)
+{
+	if (current_object->spiked_roller.holding_back == 0u)
+		return spiked_roller_speed();
+	if ((int16_t)(game->scroll_position - current_object->chaser.hold_start_position) >= 768)
+	{
+		spiked_roller_stop_holding_back();
+		return catch_up_speed(current_object->chaser.catch_up_factor, current_object->chaser.base_speed);
+	}
+	if (game->no_player_in_play != 0u)
+		current_object->chaser.hold_timer = 0xFFu;
+	if (current_object->chaser.hold_timer-- == 0u || stage_03_all_finished())
+	{
+		spiked_roller_stop_holding_back();
+		return catch_up_speed(current_object->chaser.catch_up_factor, current_object->chaser.base_speed);
+	}
+	return spiked_roller_speed();
+}
+
+/* Moves along path_direction by chaser_speed (16 is a step of 1 a frame). */
+static void spiked_roller_roll(void)
+{
+	const uint32_t move_step = (uint32_t)game->chaser_speed << 12;
+
+	switch (current_object->spiked_roller.path_direction)
+	{
+	case QUARTER_Y_DOWN:
+		current_object->y -= move_step;
+		current_object->speed_y = move_step;
+		current_object->speed_x = 0;
+		break;
+	case QUARTER_X_UP:
+		current_object->x += move_step;
+		current_object->speed_x = move_step;
+		current_object->speed_y = 0;
+		break;
+	case QUARTER_Y_UP:
+	case QUARTER_Y_UP_LEADING_LEFT:
+		current_object->y += move_step;
+		current_object->speed_y = move_step;
+		current_object->speed_x = 0;
+		break;
+	case QUARTER_X_DOWN:
+		current_object->x -= move_step;
+		current_object->speed_x = move_step;
+		current_object->speed_y = 0;
+		break;
+	}
+}
+
+/* Off screen the way it goes only the script's events are looked at; on screen it rumbles too. */
+static void spiked_roller_rumble_and_check(void)
+{
+	bool off_screen = false;
+
+	switch (current_object->spiked_roller.path_direction)
+	{
+	case QUARTER_Y_DOWN:
+	case QUARTER_X_DOWN:
+	case QUARTER_Y_UP_LEADING_LEFT:
+		off_screen = current_object->screen_x > 320;
+		break;
+	case QUARTER_X_UP:
+		off_screen = current_object->screen_x < -80;
+		break;
+	case QUARTER_Y_UP:
+		off_screen = current_object->screen_x < 0;
+		break;
+	default:
+		return;
+	}
+	if (off_screen)
+	{
+		current_object->spiked_roller.rumble_off_screen = 0xFFu;
+		spiked_roller_chase_check_event();
+		return;
+	}
+	spiked_roller_chase_rumble();
+}
+
+/* The leader's frame of the chase: it keeps to its floor, takes this frame's speed as chaser_speed and, once
+   wait_timer is out, rolls by it unless the screen is grey; then spiked_roller_rumble_and_check. */
+void spiked_roller_chase_move_step(void)
+{
+	spiked_roller_keep_to_floor();
+	project_object();
+	game->chaser_speed = spiked_roller_chase_speed();
+	if (game->current_game_mode != GAME_MODE_SCREEN_WIPE)
+		current_object->chaser.wait_timer--;
+	if (current_object->chaser.wait_timer <= 0)
+	{
+		current_object->chaser.wait_timer = 0;
+		if (game->grey_screen_active == 0u)
+			spiked_roller_roll();
+		else
+			game->chaser_speed = 0;
+	}
+	if (game->chaser_speed != 0)
+	{
+		spiked_roller_set_animation_speed();
+		animate();
+	}
+	spiked_roller_rumble_and_check();
+}
+
+/* The rumble's sound, and the frames to the next one by chaser_speed. */
+static void spiked_roller_rumble(void)
+{
+	play_sound(SOUND_RUMBLE);
+	uint32_t speed_level = (uint16_t)game->chaser_speed >> 4;
+	if (speed_level > 4)
+		speed_level = 4;
+	current_object->spiked_roller.rumble_timer = spiked_roller_rumble_delays[speed_level];
+}
+
+/* The rumble on screen: back from off screen rumble_timer restarts; while it moves it rumbles every
+   spiked_roller_rumble_delays frames. Then spiked_roller_chase_check_event. */
 void spiked_roller_chase_rumble(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0, speed_level = 0;
-	uint8_t rumble_timer = 0;
-
-	if (OBJECT(current_object)->spiked_roller.rumble_off_screen != 0u)
+	if (current_object->spiked_roller.rumble_off_screen != 0u)
 	{
-		OBJECT(current_object)->spiked_roller.rumble_off_screen = 0u;
-		OBJECT(current_object)->spiked_roller.rumble_timer = 0u;
+		current_object->spiked_roller.rumble_off_screen = 0u;
+		current_object->spiked_roller.rumble_timer = 0u;
 	}
-	if ((uint16_t)chaser_speed == 0u)
-	{
-		OBJECT(current_object)->spiked_roller.rumble_off_screen = 0xFFu;
-		spiked_roller_chase_check_event();
-		return;
-	}
-	rumble_timer = OBJECT(current_object)->spiked_roller.rumble_timer;
-	OBJECT(current_object)->spiked_roller.rumble_timer = rumble_timer - 1u;
-	if (rumble_timer != 0u)
-	{
-		spiked_roller_chase_check_event();
-		return;
-	}
-	sound_id = 0xBu;
-	play_sound(sound_id, &ignored, &ignored_2);
-	speed_level = (uint16_t)chaser_speed;
-	speed_level = speed_level >> 4;
-	if ((int16_t)speed_level < 0)
-		speed_level = 0u;
-	if ((int16_t)speed_level > 4)
-		speed_level = 4u;
-	OBJECT(current_object)->spiked_roller.rumble_timer = spiked_roller_rumble_delays[speed_level];
+	if (game->chaser_speed == 0)
+		current_object->spiked_roller.rumble_off_screen = 0xFFu;
+	else if (current_object->spiked_roller.rumble_timer-- == 0u)
+		spiked_roller_rumble();
 	spiked_roller_chase_check_event();
 }
 
-/* Once scroll_position reaches the next spiked_roller_events record (event_offset) with substate 0, its
-   test (y at most, x at least, y at least or x at most a coordinate) passing sets state from the record
-   and moves to the next record. roller_ram_hit = 0. */
+/* Once scroll_position reaches the next spiked_roller_events record (event_offset), not ramming, and the
+   roller has reached the record's coordinate the way its test says, it takes the record's state and moves
+   on to the next record. */
 void spiked_roller_chase_check_event(void)
 {
-	uint32_t event_kind = 0, record_cursor = 0;
-	uint16_t event_position = 0, max_y = 0, min_x = 0, min_y = 0, max_x = 0;
+	const struct spiked_roller_event *event = record_at(spiked_roller_events_data, current_object->spiked_roller.event_offset);
 
-	record_cursor = OBJECT(current_object)->spiked_roller.event_offset + spiked_roller_events_ADDRESS;
-	event_position = SPIKED_ROLLER_EVENT(record_cursor)->position;
-	record_cursor += 2u;
-	if (scroll_position < event_position || OBJECT(current_object)->spiked_roller.substate != 0u)
+	if (game->scroll_position >= event->position && current_object->spiked_roller.substate == RAM_CHARGE)
 	{
-		roller_ram_hit = 0u;
-		return;
+		bool passed = false;
+
+		switch (event->test)
+		{
+		case QUARTER_Y_DOWN:
+		case QUARTER_Y_UP_LEADING_LEFT:
+			passed = current_object->y_int <= event->coordinate;
+			break;
+		case QUARTER_X_UP:
+			passed = event->coordinate <= current_object->x_int;
+			break;
+		case QUARTER_Y_UP:
+			passed = event->coordinate <= current_object->y_int;
+			break;
+		case QUARTER_X_DOWN:
+			passed = current_object->x_int <= event->coordinate;
+			break;
+		}
+		if (passed)
+		{
+			current_object->spiked_roller.state = event->state;
+			current_object->spiked_roller.event_offset += sizeof *event;
+		}
 	}
-	event_kind = SPIKED_ROLLER_EVENT(record_cursor - 0x2u)->test * 2u;
-	record_cursor += 2u;
-	switch (event_kind)
-	{
-	case 0x0u:
-	case 0x8u:
-		max_y = SPIKED_ROLLER_EVENT(record_cursor - 0x4u)->coordinate;
-		record_cursor += 2u;
-		if (OBJECT(current_object)->y_int <= (int16_t)max_y)
-		{
-			OBJECT(current_object)->spiked_roller.state = (uint8_t)SPIKED_ROLLER_EVENT(record_cursor - 0x6u)->state;
-			OBJECT(current_object)->spiked_roller.event_offset_long += 8u;
-		}
-		break;
-	case 0x2u:
-		min_x = SPIKED_ROLLER_EVENT(record_cursor - 0x4u)->coordinate;
-		record_cursor += 2u;
-		if ((int16_t)min_x <= OBJECT(current_object)->x_int)
-		{
-			OBJECT(current_object)->spiked_roller.state = (uint8_t)SPIKED_ROLLER_EVENT(record_cursor - 0x6u)->state;
-			OBJECT(current_object)->spiked_roller.event_offset_long += 8u;
-			roller_ram_hit = 0u;
-			return;
-		}
-		break;
-	case 0x4u:
-		min_y = SPIKED_ROLLER_EVENT(record_cursor - 0x4u)->coordinate;
-		record_cursor += 2u;
-		if ((int16_t)min_y <= OBJECT(current_object)->y_int)
-		{
-			OBJECT(current_object)->spiked_roller.state = (uint8_t)SPIKED_ROLLER_EVENT(record_cursor - 0x6u)->state;
-			OBJECT(current_object)->spiked_roller.event_offset_long += 8u;
-			roller_ram_hit = 0u;
-			return;
-		}
-		break;
-	case 0x6u:
-		max_x = SPIKED_ROLLER_EVENT(record_cursor - 0x4u)->coordinate;
-		record_cursor += 2u;
-		if (OBJECT(current_object)->x_int <= (int16_t)max_x)
-		{
-			OBJECT(current_object)->spiked_roller.state = (uint8_t)SPIKED_ROLLER_EVENT(record_cursor - 0x6u)->state;
-			OBJECT(current_object)->spiked_roller.event_offset_long += 8u;
-			roller_ram_hit = 0u;
-			return;
-		}
-		break;
-	default:
-		invalid_jump(0x8071Bu + event_kind);
-	}
-	roller_ram_hit = 0u;
+	game->roller_ram_hit = 0u;
 }
 
-/* State 1: its palette word gets 0x4000 (another priority group), then spiked_roller_fall. */
+/* Falling off a ledge: drawn in another priority group, then spiked_roller_fall. */
 void spiked_roller_fall_off_ledge(void)
 {
-	OBJECT(current_object)->sprite_palette |= 0x4000u;
+	current_object->sprite_palette |= 0x4000u;
 	spiked_roller_fall();
 }
 
-/* States 1 and 8: falls (speed_z + 0x1000 a frame), turning fast (animation_speed 1); player = 0xFF
-   (removal) once below screen y 0x130. */
+/* Falls with gravity, spinning fast; removed once below screen y 304. */
 void spiked_roller_fall(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	OBJECT(current_object)->speed_z += 0x1000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	OBJECT(current_object)->animation_speed = 1u;
-	animate(&ignored, &ignored_2, &ignored_3);
-	if (OBJECT(current_object)->screen_y >= 0x130)
-		OBJECT(current_object)->player = 0xFFu;
-	project_object(&ignored_4, &ignored);
+	current_object->speed_z += 0x1000u;
+	current_object->z += current_object->speed_z;
+	current_object->animation_speed = 1;
+	animate();
+	if (current_object->screen_y >= 304)
+		current_object->spiked_roller.removed = PART_REMOVED;
+	project_object();
 }
 
-/* State 2, the four other parts: the leader's y and speed_y (x and speed_x for path_direction 1 and 3),
-   kind, box, z and floors, its states 1 and 8, its hidden and backwards bits; animated at the chase
-   speed. Removed (player = 0xFF) when the leader is in state 5. */
+/* The other four parts: the leader's place along the way it goes, its kind, box and floors, its falls, and
+   hidden and running backwards as it is; animated at the chase speed. Removed when the leader is. */
 void spiked_roller_follow_leader(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, leader_hidden_bit = 0, leader_reverse_bit = 0, object = 0, speed_level = 0;
+	const struct object *leader = current_object->spiked_roller.leader;
 
-	if (OBJECT(LINKED(current_object, OBJECT(current_object)->spiked_roller.leader))->spiked_roller.state == 5u)
+	if (leader->spiked_roller.state == ROLLER_REMOVE)
 	{
-		OBJECT(current_object)->player = 0xFFu;
+		current_object->spiked_roller.removed = PART_REMOVED;
 		return;
 	}
-	object = LINKED(current_object, OBJECT(current_object)->spiked_roller.leader);
-	switch (OBJECT(current_object)->spiked_roller.path_direction)
+	switch (current_object->spiked_roller.path_direction)
 	{
-	case 0:
-	case 2:
-	case 4:
-		OBJECT(current_object)->y = OBJECT(object)->y;
-		OBJECT(current_object)->speed_y = OBJECT(object)->speed_y;
+	case QUARTER_Y_DOWN:
+	case QUARTER_Y_UP:
+	case QUARTER_Y_UP_LEADING_LEFT:
+		current_object->y = leader->y;
+		current_object->speed_y = leader->speed_y;
 		break;
-	case 1:
-	case 3:
-		OBJECT(current_object)->x = OBJECT(object)->x;
-		OBJECT(current_object)->speed_x = OBJECT(object)->speed_x;
+	case QUARTER_X_UP:
+	case QUARTER_X_DOWN:
+		current_object->x = leader->x;
+		current_object->speed_x = leader->speed_x;
 		break;
-	default:
-		invalid_jump(0x807BBu + OBJECT(current_object)->spiked_roller.path_direction * 2u);
 	}
-	OBJECT(current_object)->kind = OBJECT(object)->kind;
-	OBJECT(current_object)->hitbox_height = OBJECT(object)->hitbox_height;
-	OBJECT(current_object)->hitbox_offset_x = OBJECT(object)->hitbox_offset_x;
-	OBJECT(current_object)->hitbox_offset_y = OBJECT(object)->hitbox_offset_y;
-	OBJECT(current_object)->z = OBJECT(object)->z;
-	OBJECT(current_object)->floor_z = OBJECT(object)->floor_z;
-	OBJECT(current_object)->previous_floor_z = OBJECT(object)->previous_floor_z;
-	if (OBJECT(object)->spiked_roller.state == 1u)
-		OBJECT(current_object)->spiked_roller.state = 1u;
-	if (OBJECT(object)->spiked_roller.state == 8u)
-		OBJECT(current_object)->spiked_roller.state = 8u;
-	project_object(&ignored, &ignored_2);
-	if ((uint16_t)chaser_speed == 0u)
+	current_object->kind = leader->kind;
+	current_object->hitbox_height = leader->hitbox_height;
+	current_object->hitbox_offset_x = leader->hitbox_offset_x;
+	current_object->hitbox_offset_y = leader->hitbox_offset_y;
+	current_object->z = leader->z;
+	current_object->floor_z = leader->floor_z;
+	current_object->previous_floor_z = leader->previous_floor_z;
+	if (leader->spiked_roller.state == ROLLER_FALL_OFF_LEDGE)
+		current_object->spiked_roller.state = ROLLER_FALL_OFF_LEDGE;
+	if (leader->spiked_roller.state == ROLLER_FALL)
+		current_object->spiked_roller.state = ROLLER_FALL;
+	project_object();
+	if (game->chaser_speed != 0)
 	{
-		leader_hidden_bit = OBJECT(LINKED(current_object, OBJECT(current_object)->spiked_roller.leader))->flags & 1u;
-		OBJECT(current_object)->flags &= ~1u;
-		OBJECT(current_object)->flags |= leader_hidden_bit;
-		return;
+		spiked_roller_set_animation_speed();
+		/* backwards as the leader is */
+		current_object->flags = (current_object->flags & ~FLAG_BACKWARD) | (leader->flags & FLAG_BACKWARD);
+		animate();
 	}
-	speed_level = (uint16_t)chaser_speed >> 4;
-	if ((int16_t)speed_level > 5)
-		speed_level = 5u;
-	OBJECT(current_object)->animation_speed = spiked_roller_animation_speeds[speed_level];
-	leader_reverse_bit = OBJECT(LINKED(current_object, OBJECT(current_object)->spiked_roller.leader))->flags & 0x80u;
-	OBJECT(current_object)->flags &= ~0x80u;
-	OBJECT(current_object)->flags |= leader_reverse_bit;
-	animate(&ignored_2, &ignored_3, &ignored_4);
-	leader_hidden_bit = OBJECT(LINKED(current_object, OBJECT(current_object)->spiked_roller.leader))->flags & 1u;
-	OBJECT(current_object)->flags &= ~1u;
-	OBJECT(current_object)->flags |= leader_hidden_bit;
+	/* hidden as the leader is */
+	current_object->flags = (current_object->flags & ~ROLLER_HIDDEN) | (leader->flags & ROLLER_HIDDEN);
 }
 
-/* State 0xE: hidden (flags bit 0) until scroll_position reaches 0x9B00 or machine_fire_done is set; then
-   shown, state 3 (spiked_roller_drop_in). */
+/* Hidden until scroll_position reaches 39680 or the machine's fire is done; then it drops in. */
 void spiked_roller_wait_hidden(void)
 {
-	OBJECT(current_object)->flags |= 1u;
-	if (scroll_position >= 0x9B00u || machine_fire_done != 0u)
+	current_object->flags |= ROLLER_HIDDEN;
+	if (game->scroll_position >= 39680u || game->machine_fire_done != 0u)
 	{
-		OBJECT(current_object)->spiked_roller.state = 3u;
-		OBJECT(current_object)->flags &= ~1u;
+		current_object->spiked_roller.state = ROLLER_DROP_IN;
+		current_object->flags &= ~ROLLER_HIDDEN;
 	}
 }
 
-/* State 3: leaps and comes down (speed_z + 0x8000 a frame, moving by speed_x and speed_y) onto z 0:
-   camera_shake_active, sound 0x20, state 0. */
+/* Leaps and comes down on the ground (z 0): the screen shakes, SOUND_LANDING, and the chase. */
 void spiked_roller_drop_in(void)
 {
-	uint8_t sound_number = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
-
-	OBJECT(current_object)->speed_z += 0x8000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-	OBJECT(current_object)->animation_speed = 1u;
-	animate(&ignored, &ignored_2, &ignored_3);
-	OBJECT(current_object)->floor_z = 0;
-	if (OBJECT(current_object)->speed_z_int >= 0 && OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
+	current_object->speed_z += 0x8000u;
+	current_object->z += current_object->speed_z;
+	current_object->x += current_object->speed_x;
+	current_object->y += current_object->speed_y;
+	current_object->animation_speed = 1;
+	animate();
+	current_object->floor_z = 0;
+	if (current_object->speed_z_int >= 0 && current_object->floor_z_int <= current_object->z_int)
 	{
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		OBJECT(current_object)->spiked_roller.state = 0u;
-		camera_shake_active = 1u;
-		sound_number = 0x20u;
-		play_sound(sound_number, &ignored, &ignored_4);
+		current_object->z = current_object->floor_z;
+		current_object->spiked_roller.state = ROLLER_CHASE;
+		game->camera_shake_active = 1u;
+		play_sound(SOUND_LANDING);
 	}
-	project_object(&ignored_5, &ignored);
+	project_object();
 }
 
-/* State 4, the ram: spiked_roller_ram_charge, _pause, _back_off or _wait by substate, with its own
-   rumble (sound 0xB). No script or event sets state 4, so it never runs. */
+/* The ram: charge, pause, back off and turn by substate, with its own rumble. No script or event sets this
+   state, so it never runs. */
 void spiked_roller_ram(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, speed_level = 0;
-	uint8_t rumble_timer = 0;
-
-	switch (OBJECT(current_object)->spiked_roller.substate)
+	switch (current_object->spiked_roller.substate)
 	{
-	case 0:
+	case RAM_CHARGE:
+	case RAM_CHARGE_AGAIN:
 		spiked_roller_ram_charge();
 		break;
-	case 1:
+	case RAM_PAUSE:
 		spiked_roller_ram_pause();
 		break;
-	case 2:
+	case RAM_BACK_OFF:
 		spiked_roller_ram_back_off();
 		break;
-	case 3:
+	case RAM_TURN:
 		spiked_roller_ram_wait();
 		break;
-	case 4:
-		spiked_roller_ram_charge();
-		break;
-	default:
-		invalid_jump(0x80944u + OBJECT(current_object)->spiked_roller.substate * 3u);
 	}
-	rumble_timer = OBJECT(current_object)->spiked_roller.rumble_timer;
-	OBJECT(current_object)->spiked_roller.rumble_timer = rumble_timer - 1u;
-	if ((int8_t)rumble_timer > 1)
-	{
-		project_object(&ignored_3, &ignored);
-		return;
-	}
-	sound_id = 0xBu;
-	play_sound(sound_id, &ignored, &ignored_2);
-	speed_level = (uint16_t)chaser_speed;
-	speed_level = speed_level >> 4;
-	if ((int16_t)speed_level < 0)
-		speed_level = 0u;
-	if ((int16_t)speed_level > 4)
-		speed_level = 4u;
-	OBJECT(current_object)->spiked_roller.rumble_timer = spiked_roller_rumble_delays[speed_level];
-	project_object(&ignored_3, &ignored);
+	if ((int8_t)current_object->spiked_roller.rumble_timer-- <= 1)
+		spiked_roller_rumble();
+	project_object();
 }
 
-/* Ram substates 0 and 4: rolls -y 4 a frame (chaser_speed 0x40) until y is at most the event's
-   coordinate - 0x50: camera_shake_active, roller_ram_hit, sound 7, next substate. Off screen, or after 4
-   charges (roller_ram_count), back to state 0. */
+/* The ram is over: back to the chase. */
+static void spiked_roller_end_ram(void)
+{
+	current_object->spiked_roller.substate = RAM_CHARGE;
+	game->roller_ram_count = 0u;
+	current_object->spiked_roller.state = ROLLER_CHASE;
+}
+
+/* Rolls toward smaller y, 4 a frame, until 80 past the coordinate of the event that started the ram: the
+   screen shakes, sound 7, next substate. Off screen, or after 4 charges, back to the chase. */
 void spiked_roller_ram_charge(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t margin_x = 0, margin_y = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, off_screen = 0;
-
-	OBJECT(current_object)->speed_x = 0;
-	OBJECT(current_object)->speed_y = -0x40000;
-	chaser_speed = 0x40;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-	OBJECT(current_object)->animation_speed = 1u;
-	animate(&ignored, &ignored_2, &ignored_3);
-	if ((int16_t)(SPIKED_ROLLER_EVENT(spiked_roller_events_ADDRESS + OBJECT(current_object)->spiked_roller.event_offset)[-1].coordinate - 0x50u) < OBJECT(current_object)->y_int)
+	current_object->speed_x = 0;
+	current_object->speed_y = -0x40000;
+	game->chaser_speed = 64;
+	current_object->y += current_object->speed_y;
+	current_object->animation_speed = 1;
+	animate();
+	/* the record before the next one is the event that started the ram */
+	const struct spiked_roller_event *next_event = record_at(spiked_roller_events_data, current_object->spiked_roller.event_offset);
+	if ((int16_t)(next_event[-1].coordinate - 80) < current_object->y_int)
 		return;
-	OBJECT(current_object)->spiked_roller.substate++;
-	camera_shake_active = 1u;
-	roller_ram_hit = 0xFFu;
-	OBJECT(current_object)->spiked_roller.pause_timer = 0u;
-	sound_id = 7u;
-	play_sound(sound_id, &ignored, &ignored_4);
-	margin_x = 0x50u;
-	margin_y = 0x50u;
-	off_screen = is_off_screen_margin(margin_x, margin_y);
-	if (off_screen != 0u)
+	current_object->spiked_roller.substate++;
+	game->camera_shake_active = 1u;
+	game->roller_ram_hit = 0xFFu;
+	current_object->spiked_roller.pause_timer = 0u;
+	play_sound(SOUND_EXPLOSION);
+	if (is_off_screen_margin(80, 80))
 	{
-		OBJECT(current_object)->spiked_roller.substate = 0u;
-		roller_ram_count = 0u;
-		OBJECT(current_object)->spiked_roller.state = 0u;
-		OBJECT(current_object)->flags &= ~0x800u;
-		OBJECT(current_object)->flags |= 0x80u;
+		spiked_roller_end_ram();
+		current_object->flags &= ~FLAG_SEEN_ON_SCREEN;
+		current_object->flags |= FLAG_BACKWARD;
 	}
-	roller_ram_count++;
-	if ((int8_t)roller_ram_count >= 4)
-	{
-		OBJECT(current_object)->spiked_roller.substate = 0u;
-		roller_ram_count = 0u;
-		OBJECT(current_object)->spiked_roller.state = 0u;
-	}
+	game->roller_ram_count++;
+	if ((int8_t)game->roller_ram_count >= 4)
+		spiked_roller_end_ram();
 }
 
-/* Ram substate 1: stopped (chaser_speed 0, roller_ram_hit 0) for 0x3C frames (pause_timer); then
-   substate 2 with the animation forwards. */
+/* Stopped for 60 frames; then it backs off with the animation forwards. */
 void spiked_roller_ram_pause(void)
 {
-	OBJECT(current_object)->speed_x = 0;
-	OBJECT(current_object)->speed_y = 0;
-	chaser_speed = 0;
-	roller_ram_hit = 0u;
-	OBJECT(current_object)->spiked_roller.pause_timer++;
-	if ((int8_t)OBJECT(current_object)->spiked_roller.pause_timer >= 0x3C)
+	current_object->speed_x = 0;
+	current_object->speed_y = 0;
+	game->chaser_speed = 0;
+	game->roller_ram_hit = 0u;
+	current_object->spiked_roller.pause_timer++;
+	if ((int8_t)current_object->spiked_roller.pause_timer >= 60)
 	{
-		OBJECT(current_object)->spiked_roller.substate++;
-		OBJECT(current_object)->flags &= ~0x80u;
+		current_object->spiked_roller.substate++;
+		current_object->flags &= ~FLAG_BACKWARD;
 	}
 }
 
-/* Ram substate 2: rolls back +y one a frame (chaser_speed 0x10) until y reaches the coordinate of the
-   event that fired; then substate 3 with the animation backwards (flags bit 7). */
+/* Rolls back toward larger y, 1 a frame, to the coordinate of the event that fired; then it turns with the
+   animation backwards. */
 void spiked_roller_ram_back_off(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	OBJECT(current_object)->speed_x = 0;
-	OBJECT(current_object)->speed_y = 0x10000;
-	chaser_speed = 0x10;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-	OBJECT(current_object)->animation_speed = 4u;
-	animate(&ignored, &ignored_2, &ignored_3);
-	if (SPIKED_ROLLER_EVENT(spiked_roller_events_ADDRESS + OBJECT(current_object)->spiked_roller.event_offset)[-1].coordinate <= OBJECT(current_object)->y_int)
+	current_object->speed_x = 0;
+	current_object->speed_y = 0x10000;
+	game->chaser_speed = 16;
+	current_object->y += current_object->speed_y;
+	current_object->animation_speed = 4;
+	animate();
+	const struct spiked_roller_event *next_event = record_at(spiked_roller_events_data, current_object->spiked_roller.event_offset);
+	if (next_event[-1].coordinate <= current_object->y_int)
 	{
-		OBJECT(current_object)->spiked_roller.substate++;
-		OBJECT(current_object)->spiked_roller.pause_timer = 0u;
-		OBJECT(current_object)->flags |= 0x80u;
+		current_object->spiked_roller.substate++;
+		current_object->spiked_roller.pause_timer = 0u;
+		current_object->flags |= FLAG_BACKWARD;
 	}
 }
 
-/* Ram substate 3: turns in place (chaser_speed 0x40) for 0x3C frames, counted only while a player is in
-   play, then charges again (substate 0). */
+/* Spins in place for 60 frames, counted only while a player is in play, then charges again. */
 void spiked_roller_ram_wait(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	OBJECT(current_object)->speed_x = 0;
-	OBJECT(current_object)->speed_y = 0;
-	chaser_speed = 0x40;
-	OBJECT(current_object)->animation_speed = 1u;
-	animate(&ignored, &ignored_2, &ignored_3);
-	if (no_player_in_play == 0u)
+	current_object->speed_x = 0;
+	current_object->speed_y = 0;
+	game->chaser_speed = 64;
+	current_object->animation_speed = 1;
+	animate();
+	if (game->no_player_in_play == 0u)
 	{
-		OBJECT(current_object)->spiked_roller.pause_timer++;
-		if ((int8_t)OBJECT(current_object)->spiked_roller.pause_timer >= 0x3C)
-			OBJECT(current_object)->spiked_roller.substate = 0u;
+		current_object->spiked_roller.pause_timer++;
+		if ((int8_t)current_object->spiked_roller.pause_timer >= 60)
+			current_object->spiked_roller.substate = RAM_CHARGE;
 	}
 }
 
-/* State 5: player = 0xFF, the mark spiked_roller_update removes the part by (clearing chaser_object if
-   it is the leader). */
+/* Marks the part for spiked_roller_update to remove. */
 void spiked_roller_remove(void)
 {
-	OBJECT(current_object)->player = 0xFFu;
+	current_object->spiked_roller.removed = PART_REMOVED;
 }
 
-/* State 6: rolls -y at chaser_speed 0x10 (0x50 once scroll_position reaches 0x8600) with its rumble
-   until y is 0xAE0 or less: stops with camera_shake_active, sound 6, machine_wrecked and
-   scroll_resume_request; state 5 and chaser_object 0 once below screen y 0x158. */
+/* Rolls toward smaller y into the machine (at 1 a frame, 5 once scroll_position reaches 34304) with its
+   rumble until y 2784: it stops with the screen shaking, sound 6, the machine wrecked and the scroll going
+   again; it goes once below screen y 344. */
 void spiked_roller_crash_into_machine(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, jump_offset = 0, speed_level = 0;
-	uint8_t rumble_timer = 0;
-
-	jump_offset = OBJECT(current_object)->spiked_roller.substate * 3u;
-	switch (OBJECT(current_object)->spiked_roller.substate)
+	switch (current_object->spiked_roller.substate)
 	{
-	case 0:
-	case 4:
-		OBJECT(current_object)->spiked_roller.substate++;
-		chaser_speed = 0x10;
-		OBJECT(current_object)->speed_y = -0x10000;
-		speed_level = (uint16_t)chaser_speed;
-		speed_level = speed_level >> 4;
-		if ((int16_t)speed_level > 5)
-			speed_level = 5u;
-		OBJECT(current_object)->animation_speed = spiked_roller_animation_speeds[speed_level];
-	case 1:
-		if (scroll_position >= 0x8600u)
+	case CRASH_START:
+	case CRASH_START_AGAIN:
+		current_object->spiked_roller.substate++;
+		game->chaser_speed = 16;
+		current_object->speed_y = -0x10000;
+		current_object->animation_speed = spiked_roller_animation_speeds[1];
+		/* fall through */
+	case CRASH_ROLL:
+		if (game->scroll_position >= 34304u)
 		{
-			chaser_speed = 0x50;
-			OBJECT(current_object)->speed_y = -0x50000;
+			game->chaser_speed = 80;
+			current_object->speed_y = -0x50000;
 		}
-		OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-		animate(&ignored, &ignored_2, &ignored_3);
-		rumble_timer = OBJECT(current_object)->spiked_roller.rumble_timer;
-		OBJECT(current_object)->spiked_roller.rumble_timer = rumble_timer - 1u;
-		if ((int8_t)rumble_timer > 1)
+		current_object->y += current_object->speed_y;
+		animate();
+		if ((int8_t)current_object->spiked_roller.rumble_timer-- <= 1)
+			spiked_roller_rumble();
+		if (current_object->y_int <= 2784)
+			current_object->spiked_roller.substate++;
+		project_object();
+		return;
+	case CRASH_HIT:
+		current_object->spiked_roller.substate++;
+		game->chaser_speed = 0;
+		current_object->speed_y = 0;
+		game->camera_shake_active = 1u;
+		play_sound(SOUND_CRASH);
+		game->machine_wrecked = 0xFFu;
+		game->scroll_resume_request = 0xFFu;
+		update_screen_position();
+		return;
+	case CRASH_SINK:
+		if (current_object->screen_y >= 344)
 		{
-			if (OBJECT(current_object)->y_int <= 0xAE0)
-				OBJECT(current_object)->spiked_roller.substate++;
-			project_object(&ignored_5, &ignored);
-			return;
+			current_object->spiked_roller.state = ROLLER_REMOVE;
+			game->chaser_object = NULL;
 		}
-		sound_id = 0xBu;
-		play_sound(sound_id, &ignored, &ignored_4);
-		speed_level = (uint16_t)chaser_speed;
-		speed_level = speed_level >> 4;
-		if ((int16_t)speed_level < 0)
-			speed_level = 0u;
-		if ((int16_t)speed_level > 4)
-			speed_level = 4u;
-		OBJECT(current_object)->spiked_roller.rumble_timer = spiked_roller_rumble_delays[speed_level];
-		if (OBJECT(current_object)->y_int <= 0xAE0)
-			OBJECT(current_object)->spiked_roller.substate++;
-		project_object(&ignored_5, &ignored);
+		update_screen_position();
 		return;
-	case 2:
-		OBJECT(current_object)->spiked_roller.substate++;
-		chaser_speed = 0;
-		OBJECT(current_object)->speed_y = 0;
-		camera_shake_active = 1u;
-		sound_id = 6u;
-		play_sound(sound_id, &ignored, &ignored_4);
-		machine_wrecked = 0xFFu;
-		scroll_resume_request = 0xFFu;
-		update_screen_position(&ignored_5, &ignored);
-		return;
-	case 3:
-		if (OBJECT(current_object)->screen_y >= 0x158)
-		{
-			OBJECT(current_object)->spiked_roller.state = 5u;
-			chaser_object = 0u;
-		}
-		update_screen_position(&ignored_5, &ignored);
-		return;
-	default:
-		invalid_jump(0x80ACBu + OBJECT(current_object)->spiked_roller.substate * 3u);
 	}
 }
 
-/* State 7: sets stage_03_floor_block_falls[0] (sound 0xD the first time) and sinks 0x40 into its floor,
-   then jumps (speed_z -6, speed_x 3, gravity 0x3000) and lands on it: state 8,
-   stage_03_floor_block_falls_1, camera_shake_active, goal_unlocked, sound 0xD. */
+/* Makes the finale's floor fall (sound 13 the first time) and sinks 64 into it, then jumps out forward and
+   lands: the second mark of the floor blocks, the screen shakes, the goal unlocks, the floor crumbles, and it falls. */
 void spiked_roller_sink_and_jump(void)
 {
-	uint8_t sound_number = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
-
-	switch (OBJECT(current_object)->spiked_roller.substate)
+	if (current_object->spiked_roller.substate == SINK_JUMP)
 	{
-	case 0:
-	case 2:
-		break;
-	case 1:
-		OBJECT(current_object)->speed_z += 0x3000u;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-		OBJECT(current_object)->animation_speed = 1u;
-		animate(&ignored, &ignored_3, &ignored_4);
-		if (OBJECT(current_object)->speed_z_int >= 0 && OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
+		current_object->speed_z += 0x3000u;
+		current_object->z += current_object->speed_z;
+		current_object->x += current_object->speed_x;
+		current_object->animation_speed = 1;
+		animate();
+		if (current_object->speed_z_int >= 0 && current_object->floor_z_int <= current_object->z_int)
 		{
-			OBJECT(current_object)->spiked_roller.state = 8u;
-			OBJECT(current_object)->speed_z = 0;
-			stage_03_floor_block_falls_1 = 0xFFu;
-			camera_shake_active = 1u;
-			goal_unlocked = 0xFFu;
-			sound_number = 0xDu;
-			play_sound(sound_number, &ignored, &ignored_2);
+			current_object->spiked_roller.state = ROLLER_FALL;
+			current_object->speed_z = 0;
+			game->stage_03_floor_block_falls[1] = 0xFFu;
+			game->camera_shake_active = 1u;
+			game->goal_unlocked = 0xFFu;
+			play_sound(SOUND_CRUMBLE);
 		}
-		project_object(&ignored_5, &ignored);
+		project_object();
 		return;
-	default:
-		invalid_jump(0x80BC9u + OBJECT(current_object)->spiked_roller.substate * 2u);
 	}
-	if (stage_03_floor_block_falls[0] == 0u)
+	if (game->stage_03_floor_block_falls[0] == 0u)
+		play_sound(SOUND_CRUMBLE);
+	game->stage_03_floor_block_falls[0] = 0xFFu;
+	current_object->speed_z += 0x1000u;
+	current_object->z += current_object->speed_z;
+	game->chaser_speed = 64;
+	current_object->speed_x = 0;
+	current_object->animation_speed = 1;
+	animate();
+	if ((int16_t)(current_object->z_int - current_object->floor_z_int) >= 64)
 	{
-		sound_number = 0xDu;
-		play_sound(sound_number, &ignored, &ignored_2);
+		current_object->spiked_roller.substate++;
+		current_object->speed_z = -0x60000;
+		current_object->speed_x = 0x30000;
 	}
-	stage_03_floor_block_falls[0] = 0xFFu;
-	OBJECT(current_object)->speed_z += 0x1000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	chaser_speed = 0x40;
-	OBJECT(current_object)->speed_x = 0;
-	OBJECT(current_object)->animation_speed = 1u;
-	animate(&ignored, &ignored_3, &ignored_4);
-	if ((int16_t)(OBJECT(current_object)->z_int - OBJECT(current_object)->floor_z_int) >= 0x40)
-	{
-		OBJECT(current_object)->spiked_roller.substate++;
-		OBJECT(current_object)->speed_z = -0x60000;
-		OBJECT(current_object)->speed_x = 0x30000;
-	}
-	project_object(&ignored_5, &ignored);
+	project_object();
 }
 
-/* State 9: hidden for wait_timer frames, then the roller bursts out: state 0, it becomes chaser_object,
-   scroll_resume_request, sound 7, and roller_wall_fragment_count pieces of wall (roller_wall_fragments
-   records) fly off as rock_debris_fly objects. */
+/* Sends piece flying as record says from the screen point screen_x, screen_y (rock_debris_fly), its
+   animation the record's in animations. */
+static void throw_debris_piece(struct object *piece, const struct rock_debris_piece *record, uint16_t screen_x, uint16_t screen_y, const void *animations)
+{
+	piece->sprite_flags = record->sprite_flags;
+	piece->screen_x = screen_x + record->offset_x;
+	piece->screen_y = screen_y + record->offset_y;
+	piece->rock_debris.speed_x_16 = record->speed_x;
+	piece->rock_debris.speed_y_16 = record->speed_y;
+	piece->animation = record_at(animations, record->animation_offset);
+	piece->sprite_palette = 0x8240u;
+	piece->rock_debris.x_16 = (uint32_t)piece->screen_x << 4;
+	piece->rock_debris.y_16 = (uint32_t)piece->screen_y << 4;
+	piece->animation_frame = 0u;
+	piece->animation_speed = 4;
+	piece->animation_timer = 0;
+	piece->flags = 0u;
+	piece->sprite_scale = 0x100;
+	piece->handler = rock_debris_fly;
+}
+
+/* Hidden for wait_timer frames, then it bursts out: the chase, it is chaser_object, the scroll goes again,
+   sound 7, and pieces of wall (roller_wall_fragments) fly off. */
 void spiked_roller_burst_out(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t screen_x = 0;
-	uint32_t fragment_cursor = 0, fragments_left = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, object = 0;
-	uint16_t wait_timer = 0;
-
-	OBJECT(current_object)->flags |= 1u;
-	wait_timer = OBJECT(current_object)->spiked_roller.wait_timer;
-	OBJECT(current_object)->spiked_roller.wait_timer = wait_timer - 1u;
-	if ((int16_t)wait_timer > 1)
+	current_object->flags |= ROLLER_HIDDEN;
+	if (current_object->chaser.wait_timer-- > 1)
 		return;
-	OBJECT(current_object)->spiked_roller.state = 0u;
-	chaser_object = current_object;
-	OBJECT(current_object)->flags &= ~1u;
-	scroll_resume_request = 0xFFu;
-	project_object(&ignored, &ignored_2);
-	sound_id = 7u;
-	play_sound(sound_id, &ignored_2, &ignored_3);
-	screen_x = (uint16_t)OBJECT(current_object)->screen_x;
-	r14 = (uint16_t)OBJECT(current_object)->screen_y;
-	fragments_left = roller_wall_fragment_count;
-	fragment_cursor = roller_wall_fragments_ADDRESS;
-	do
+	current_object->spiked_roller.state = ROLLER_CHASE;
+	game->chaser_object = current_object;
+	current_object->flags &= ~ROLLER_HIDDEN;
+	game->scroll_resume_request = 0xFFu;
+	project_object();
+	play_sound(SOUND_EXPLOSION);
+	const uint16_t screen_x = current_object->screen_x;
+	const uint16_t screen_y = current_object->screen_y;
+	for (uint32_t i = 0; i < roller_wall_fragment_count; i++)
 	{
-		allocate_object(&free_count, &object);
-		if (free_count == 0u)
+		struct object *fragment = allocate_object();
+		if (fragment == NULL)
 			break;
-		OBJECT(object)->sprite_flags = ROCK_DEBRIS_PIECE(fragment_cursor)->sprite_flags;
-		OBJECT(object)->screen_x = screen_x;
-		fragment_cursor += 2u;
-		OBJECT(object)->screen_x += ROCK_DEBRIS_PIECE(fragment_cursor - 0x2u)->offset_x;
-		OBJECT(object)->screen_y = r14;
-		fragment_cursor += 2u;
-		OBJECT(object)->screen_y += ROCK_DEBRIS_PIECE(fragment_cursor - 0x4u)->offset_y;
-		fragment_cursor += 2u;
-		OBJECT(object)->speed_x_fraction = ROCK_DEBRIS_PIECE(fragment_cursor - 0x6u)->speed_x;
-		fragment_cursor += 2u;
-		OBJECT(object)->speed_y_fraction = ROCK_DEBRIS_PIECE(fragment_cursor - 0x8u)->speed_y;
-		fragment_cursor += 2u;
-		OBJECT(object)->animation = rock_debris_animations_ADDRESS + ROCK_DEBRIS_PIECE(fragment_cursor - 0xAu)->animation_offset;
-		OBJECT(object)->sprite_palette = 0x8240u;
-		OBJECT(object)->projected_x = (uint32_t)OBJECT(object)->screen_x << 4;
-		OBJECT(object)->projected_y_fraction = (uint32_t)OBJECT(object)->screen_y << 4;
-		OBJECT(object)->animation_frame = 0u;
-		OBJECT(object)->animation_speed = 4u;
-		OBJECT(object)->animation_timer = 0;
-		OBJECT(object)->flags = 0u;
-		OBJECT(object)->sprite_scale = 0x100u;
-		OBJECT(object)->handler = rock_debris_fly_ADDRESS;
-		fragment_cursor += 2u;
-		fragments_left--;
-	} while (fragments_left != 0u);
+		throw_debris_piece(fragment, &roller_wall_fragments[i], screen_x, screen_y, rock_debris_animations_data);
+	}
 }
 
-/* State 0xA: stops as a solid kind 0xC (chaser_speed 0); in stage 0xE it sets chaser_stopped. State 5
-   once off screen (margins 0x68, 0x70). */
+/* Stops as a solid wall; in stage 14 the chaser is marked stopped. Removed once off screen. */
 void spiked_roller_smash_wall(void)
 {
-	uint16_t margin_y = 0, x_margin = 0;
-	uint32_t ignored = 0, ignored_2 = 0, off_screen = 0;
-
-	OBJECT(current_object)->kind = 0xCu;
-	chaser_speed = 0;
-	if (stage == 0xEu)
-		chaser_stopped = 0xFFu;
-	x_margin = 0x68u;
-	margin_y = 0x70u;
-	off_screen = is_off_screen_margin(x_margin, margin_y);
-	if (off_screen != 0u)
-		OBJECT(current_object)->spiked_roller.state = 5u;
-	update_screen_position(&ignored, &ignored_2);
+	current_object->kind = CONTACT_SOLID_STURDY;
+	game->chaser_speed = 0;
+	if (game->stage == 14)
+		game->chaser_stopped = 0xFFu;
+	if (is_off_screen_margin(104, 112))
+		current_object->spiked_roller.state = ROLLER_REMOVE;
+	update_screen_position();
 }
 
-/* State 0xB: waits as a still kind 0xC until chaser_object is free, then takes it: state 0,
-   hitbox_height 0x40. */
+/* Waits, still and solid, until no roller is chaser_object, then takes its place and chases. */
 void spiked_roller_wait_for_turn(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	OBJECT(current_object)->kind = 0xCu;
-	chaser_speed = 0;
-	if (chaser_object == 0u)
+	current_object->kind = CONTACT_SOLID_STURDY;
+	game->chaser_speed = 0;
+	if (no_chaser())
 	{
-		OBJECT(current_object)->spiked_roller.state = 0u;
-		chaser_object = current_object;
-		OBJECT(current_object)->hitbox_height = 0x40u;
+		current_object->spiked_roller.state = ROLLER_CHASE;
+		game->chaser_object = current_object;
+		current_object->hitbox_height = 64;
 	}
-	project_object(&ignored, &ignored_2);
+	project_object();
 }
 
-/* State 0xC: hidden until chaser_object is free, then state 9 with wait_timer 0x3C
-   (spiked_roller_burst_out). */
+/* Hidden until no roller is chaser_object; then bursts out after 60 frames. */
 void spiked_roller_wait_to_burst_out(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	OBJECT(current_object)->flags |= 1u;
-	if (chaser_object == 0u)
+	current_object->flags |= ROLLER_HIDDEN;
+	if (no_chaser())
 	{
-		OBJECT(current_object)->spiked_roller.state = 9u;
-		OBJECT(current_object)->spiked_roller.wait_timer = 0x3C;
+		current_object->spiked_roller.state = ROLLER_BURST_OUT;
+		current_object->chaser.wait_timer = 60;
 	}
-	project_object(&ignored, &ignored_2);
+	project_object();
 }
 
-/* State 0xD: hitbox_offset_y = -0x26, then back to the chase (state 0, spiked_roller_chase). */
+/* Moves its box and goes back to the chase. */
 void spiked_roller_shift_box(void)
 {
-	OBJECT(current_object)->spiked_roller.state = 0u;
-	OBJECT(current_object)->hitbox_offset_y = -0x26;
+	current_object->spiked_roller.state = ROLLER_CHASE;
+	current_object->hitbox_offset_y = -38;
 	spiked_roller_chase();
 }
 
-/* State 0xF: leaves an invisible hazard box (0x100 x 0xF3, height 0xA0, kind 0xC,
-   roller_fixed_zone_update) at x -0x8AD, y 0x114A, z 0x470, then back to the chase (state 0). */
+/* Leaves an invisible solid box, 256 x 243 and 160 high, at a fixed place of the stage
+   (roller_fixed_zone_update), then back to the chase. */
 void spiked_roller_spawn_fixed_zone(void)
 {
-	uint32_t free_count = 0, object = 0;
+	struct object *zone = allocate_object();
 
-	allocate_object(&free_count, &object);
-	if (free_count != 0u)
+	if (zone != NULL)
 	{
-		OBJECT(object)->sprite_flags = 0x1004u;
-		OBJECT(object)->kind = 0xCu;
-		OBJECT(object)->flags = 2u;
-		OBJECT(object)->hitbox_size_x = 0x100u;
-		OBJECT(object)->hitbox_size_y = 0xF3u;
-		OBJECT(object)->direction = 0x300u;
-		OBJECT(object)->hitbox_height = 0xA0u;
-		OBJECT(object)->sprite_offset_x = 0;
-		OBJECT(object)->sprite_offset_y = 0;
-		OBJECT(object)->hitbox_offset_x = 0;
-		OBJECT(object)->hitbox_offset_y = 0;
-		OBJECT(object)->x = -0x8AD0000;
-		OBJECT(object)->y = 0x114A0000;
-		OBJECT(object)->z = 0x4700000;
-		OBJECT(object)->handler = roller_fixed_zone_update_ADDRESS;
+		zone->sprite_flags = VIDEO_SPRITE_UNZOOMED | SPRITE_ANCHOR_FEET;
+		zone->kind = CONTACT_SOLID_STURDY;
+		zone->flags = FLAG_BOX;
+		zone->hitbox_size_x = 256;
+		zone->hitbox_size_y = 243;
+		zone->direction = 768;
+		zone->hitbox_height = 160;
+		zone->sprite_offset_x = 0;
+		zone->sprite_offset_y = 0;
+		zone->hitbox_offset_x = 0;
+		zone->hitbox_offset_y = 0;
+		zone->x = -0x8AD0000;
+		zone->y = 0x114A0000;
+		zone->z = 0x4700000;
+		zone->handler = roller_fixed_zone_update;
 	}
-	OBJECT(current_object)->spiked_roller.state = 0u;
+	current_object->spiked_roller.state = ROLLER_CHASE;
 	spiked_roller_chase();
 }
 
-/* The hazard box spiked_roller_spawn_fixed_zone leaves: touchable until scroll_position reaches 0x7600,
-   then removed. */
+/* The box spiked_roller_spawn_fixed_zone leaves: touchable until scroll_position reaches 30208, then
+   removed. */
 void roller_fixed_zone_update(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (scroll_position < 0x7600u)
+	if (game->scroll_position < 30208u)
 	{
-		project_object(&ignored, &ignored_2);
-		ignored = add_to_touchable_list(ignored);
+		project_object();
+		add_to_touchable_list();
 		return;
 	}
 	delete_current_object();
 }
 
-/* The machinery (machine_animation, box 0xE8 x 0x20, height 0x50, kind 0xC, machine_run) on its floor;
-   clears machine_wrecked. Spawns its fire (machine_fire_update, a small flame) and a GO! arrow sign
-   (spawn_sign kind 5). */
+/* machine_fire.state */
+enum
+{
+	FIRE_SMALL = 0,
+	FIRE_SET_UP = 1,
+	FIRE_CLIMB = 2,
+	FIRE_START_ADVANCE = 3,
+	FIRE_ADVANCE = 4,
+	FIRE_END_ADVANCE = 5,
+	FIRE_LEAVE = 6,
+	FIRE_GONE = 7,
+	FIRE_SMALL_AGAIN = 8
+};
+
+/* The machinery (machine_animation, a solid box 232 x 32, 80 high, machine_run) on its floor, not yet
+   wrecked. Spawns its fire (machine_fire_update, a small flame) and a GO! arrow sign. */
 void machine_start(void)
 {
-	uint16_t kind = 0, x = 0, y = 0, z = 0;
-	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, object = 0;
-
-	OBJECT(current_object)->sprite_flags = 0x1006u;
-	OBJECT(current_object)->sprite_palette = 0x9050u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->flags = 2u;
-	OBJECT(current_object)->hitbox_offset_x = 0;
-	OBJECT(current_object)->hitbox_offset_y = -0x10;
-	OBJECT(current_object)->hitbox_size_x = 0xE8u;
-	OBJECT(current_object)->hitbox_size_y = 0x20u;
-	OBJECT(current_object)->hitbox_height = 0x50u;
-	OBJECT(current_object)->kind = 0xCu;
-	machine_wrecked = 0u;
-	OBJECT(current_object)->handler = machine_run_ADDRESS;
-	OBJECT(current_object)->animation = machine_animation_ADDRESS;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_speed = 8u;
-	OBJECT(current_object)->animation_timer = 0;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &object);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	project_object(&ignored, &ignored_2);
-	allocate_object(&free_count, &object);
-	if (free_count != 0u)
+	current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED | 6u;
+	current_object->sprite_palette = 0x9050u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->flags = FLAG_BOX;
+	current_object->hitbox_offset_x = 0;
+	current_object->hitbox_offset_y = -16;
+	current_object->hitbox_size_x = 232;
+	current_object->hitbox_size_y = 32;
+	current_object->hitbox_height = 80;
+	current_object->kind = CONTACT_SOLID_STURDY;
+	game->machine_wrecked = 0u;
+	current_object->handler = machine_run;
+	current_object->animation = machine_animation_data;
+	current_object->animation_frame = 0u;
+	current_object->animation_speed = 8;
+	current_object->animation_timer = 0;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	project_object();
+	struct object *fire = allocate_object();
+	if (fire != NULL)
 	{
-		OBJECT(object)->sprite_flags = 0x1004u;
-		OBJECT(object)->sprite_palette = 0x9060u;
-		OBJECT(object)->flags = 0u;
-		OBJECT(object)->sprite_offset_x = 0;
-		OBJECT(object)->sprite_offset_y = 0;
-		OBJECT(object)->handler = machine_fire_update_ADDRESS;
-		OBJECT(object)->machine_fire.state = 0u;
-		OBJECT(object)->parent = current_object;
-		OBJECT(object)->animation = machine_flame_animation_ADDRESS;
-		OBJECT(object)->animation_frame = 0u;
-		OBJECT(object)->animation_speed = 2u;
-		OBJECT(object)->animation_timer = 0;
-		OBJECT(object)->projected_x = OBJECT(current_object)->projected_x;
-		OBJECT(object)->projected_x += 0x2Cu;
-		OBJECT(object)->projected_y = OBJECT(current_object)->projected_y;
-		OBJECT(object)->projected_y_int -= 0x59u;
-		OBJECT(object)->z = OBJECT(current_object)->z;
-		x = 0xF74Du;
-		y = 0xAEDu;
-		kind = 5u;
-		z = 0x43Eu;
-		spawn_sign(x, y, kind, z, &ignored_2, &object);
+		fire->sprite_flags = VIDEO_SPRITE_UNZOOMED | SPRITE_ANCHOR_FEET;
+		fire->sprite_palette = 0x9060u;
+		fire->flags = 0u;
+		fire->sprite_offset_x = 0;
+		fire->sprite_offset_y = 0;
+		fire->handler = machine_fire_update;
+		fire->machine_fire.state = FIRE_SMALL;
+		fire->parent = current_object;
+		fire->animation = machine_flame_animation_data;
+		fire->animation_frame = 0u;
+		fire->animation_speed = 2;
+		fire->animation_timer = 0;
+		fire->projected_x = current_object->projected_x + 44;
+		fire->projected_y = current_object->projected_y;
+		fire->projected_y_int -= 89;
+		fire->z = current_object->z;
+		spawn_sign(-2227, 2797, 5, 1086);
 	}
 }
 
-/* The machine: animated until machine_wrecked, then stopped on the smashed frame (0x68E8); touchable,
-   drawn at screen_y - 0x68; removed once it has left the screen. */
+/* The machine: animated until it is wrecked, then stopped on the smashed frame; touchable, drawn 104 up;
+   removed once it has left the screen. */
 void machine_run(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, off_screen = 0;
-
-	if (machine_wrecked != 0u)
+	if (game->machine_wrecked != 0u)
 	{
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->sprite_frame = 0x68E8u;
+		current_object->animation_frame = ANIMATION_STOPPED;
+		current_object->sprite_frame = 0x68E8u;
 	}
-	off_screen = check_left_screen();
-	if (off_screen != 0u)
+	if (check_left_screen())
 	{
 		delete_current_object();
 		return;
 	}
-	update_screen_position(&ignored, &ignored_2);
-	if ((int8_t)OBJECT(current_object)->animation_frame >= 0)
-		animate(&ignored_2, &ignored_3, &ignored_4);
-	add_to_touchable_list(ignored);
-	depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x68u);
-	queue_sprite_at_depth(&ignored, &depth);
+	update_screen_position();
+	if ((int8_t)current_object->animation_frame >= 0)
+		animate();
+	add_to_touchable_list();
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y - 104u));
 }
 
-/* The machine's fire: a small flame until the machine is wrecked; then an invisible box (kind 0x13,
-   rising_fire_object): the spawns_with_next_handler fireballs, a climb (machine_fire_script), 0x80
-   frames +x with fireballs in three lanes (lane 3's timer is sound_timer), machine_fire_done. */
-void machine_fire_update(void)
+/* The fire's sound, every 60 frames. */
+static void machine_fire_hiss(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0, ignored_8 = 0, object = 0, random_bits = 0, spawn_record = 0;
-	uint8_t lane_timer_before = 0, lane_before = 0, sound_timer = 0, sound_timer_2 = 0;
-	uint16_t spawns_left_before = 0;
-	uint32_t flags = 0, lane_timer_address = 0;
-
-	switch (OBJECT(current_object)->machine_fire.state)
+	if (current_object->machine_fire_sound_timer-- <= 1)
 	{
-	case 0:
-	case 8:
-		if ((int8_t)OBJECT(LINKED(current_object, OBJECT(current_object)->parent))->animation_frame < 0)
-			OBJECT(current_object)->machine_fire.state++;
-		update_screen_position(&ignored, &ignored_2);
-		animate(&ignored_2, &ignored_3, &ignored_4);
-		ignored_2 = queue_sprite(ignored_2);
+		current_object->machine_fire_sound_timer = 60;
+		play_sound(SOUND_FIRE);
+	}
+}
+
+/* The fire becomes the box it climbs as (rising_fire_object), with a flame of its own and, when enough
+   objects are free, the fireballs around it. */
+static void machine_fire_set_up(void)
+{
+	current_object->machine_fire.state++;
+	current_object->x = -0x8B40000;
+	current_object->y = 0xA900000;
+	current_object->flags = FLAG_BOX;
+	current_object->hitbox_size_x = 144;
+	current_object->hitbox_size_y = 208;
+	current_object->hitbox_height = 112;
+	current_object->hitbox_offset_x = -72;
+	current_object->hitbox_offset_y = 0;
+	current_object->kind = CONTACT_FIRE_BLAST;
+	current_object->machine_fire_off_screen = 0xFFu;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	current_object->z += (uint32_t)current_object->hitbox_height << 16;
+	game->rising_fire_object = current_object;
+	current_object->machine_fire.path = machine_fire_script_data;
+	current_object->chaser.holding_back = 0u;
+	project_object();
+	current_object->machine_fire.fixed_projected_x = (current_object->machine_fire.fixed_projected_x & 0xFFFFu) | ((uint32_t)current_object->projected_x << 16);
+	current_object->machine_fire.projected_x_fraction = 0u;
+
+	struct object *flame = allocate_object();
+	if (flame == NULL)
 		return;
-	case 1:
-		OBJECT(current_object)->machine_fire.state++;
-		OBJECT(current_object)->x = -0x8B40000;
-		OBJECT(current_object)->y = 0xA900000;
-		OBJECT(current_object)->flags = 2u;
-		OBJECT(current_object)->hitbox_size_x = 0x90u;
-		OBJECT(current_object)->hitbox_size_y = 0xD0u;
-		OBJECT(current_object)->hitbox_height = 0x70u;
-		OBJECT(current_object)->hitbox_offset_x = -0x48;
-		OBJECT(current_object)->hitbox_offset_y = 0;
-		OBJECT(current_object)->kind = 0x13u;
-		OBJECT(current_object)->machine_fire.off_screen = 0xFFu;
-		find_floor(&ignored, &ignored_2, &ignored_5, &ignored_6, &object);
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		OBJECT(current_object)->z += (uint32_t)OBJECT(current_object)->hitbox_height << 16;
-		rising_fire_object = current_object;
-		OBJECT(current_object)->machine_fire.path = machine_fire_script_ADDRESS;
-		OBJECT(current_object)->machine_fire.holding_back = 0u;
-		project_object(&ignored, &ignored_2);
-		OBJECT(current_object)->machine_fire.projected_x_whole = OBJECT(current_object)->projected_x;
-		OBJECT(current_object)->machine_fire.projected_x_fraction = 0u;
-		allocate_object(&free_count, &object);
-		if (free_count != 0u)
-		{
-			OBJECT(object)->handler = flame_start_ADDRESS;
-			OBJECT(object)->x = -0x8B80000;
-			OBJECT(object)->y = 0xA500000;
-			spawn_record = spawns_with_next_handler_ADDRESS;
-			if (free_object_stack < (int16_t)spawns_with_next_handler)
-				return;
-			temp_0 = MACHINE_FIREBALL_SPAWNS(spawn_record)->count;
-			spawn_record += 2u;
-			do
-			{
-				allocate_object(&ignored, &object);
-				OBJECT(object)->handler = fireball_start_ADDRESS;
-				OBJECT(object)->fireball_start.state = 0u;
-				OBJECT(object)->x_int = MACHINE_FIREBALL_SPAWN(spawn_record)->x;
-				OBJECT(object)->x_fraction = 0u;
-				spawn_record += 2u;
-				OBJECT(object)->y_int = MACHINE_FIREBALL_SPAWN(spawn_record - 0x2u)->y;
-				OBJECT(object)->y_fraction = 0u;
-				spawn_record += 2u;
-				OBJECT(object)->fireball_start.target_x = MACHINE_FIREBALL_SPAWN(spawn_record - 0x4u)->target_x;
-				spawn_record += 2u;
-				OBJECT(object)->fireball_start.target_y = MACHINE_FIREBALL_SPAWN(spawn_record - 0x6u)->target_y;
-				spawn_record += 2u;
-				OBJECT(object)->z_int = MACHINE_FIREBALL_SPAWN(spawn_record - 0x8u)->z;
-				OBJECT(object)->z_fraction = 0u;
-				spawn_record += 2u;
-				OBJECT(object)->next_handler = MACHINE_FIREBALL_SPAWN(spawn_record - 0xAu)->next_handler;
-				spawns_left_before = temp_0;
-				temp_0 = spawns_left_before - 1u;
-				spawn_record += 4u;
-			} while ((int16_t)spawns_left_before > 1);
-		}
+	flame->handler = flame_start;
+	flame->x = -0x8B80000;
+	flame->y = 0xA500000;
+	if (game->free_object_count < (int16_t)machine_fireball_count)
 		return;
-	case 2:
-		flags = OBJECT(current_object)->flags;
-		OBJECT(current_object)->flags = flags | 0x80000000u;
-		if ((flags & 0x80000000u) == 0u)
+	game->machine_fireballs_left = ((const struct machine_fireball_spawns *)machine_fireball_count_data)->count;
+	const struct machine_fireball_spawn *spawn = record_at(machine_fireball_count_data, sizeof(struct machine_fireball_spawns));
+	/* with no object free the last one made is set up again */
+	struct object *fireball = flame;
+	do
+	{
+		fireball = object_or_held(allocate_object(), fireball);
+		fireball->handler = fireball_start;
+		fireball->fireball.state = 0u;
+		fireball->x_int = spawn->x;
+		fireball->x_fraction = 0u;
+		fireball->y_int = spawn->y;
+		fireball->y_fraction = 0u;
+		fireball->fireball.target_x = spawn->target_x;
+		fireball->fireball.target_y = spawn->target_y;
+		fireball->z_int = spawn->z;
+		fireball->z_fraction = 0u;
+		fireball->fireball.next_handler = function_of(spawn->next_handler);
+		spawn++;
+	} while ((int16_t)game->machine_fireballs_left-- > 1);
+}
+
+/* The climb: its first frame, and unless holding back every frame no player is in trouble, reads the
+   script; a player in trouble starts holding back (screen_threshold 224). */
+static void machine_fire_climb(void)
+{
+	const uint32_t flags = current_object->flags;
+
+	current_object->flags = flags | SCRIPT_STARTED;
+	if ((flags & SCRIPT_STARTED) == 0u)
+	{
+		machine_fire_read_script();
+		return;
+	}
+	if (current_object->chaser.holding_back == 0u)
+	{
+		if (game->no_player_in_play == 0u && game->player_mishap == 0u && game->player_dropping_in == 0u)
 		{
 			machine_fire_read_script();
 			return;
 		}
-		if (OBJECT(current_object)->machine_fire.holding_back != 0u)
-		{
-			machine_fire_climb_step();
-			return;
-		}
-		if (no_player_in_play == 0u && player_mishap == 0u && player_dropping_in == 0u)
-		{
-			machine_fire_read_script();
-			return;
-		}
-		OBJECT(current_object)->machine_fire.holding_back = 0xFFu;
-		OBJECT(current_object)->machine_fire.saved_base_speed = OBJECT(current_object)->machine_fire.base_speed;
-		OBJECT(current_object)->machine_fire.base_speed = 0;
-		OBJECT(current_object)->machine_fire.hold_start_position = scroll_position;
-		OBJECT(current_object)->machine_fire.hold_timer = 0xFFu;
-		OBJECT(current_object)->machine_fire.saved_threshold = OBJECT(current_object)->machine_fire.screen_threshold;
-		OBJECT(current_object)->machine_fire.screen_threshold = 0xE0;
-		machine_fire_climb_step();
-		return;
-	case 3:
-		OBJECT(current_object)->machine_fire.state++;
-		OBJECT(current_object)->machine_fire.sound_timer = 0;
-		OBJECT(current_object)->machine_fire.off_screen = 0u;
-		OBJECT(current_object)->machine_fire.move_frames = 0;
-		OBJECT(current_object)->z = 0x100000;
-		OBJECT(current_object)->x = -0x8520000;
-		OBJECT(current_object)->y = 0xA790000;
-		OBJECT(current_object)->hitbox_size_x = 0x58u;
-		OBJECT(current_object)->hitbox_size_y = 0x1A2u;
-		OBJECT(current_object)->hitbox_offset_x = -0x68;
-		OBJECT(current_object)->hitbox_offset_y = -0x60;
-		OBJECT(current_object)->kind = 0x14u;
-		OBJECT(current_object)->direction = 0x100u;
-	case 4:
-		OBJECT(current_object)->x += 0x10000u;
-		OBJECT(current_object)->machine_fire.move_frames++;
-		if (OBJECT(current_object)->machine_fire.move_frames >= 0x80)
-			OBJECT(current_object)->machine_fire.state++;
-		find_floor(&ignored, &ignored_2, &ignored_5, &random_bits, &object);
-		fireball_lane_timer_cursor = current_object + 0x72u;
-		fireball_lane = 3;
-		do
-		{
-			lane_timer_address = fireball_lane_timer_cursor;
-			lane_timer_before = mem_read8(lane_timer_address);
-			mem_write8(lane_timer_address, lane_timer_before - 1u);
-			if ((int8_t)lane_timer_before <= 1)
-			{
-				next_random(&random_bits, &ignored_7, &ignored_8);
-				random_bits = (random_bits & ~0xFFu) | (random_bits & 0x1Fu);
-				mem_write8(fireball_lane_timer_cursor, random_bits);
-				allocate_object(&free_count, &object);
-				if (free_count == 0u)
-					break;
-				OBJECT(object)->handler = fireball_start_ADDRESS;
-				OBJECT(object)->fireball_start.state = 0u;
-				OBJECT(object)->x = OBJECT(current_object)->x;
-				OBJECT(object)->y = OBJECT(current_object)->y;
-				OBJECT(object)->y_int += (uint8_t)fireball_lane * 0x38u;
-				OBJECT(object)->fireball_start.target_x = OBJECT(object)->x_int;
-				OBJECT(object)->fireball_start.target_x += mem_read8(fireball_lane_timer_cursor);
-				OBJECT(object)->fireball_start.target_y = OBJECT(object)->y_int;
-				OBJECT(object)->z = OBJECT(current_object)->z;
-				OBJECT(object)->next_handler = flame_start_ADDRESS;
-			}
-			fireball_lane_timer_cursor++;
-			lane_before = fireball_lane;
-			fireball_lane = lane_before - 1u;
-		} while ((int8_t)lane_before > 1);
-		sound_timer = OBJECT(current_object)->machine_fire.sound_timer;
-		OBJECT(current_object)->machine_fire.sound_timer = sound_timer - 1u;
-		if ((int8_t)sound_timer <= 1)
-		{
-			OBJECT(current_object)->machine_fire.sound_timer = 0x3C;
-			sound_id = 9u;
-			play_sound(sound_id, &ignored_2, &ignored_5);
-		}
-		project_object(&ignored, &ignored_2);
-		ignored = add_to_touchable_list(ignored);
-		return;
-	case 5:
-		machine_fire_done = 0xFFu;
-		OBJECT(current_object)->machine_fire.state++;
-		if ((int16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->hitbox_height) > 0x110 || OBJECT(current_object)->screen_x <= -0xA0)
-			OBJECT(current_object)->machine_fire.state++;
-		sound_timer_2 = OBJECT(current_object)->machine_fire.sound_timer;
-		OBJECT(current_object)->machine_fire.sound_timer = sound_timer_2 - 1u;
-		if ((int8_t)sound_timer_2 <= 1)
-		{
-			OBJECT(current_object)->machine_fire.sound_timer = 0x3C;
-			sound_id = 9u;
-			play_sound(sound_id, &ignored_2, &ignored_5);
-		}
-		update_screen_position(&ignored, &ignored_2);
-		ignored = add_to_touchable_list(ignored);
-		return;
-	case 6:
-		if ((int16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->hitbox_height) > 0x110 || OBJECT(current_object)->screen_x <= -0xA0)
-			OBJECT(current_object)->machine_fire.state++;
-		sound_timer_2 = OBJECT(current_object)->machine_fire.sound_timer;
-		OBJECT(current_object)->machine_fire.sound_timer = sound_timer_2 - 1u;
-		if ((int8_t)sound_timer_2 <= 1)
-		{
-			OBJECT(current_object)->machine_fire.sound_timer = 0x3C;
-			sound_id = 9u;
-			play_sound(sound_id, &ignored_2, &ignored_5);
-		}
-		update_screen_position(&ignored, &ignored_2);
-		ignored = add_to_touchable_list(ignored);
-		return;
-	case 7:
-		delete_current_object();
-		return;
-	default:
-		invalid_jump(0x8358Cu + OBJECT(current_object)->machine_fire.state * 3u);
+		current_object->chaser.holding_back = 0xFFu;
+		current_object->chaser.saved_base_speed = current_object->chaser.base_speed;
+		current_object->chaser.base_speed = 0;
+		current_object->chaser.hold_start_position = game->scroll_position;
+		current_object->chaser.hold_timer = 0xFFu;
+		current_object->chaser.saved_threshold = current_object->chaser.screen_threshold;
+		current_object->chaser.screen_threshold = 224;
 	}
-}
-
-/* Until the fire's top (z - hitbox_height) reaches the height of the next machine_fire_script record,
-   machine_fire_climb_step; then it loads the record's screen_threshold, catch_up_factor, base_speed and
-   wait_timer and climbs on, or at a negative factor the climb ends (next state). */
-void machine_fire_read_script(void)
-{
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, path_cursor = 0;
-	uint8_t sound_timer = 0;
-	uint16_t record_height = 0;
-
-	path_cursor = OBJECT(current_object)->machine_fire.path;
-	record_height = MACHINE_FIRE_SCRIPT_STEP(path_cursor)->height;
-	path_cursor += 2u;
-	if ((int16_t)record_height < (int16_t)(OBJECT(current_object)->z_int - OBJECT(current_object)->hitbox_height))
-	{
-		machine_fire_climb_step();
-		return;
-	}
-	if (MACHINE_FIRE_SCRIPT_STEP(path_cursor - 0x2u)->catch_up_factor < 0)
-	{
-		OBJECT(current_object)->machine_fire.state++;
-		sound_timer = OBJECT(current_object)->machine_fire.sound_timer;
-		OBJECT(current_object)->machine_fire.sound_timer = sound_timer - 1u;
-		if ((int8_t)sound_timer <= 1)
-		{
-			OBJECT(current_object)->machine_fire.sound_timer = 0x3C;
-			sound_id = 9u;
-			play_sound(sound_id, &ignored, &ignored_2);
-		}
-		update_screen_position(&ignored_3, &ignored);
-		ignored_3 = add_to_touchable_list(ignored_3);
-		return;
-	}
-	OBJECT(current_object)->machine_fire.screen_threshold = MACHINE_FIRE_SCRIPT_STEP(path_cursor - 0x2u)->screen_threshold;
-	path_cursor += 2u;
-	OBJECT(current_object)->machine_fire.catch_up_factor = MACHINE_FIRE_SCRIPT_STEP(path_cursor - 0x4u)->catch_up_factor;
-	path_cursor += 2u;
-	OBJECT(current_object)->machine_fire.base_speed = MACHINE_FIRE_SCRIPT_STEP(path_cursor - 0x6u)->base_speed;
-	path_cursor += 2u;
-	OBJECT(current_object)->machine_fire.wait_timer = MACHINE_FIRE_SCRIPT_STEP(path_cursor - 0x8u)->wait;
-	OBJECT(current_object)->machine_fire.path = path_cursor + 2u;
 	machine_fire_climb_step();
 }
 
-/* The climb: base_speed while the top's screen y (screen_y - hitbox_height) is screen_threshold or less,
-   else catching up with the camera, in the hold-back limits; after wait_timer z climbs by it and
-   projected x, y follow the floor attribute's x_per_rise (x, y from it). Sound 9 every 0x3C frames on
-   screen. */
+/* Counts down the three lanes' timers and throws a fireball in each lane whose timer runs out, which takes
+   a new time at random of up to 31 frames. */
+static void machine_fire_throw_in_lanes(void)
+{
+	/* the lanes' timers: three counters of the fire's, the first of them sound_timer */
+	game->fireball_lane = 3;
+	do
+	{
+		uint8_t *timer = object_fireball_lane_timer(current_object, 3 - game->fireball_lane);
+		const int8_t frames_left = *timer;
+
+		*timer = frames_left - 1;
+		if (frames_left <= 1)
+		{
+			*timer = next_random() & ~0xE0u;
+			struct object *fireball = allocate_object();
+			if (fireball == NULL)
+				break;
+			fireball->handler = fireball_start;
+			fireball->fireball.state = 0u;
+			fireball->x = current_object->x;
+			fireball->y = current_object->y;
+			fireball->y_int += game->fireball_lane * 56;
+			fireball->fireball.target_x = fireball->x_int + *timer;
+			fireball->fireball.target_y = fireball->y_int;
+			fireball->z = current_object->z;
+			fireball->fireball.next_handler = flame_start;
+		}
+	} while (game->fireball_lane-- > 1);
+}
+
+/* The machine's fire: a small flame until the machine is wrecked; then an invisible box that climbs
+   (machine_fire_script), advances 128 frames in +x throwing fireballs in three lanes, and marks the fire
+   done. */
+void machine_fire_update(void)
+{
+	switch (current_object->machine_fire.state)
+	{
+	case FIRE_SMALL:
+	case FIRE_SMALL_AGAIN:
+		if ((int8_t)current_object->parent->animation_frame < 0)
+			current_object->machine_fire.state++;
+		update_screen_position();
+		animate();
+		queue_sprite();
+		return;
+	case FIRE_SET_UP:
+		machine_fire_set_up();
+		return;
+	case FIRE_CLIMB:
+		machine_fire_climb();
+		return;
+	case FIRE_START_ADVANCE:
+		current_object->machine_fire.state++;
+		current_object->machine_fire_sound_timer = 0;
+		current_object->machine_fire_off_screen = 0u;
+		current_object->machine_fire.move_frames = 0;
+		current_object->z = 0x100000;
+		current_object->x = -0x8520000;
+		current_object->y = 0xA790000;
+		current_object->hitbox_size_x = 88;
+		current_object->hitbox_size_y = 418;
+		current_object->hitbox_offset_x = -104;
+		current_object->hitbox_offset_y = -96;
+		current_object->kind = CONTACT_FLAME;
+		current_object->direction = 256;
+		/* fall through */
+	case FIRE_ADVANCE:
+		current_object->x += 0x10000;
+		current_object->machine_fire.move_frames++;
+		if (current_object->machine_fire.move_frames >= 128)
+			current_object->machine_fire.state++;
+		find_floor();
+		machine_fire_throw_in_lanes();
+		machine_fire_hiss();
+		project_object();
+		add_to_touchable_list();
+		return;
+	case FIRE_END_ADVANCE:
+		game->machine_fire_done = 0xFFu;
+		current_object->machine_fire.state++;
+		/* fall through */
+	case FIRE_LEAVE:
+		if ((int16_t)(current_object->screen_y - current_object->hitbox_height) > 272 || current_object->screen_x <= -160)
+			current_object->machine_fire.state++;
+		machine_fire_hiss();
+		update_screen_position();
+		add_to_touchable_list();
+		return;
+	case FIRE_GONE:
+		delete_current_object();
+		return;
+	}
+}
+
+/* Until the fire's top reaches the height of the next machine_fire_script record, machine_fire_climb_step;
+   then it loads the record's screen_threshold, catch_up_factor, base_speed and wait_timer and climbs on, or
+   at a negative factor the climb ends. */
+void machine_fire_read_script(void)
+{
+	const struct machine_fire_script_step *step = current_object->machine_fire.path;
+
+	if (step->height < (int16_t)(current_object->z_int - current_object->hitbox_height))
+	{
+		machine_fire_climb_step();
+		return;
+	}
+	if (step->catch_up_factor < 0)
+	{
+		current_object->machine_fire.state++;
+		machine_fire_hiss();
+		update_screen_position();
+		add_to_touchable_list();
+		return;
+	}
+	current_object->chaser.screen_threshold = step->screen_threshold;
+	current_object->chaser.catch_up_factor = step->catch_up_factor;
+	current_object->chaser.base_speed = step->base_speed;
+	current_object->chaser.wait_timer = step->wait;
+	current_object->machine_fire.path = step + 1;
+	machine_fire_climb_step();
+}
+
+/* The fire stops holding back: its threshold and base speed again. */
+static void machine_fire_stop_holding_back(void)
+{
+	current_object->chaser.holding_back = 0u;
+	current_object->chaser.screen_threshold = current_object->chaser.saved_threshold;
+	current_object->chaser.base_speed = current_object->chaser.saved_base_speed;
+}
+
+/* base_speed while the fire's top is screen_threshold or higher on the screen, else catching up. */
+static int16_t machine_fire_speed(void)
+{
+	if ((int16_t)(current_object->screen_y - current_object->hitbox_height) <= current_object->chaser.screen_threshold)
+		return current_object->chaser.base_speed;
+	if (current_object->chaser.holding_back != 0u)
+		machine_fire_stop_holding_back();
+	return catch_up_speed(current_object->chaser.catch_up_factor, current_object->chaser.base_speed);
+}
+
+/* The fire's box follows the flame: x and y from its place on the screen, and it is touchable. */
+static void machine_fire_follow_flame(void)
+{
+	uint32_t point_x = current_object->machine_fire.fixed_projected_x;
+	uint32_t point_y = current_object->projected_y * 2u;
+
+	unproject_point(&point_x, &point_y);
+	current_object->x = point_x;
+	current_object->y = point_y;
+	add_to_touchable_list();
+}
+
+/* The climb: base_speed while the fire's top is screen_threshold or higher on the screen, else catching up
+   with the camera, in the hold-back limits; after wait_timer z climbs by it and projected x, y follow the
+   floor's slant. Hisses while on screen. */
 void machine_fire_climb_step(void)
 {
-	uint16_t climb_speed = 0;
-	uint32_t ignored_2 = 0, ignored_3 = 0, point_x = 0, point_y = 0, projected_dx = 0, sound_id = 0;
-	uint8_t hold_timer = 0, sound_timer = 0;
-	uint16_t wait_timer = 0;
+	int16_t climb_speed = 0;
 
-	if (OBJECT(current_object)->machine_fire.holding_back == 0u)
+	if (current_object->chaser.holding_back == 0u)
+		climb_speed = machine_fire_speed();
+	else if ((int16_t)(game->scroll_position - current_object->chaser.hold_start_position) >= 768)
 	{
-		if ((int16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->hitbox_height) <= OBJECT(current_object)->machine_fire.screen_threshold)
-			climb_speed = (uint16_t)OBJECT(current_object)->machine_fire.base_speed;
-		else
-		{
-			if (OBJECT(current_object)->machine_fire.holding_back != 0u)
-			{
-				OBJECT(current_object)->machine_fire.holding_back = 0u;
-				OBJECT(current_object)->machine_fire.screen_threshold = OBJECT(current_object)->machine_fire.saved_threshold;
-				OBJECT(current_object)->machine_fire.base_speed = OBJECT(current_object)->machine_fire.saved_base_speed;
-			}
-			compute_camera_ground_speed(0u);
-			climb_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->machine_fire.catch_up_factor) >> 8;
-			if ((int16_t)climb_speed <= OBJECT(current_object)->machine_fire.base_speed)
-				climb_speed = (uint16_t)OBJECT(current_object)->machine_fire.base_speed;
-		}
-	}
-	else if ((int16_t)(scroll_position - OBJECT(current_object)->machine_fire.hold_start_position) >= 0x300)
-	{
-		OBJECT(current_object)->machine_fire.holding_back = 0u;
-		OBJECT(current_object)->machine_fire.screen_threshold = OBJECT(current_object)->machine_fire.saved_threshold;
-		OBJECT(current_object)->machine_fire.base_speed = OBJECT(current_object)->machine_fire.saved_base_speed;
-		compute_camera_ground_speed(0u);
-		climb_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->machine_fire.catch_up_factor) >> 8;
-		if ((int16_t)climb_speed <= OBJECT(current_object)->machine_fire.base_speed)
-			climb_speed = (uint16_t)OBJECT(current_object)->machine_fire.base_speed;
+		machine_fire_stop_holding_back();
+		climb_speed = catch_up_speed(current_object->chaser.catch_up_factor, current_object->chaser.base_speed);
 	}
 	else
 	{
-		if (no_player_in_play != 0u)
-			OBJECT(current_object)->machine_fire.hold_timer = 0xFFu;
-		hold_timer = OBJECT(current_object)->machine_fire.hold_timer;
-		OBJECT(current_object)->machine_fire.hold_timer = hold_timer - 1u;
-		if (hold_timer == 0u)
+		if (game->no_player_in_play != 0u)
+			current_object->chaser.hold_timer = 0xFFu;
+		if (current_object->chaser.hold_timer-- == 0u)
 		{
-			OBJECT(current_object)->machine_fire.holding_back = 0u;
-			OBJECT(current_object)->machine_fire.screen_threshold = OBJECT(current_object)->machine_fire.saved_threshold;
-			OBJECT(current_object)->machine_fire.base_speed = OBJECT(current_object)->machine_fire.saved_base_speed;
-			compute_camera_ground_speed(0u);
-			climb_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->machine_fire.catch_up_factor) >> 8;
-			if ((int16_t)climb_speed <= OBJECT(current_object)->machine_fire.base_speed)
-				climb_speed = (uint16_t)OBJECT(current_object)->machine_fire.base_speed;
+			machine_fire_stop_holding_back();
+			climb_speed = catch_up_speed(current_object->chaser.catch_up_factor, current_object->chaser.base_speed);
 		}
-		else if ((int16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->hitbox_height) <= OBJECT(current_object)->machine_fire.screen_threshold)
-			climb_speed = (uint16_t)OBJECT(current_object)->machine_fire.base_speed;
 		else
-		{
-			if (OBJECT(current_object)->machine_fire.holding_back != 0u)
-			{
-				OBJECT(current_object)->machine_fire.holding_back = 0u;
-				OBJECT(current_object)->machine_fire.screen_threshold = OBJECT(current_object)->machine_fire.saved_threshold;
-				OBJECT(current_object)->machine_fire.base_speed = OBJECT(current_object)->machine_fire.saved_base_speed;
-			}
-			compute_camera_ground_speed(0u);
-			climb_speed = (uint16_t)((uint32_t)camera_ground_speed_int * OBJECT(current_object)->machine_fire.catch_up_factor) >> 8;
-			if ((int16_t)climb_speed <= OBJECT(current_object)->machine_fire.base_speed)
-				climb_speed = (uint16_t)OBJECT(current_object)->machine_fire.base_speed;
-		}
+			climb_speed = machine_fire_speed();
 	}
-	OBJECT(current_object)->speed_fraction = climb_speed;
-	wait_timer = OBJECT(current_object)->machine_fire.wait_timer;
-	OBJECT(current_object)->machine_fire.wait_timer = wait_timer - 1u;
-	if ((int16_t)wait_timer <= 1)
+	current_object->speed_fraction = climb_speed;
+	if (current_object->chaser.wait_timer-- <= 1)
 	{
-		OBJECT(current_object)->machine_fire.wait_timer = 0;
-		OBJECT(current_object)->z -= (uint32_t)(int16_t)OBJECT(current_object)->speed_fraction << 12;
+		current_object->chaser.wait_timer = 0;
+		current_object->z -= (uint32_t)current_object->speed_fraction << 12;
 	}
-	projected_dx = (int32_t)((uint32_t)FLOOR_ATTRIBUTE_RECORD(floor_types_ADDRESS + OBJECT(current_object)->floor_attribute)->x_per_rise * OBJECT(current_object)->speed_fraction) >> 4;
-	OBJECT(current_object)->machine_fire.fixed_projected_x += projected_dx;
-	OBJECT(current_object)->projected_x = OBJECT(current_object)->machine_fire.projected_x_whole;
-	OBJECT(current_object)->projected_y -= (int32_t)projected_dx >> 1;
-	update_screen_position(&sound_id, &ignored_2);
-	if (OBJECT(current_object)->screen_y > 0x160)
+	const struct floor_attribute_record *floor_type = record_at(floor_types_data, current_object->floor_attribute);
+	const uint32_t projected_dx = (floor_type->x_per_rise * (uint16_t)current_object->speed_fraction) >> 4;
+	current_object->machine_fire.fixed_projected_x += projected_dx;
+	current_object->projected_x = current_object->machine_fire.fixed_projected_x >> 16u;
+	current_object->projected_y -= (int32_t)projected_dx >> 1;
+	update_screen_position();
+	if (current_object->screen_y > 352)
 	{
-		OBJECT(current_object)->machine_fire.off_screen = 0xFFu;
-		point_x = OBJECT(current_object)->machine_fire.fixed_projected_x;
-		point_y = OBJECT(current_object)->projected_y * 2u;
-		unproject_point(&point_x, &point_y);
-		OBJECT(current_object)->x = point_x;
-		OBJECT(current_object)->y = point_y;
-		sound_id = add_to_touchable_list(sound_id);
+		current_object->machine_fire_off_screen = 0xFFu;
+		machine_fire_follow_flame();
 		return;
 	}
-	if (OBJECT(current_object)->machine_fire.off_screen != 0u)
+	if (current_object->machine_fire_off_screen != 0u)
 	{
-		OBJECT(current_object)->machine_fire.off_screen = 0u;
-		OBJECT(current_object)->machine_fire.sound_timer = 0;
+		current_object->machine_fire_off_screen = 0u;
+		current_object->machine_fire_sound_timer = 0;
 	}
-	if (current_game_mode == 7u)
-	{
-		point_x = OBJECT(current_object)->machine_fire.fixed_projected_x;
-		point_y = OBJECT(current_object)->projected_y * 2u;
-		unproject_point(&point_x, &point_y);
-		OBJECT(current_object)->x = point_x;
-		OBJECT(current_object)->y = point_y;
-		sound_id = add_to_touchable_list(sound_id);
-		return;
-	}
-	sound_timer = OBJECT(current_object)->machine_fire.sound_timer;
-	OBJECT(current_object)->machine_fire.sound_timer = sound_timer - 1u;
-	if ((int8_t)sound_timer > 1)
-	{
-		point_x = OBJECT(current_object)->machine_fire.fixed_projected_x;
-		point_y = OBJECT(current_object)->projected_y * 2u;
-		unproject_point(&point_x, &point_y);
-		OBJECT(current_object)->x = point_x;
-		OBJECT(current_object)->y = point_y;
-		sound_id = add_to_touchable_list(sound_id);
-		return;
-	}
-	OBJECT(current_object)->machine_fire.sound_timer = 0x3C;
-	sound_id = 9u;
-	play_sound((uint8_t)sound_id, &ignored_2, &ignored_3);
-	point_x = OBJECT(current_object)->machine_fire.fixed_projected_x;
-	point_y = OBJECT(current_object)->projected_y * 2u;
-	unproject_point(&point_x, &point_y);
-	OBJECT(current_object)->x = point_x;
-	OBJECT(current_object)->y = point_y;
-	sound_id = add_to_touchable_list(sound_id);
+	if (game->current_game_mode != GAME_MODE_GAME_OVER)
+		machine_fire_hiss();
+	machine_fire_follow_flame();
 }
 
-/* A fireball flipped in x (sprite flags 0x1044, palette 0x10C0), then init_fireball_flight. */
+/* fireball_fly.state */
+enum
+{
+	FIREBALL_FLYING = 0,
+	FIREBALL_LANDED = 1
+};
+
+/* A fireball flipped in x, then init_fireball_flight. */
 void start_fireball_flipped(void)
 {
-	OBJECT(current_object)->sprite_flags = 0x1044u;
-	OBJECT(current_object)->sprite_palette = 0x10C0u;
+	current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED | SPRITE_FLIP_X | SPRITE_ANCHOR_FEET;
+	current_object->sprite_palette = 0x10C0u;
 	init_fireball_flight();
 }
 
-/* The fireballs machine_fire_update throws: sprite flags 0x1004, palette 0x9010, then
-   init_fireball_flight. */
+/* The fireballs machine_fire_update throws, then init_fireball_flight. */
 void fireball_start(void)
 {
-	OBJECT(current_object)->sprite_flags = 0x1004u;
-	OBJECT(current_object)->sprite_palette = 0x9010u;
+	current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED | SPRITE_ANCHOR_FEET;
+	current_object->sprite_palette = 0x9010u;
 	init_fireball_flight();
 }
 
-/* fireball_animation; flight_timer 0x36 frames (0x24 in stage 0xC), speed_x and speed_y to reach
-   target_x, target_y in that time, the arc's base floor_z = z; sound 0xF, fireball_fly. */
+/* A flight of 54 frames (36 in stage 12) to target_x, target_y, the arc's base floor_z = z;
+   SOUND_EARTHQUAKE, fireball_fly. */
 void init_fireball_flight(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t flight_frames = 0, ignored = 0, ignored_2 = 0;
-
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->animation = fireball_animation_ADDRESS;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->floor_z = OBJECT(current_object)->z;
-	OBJECT(current_object)->init_fireball_flight.state = 0u;
-	OBJECT(current_object)->animation_speed = 3u;
-	OBJECT(current_object)->init_fireball_flight.flight_timer = 0x36;
-	if (stage == 0xCu)
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->flags = 0u;
+	current_object->animation = fireball_animation_data;
+	current_object->animation_frame = 0u;
+	current_object->animation_timer = 0;
+	current_object->floor_z = current_object->z;
+	current_object->fireball.state = FIREBALL_FLYING;
+	current_object->animation_speed = 3;
+	current_object->fireball.flight_timer = 54;
+	if (game->stage == 12)
 	{
-		OBJECT(current_object)->animation_speed = 2u;
-		OBJECT(current_object)->init_fireball_flight.flight_timer = 0x24;
+		current_object->animation_speed = 2;
+		current_object->fireball.flight_timer = 36;
 	}
-	flight_frames = (uint16_t)OBJECT(current_object)->init_fireball_flight.flight_timer;
-	OBJECT(current_object)->speed_x = divide_s32(((uint32_t)(uint16_t)OBJECT(current_object)->init_fireball_flight.target_x << 16) - OBJECT(current_object)->x, flight_frames);
-	OBJECT(current_object)->speed_y = divide_s32(((uint32_t)(uint16_t)OBJECT(current_object)->init_fireball_flight.target_y << 16) - OBJECT(current_object)->y, flight_frames);
-	OBJECT(current_object)->speed_z = 0;
-	OBJECT(current_object)->direction = 0u;
-	sound_id = 0xFu;
-	play_sound(sound_id, &ignored, &ignored_2);
-	OBJECT(current_object)->handler = fireball_fly_ADDRESS;
+	const uint32_t flight_frames = current_object->fireball.flight_timer;
+	current_object->speed_x = divide_s32(((uint32_t)current_object->fireball.target_x << 16) - current_object->x, flight_frames);
+	current_object->speed_y = divide_s32(((uint32_t)current_object->fireball.target_y << 16) - current_object->y, flight_frames);
+	current_object->speed_z = 0;
+	current_object->direction = 0u;
+	play_sound(SOUND_EARTHQUAKE);
+	current_object->handler = fireball_fly;
 }
 
-/* While flight_timer runs: moves by speed_x, speed_y on an arc, z = floor_z - sine_table[arc_angle] *
-   0x140 (arc_angle + 9 a frame, 0xE in stage 0xC), drawn at its floor. Landed, it plays the rest of its
-   animation, then next_handler takes over 0x28 higher. */
+/* While flight_timer runs: moves on an arc 320 high, drawn at its floor. Landed, it plays the rest of its
+   animation, then next_handler takes over 40 higher. */
 void fireball_fly(void)
 {
-	uint32_t arc_step = 0, at_last_step = 0, ignored = 0, ignored_2 = 0;
-	uint16_t flight_timer = 0;
-
-	switch (OBJECT(current_object)->fireball_fly.state)
+	if (current_object->fireball.state == FIREBALL_LANDED)
 	{
-	case 0:
-	case 2:
-		break;
-	case 1:
-		at_last_step = animate_and_move(0u);
-		if ((uint8_t)at_last_step != 0u)
+		if (animate_and_move())
 		{
-			OBJECT(current_object)->handler = OBJECT(current_object)->next_handler;
-			OBJECT(current_object)->fireball_fly.state = 0u;
-			OBJECT(current_object)->z -= 0x280000u;
+			current_object->handler = current_object->fireball.next_handler;
+			current_object->fireball.state = FIREBALL_FLYING;
+			current_object->z -= 0x280000u;
 		}
-		update_screen_position(&ignored, &ignored_2);
-		ignored_2 = queue_sprite(ignored_2);
+		update_screen_position();
+		queue_sprite();
 		return;
-	default:
-		invalid_jump(0x83AA5u + OBJECT(current_object)->fireball_fly.state * 2u);
 	}
-	OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-	arc_step = 9u;
-	if (stage == 0xCu)
-		arc_step = 0xEu;
-	OBJECT(current_object)->fireball_fly.arc_angle += arc_step;
-	OBJECT(current_object)->z = sine_table[(uint16_t)OBJECT(current_object)->fireball_fly.arc_angle & 0x3FFu] * 0xFFFFFEC0u + OBJECT(current_object)->floor_z;
-	animate_and_move(0u);
-	flight_timer = OBJECT(current_object)->fireball_fly.flight_timer;
-	OBJECT(current_object)->fireball_fly.flight_timer = flight_timer - 1u;
-	if ((int16_t)flight_timer <= 1)
+	current_object->x += current_object->speed_x;
+	current_object->y += current_object->speed_y;
+	current_object->arc_angle += game->stage == 12u ? 14u : 9u;
+	current_object->z = current_object->floor_z - sine_table[current_object->arc_angle & 0x3FFu] * 320;
+	animate_and_move();
+	if (current_object->fireball.flight_timer-- <= 1)
 	{
-		OBJECT(current_object)->fireball_fly.state++;
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
+		current_object->fireball.state++;
+		current_object->z = current_object->floor_z;
 	}
-	project_object(&ignored, &ignored_2);
-	ignored_2 = queue_sprite_at_floor();
+	project_object();
+	queue_sprite_at_floor();
 }
 
-/* A big flame (flame_animation, palette 0x9010) set on its floor; flame_burn. */
+/* A big flame set on its floor; flame_burn. */
 void flame_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
-
-	OBJECT(current_object)->sprite_flags = 0x1000u;
-	OBJECT(current_object)->sprite_palette = 0x9010u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->animation = flame_animation_ADDRESS;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_speed = 2u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->handler = flame_burn_ADDRESS;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	project_object(&ignored, &ignored_2);
+	current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED;
+	current_object->sprite_palette = 0x9010u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->flags = 0u;
+	current_object->animation = flame_animation_data;
+	current_object->animation_frame = 0u;
+	current_object->animation_speed = 2;
+	current_object->animation_timer = 0;
+	current_object->handler = flame_burn;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	project_object();
 }
 
-/* Animated and drawn at screen_y + 0x30 until it has left the screen (check_left_screen), then removed. */
+/* Animated and drawn 48 in front until it has left the screen, then removed. */
 void flame_burn(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, off_screen = 0;
-
-	off_screen = check_left_screen();
-	if (off_screen == 0u)
+	if (check_left_screen())
 	{
-		update_screen_position(&ignored, &ignored_2);
-		animate(&ignored_2, &ignored_3, &ignored_4);
-		depth = (uint16_t)(OBJECT(current_object)->screen_y + 0x30u);
-		queue_sprite_at_depth(&ignored, &depth);
+		delete_current_object();
 		return;
 	}
-	delete_current_object();
+	update_screen_position();
+	animate();
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y + 48u));
 }
 
-/* The flames that rise along the machine's fire: rising_flame_init, rising_flame_rise,
-   rising_flame_spawn_next or rising_flame_wait_offscreen by state; removed when rising_fire_object
-   reaches state 7 or off_screen is set. Animated, drawn at screen_y + 0x20 up to screen y 0x108. */
+/* a rising flame's state */
+enum
+{
+	FLAME_APPEAR = 0,
+	FLAME_RISE = 1,
+	FLAME_SPAWN_NEXT = 2,
+	FLAME_WAIT_OFFSCREEN = 3,
+	FLAME_APPEAR_AGAIN = 4
+};
+
+/* The flames that rise along the machine's fire: appear, rise, spawn the next or wait to leave the screen by
+   state; removed when the fire is gone or off_screen is set. Animated, drawn 32 in front down to screen
+   y 264. */
 void rising_flame_update(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	switch (OBJECT(current_object)->rising_flame.state)
+	switch (current_object->fireball.state)
 	{
-	case 0:
+	case FLAME_APPEAR:
 		rising_flame_init();
 		break;
-	case 1:
+	case FLAME_RISE:
 		rising_flame_rise();
 		break;
-	case 2:
+	case FLAME_SPAWN_NEXT:
 		rising_flame_spawn_next();
 		break;
-	case 3:
+	case FLAME_WAIT_OFFSCREEN:
 		rising_flame_wait_offscreen();
 		break;
-	case 4:
+	case FLAME_APPEAR_AGAIN:
 		rising_flame_init();
 		break;
-	default:
-		invalid_jump(0x83BF7u + OBJECT(current_object)->rising_flame.state * 3u);
 	}
-	if (OBJECT(LINKED(current_object, rising_fire_object))->machine_fire.state == 7u || OBJECT(current_object)->rising_flame.off_screen != 0u)
+	if (game->rising_fire_object->machine_fire.state == FIRE_GONE || current_object->fireball.off_screen != 0u)
 	{
 		delete_current_object();
 		return;
 	}
-	animate(&ignored, &ignored_2, &ignored_3);
-	update_screen_position(&ignored_4, &ignored);
-	if (OBJECT(current_object)->screen_y > 0x108)
+	animate();
+	update_screen_position();
+	if (current_object->screen_y > 264)
 		return;
-	depth = (uint16_t)(OBJECT(current_object)->screen_y + 0x20u);
-	queue_sprite_at_depth(&ignored_4, &depth);
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y + 32u));
 }
 
-/* A rising flame: flame_animation, palette 0x9010 (0x9260 in stage 8), its base floor_z = z; next state. */
+/* A rising flame (another palette in stage 8), its base floor_z = z; next state. */
 void rising_flame_init(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	OBJECT(current_object)->rising_flame.state++;
-	OBJECT(current_object)->sprite_flags = 0x1000u;
-	OBJECT(current_object)->sprite_palette = 0x9010u;
-	if (stage == 8u)
-		OBJECT(current_object)->sprite_palette = 0x9260u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->animation = flame_animation_ADDRESS;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_speed = 2u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->rising_flame.off_screen = 0u;
-	OBJECT(current_object)->floor_z = OBJECT(current_object)->z;
-	project_object(&ignored, &ignored_2);
+	current_object->fireball.state++;
+	current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED;
+	current_object->sprite_palette = 0x9010u;
+	if (game->stage == 8u)
+		current_object->sprite_palette = 0x9260u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->flags = 0u;
+	current_object->animation = flame_animation_data;
+	current_object->animation_frame = 0u;
+	current_object->animation_speed = 2;
+	current_object->animation_timer = 0;
+	current_object->fireball.off_screen = 0u;
+	current_object->floor_z = current_object->z;
+	project_object();
 }
 
-/* z - 1 a frame until 0x28 above its base (floor_z); then the next state. */
+/* Rises 1 a frame until 40 above its base; then the next state. */
 void rising_flame_rise(void)
 {
-	OBJECT(current_object)->z -= 0x10000u;
-	if ((int16_t)(OBJECT(current_object)->floor_z_int - OBJECT(current_object)->z_int) >= 0x28)
-		OBJECT(current_object)->rising_flame.state++;
+	current_object->z -= 0x10000u;
+	if ((int16_t)(current_object->floor_z_int - current_object->z_int) >= 40)
+		current_object->fireball.state++;
 }
 
-/* While rising_fire_object climbs (state 2): once the fire's top (z - hitbox_height) is level with this
-   flame or above it, another rising flame at the fire's x and top and this flame's y, and the next
-   state. Without the climb, the next state at once. */
+/* While the fire climbs: once its top is level with this flame or above it, another rising flame at the
+   fire's x and top and this flame's y, and the next state. Without the climb, the next state at once. */
 void rising_flame_spawn_next(void)
 {
-	uint32_t free_count = 0, object = 0, object_2 = 0, object_3 = 0;
-
-	object = LINKED(current_object, rising_fire_object);
-	if (OBJECT(object)->machine_fire.state != 2u)
+	if (game->rising_fire_object->machine_fire.state != FIRE_CLIMB)
 	{
-		OBJECT(current_object)->rising_flame.state++;
+		current_object->fireball.state++;
 		return;
 	}
-	if (OBJECT(current_object)->z_int < (int16_t)(OBJECT(object)->z_int - OBJECT(object)->hitbox_height))
+	const struct object *fire = game->rising_fire_object;
+	if (current_object->z_int < (int16_t)(fire->z_int - fire->hitbox_height))
 		return;
-	allocate_object(&free_count, &object_2);
-	if (free_count == 0u)
+	struct object *flame = allocate_object();
+	if (flame == NULL)
 		return;
-	OBJECT(object_2)->handler = rising_flame_update_ADDRESS;
-	OBJECT(object_2)->rising_flame.state = 0u;
-	object_3 = LINKED(current_object, rising_fire_object);
-	OBJECT(object_2)->x = OBJECT(object_3)->x;
-	OBJECT(object_2)->y = OBJECT(current_object)->y;
-	OBJECT(object_2)->z = OBJECT(object_3)->z;
-	OBJECT(object_2)->z_int -= OBJECT(object_3)->hitbox_height;
-	OBJECT(current_object)->rising_flame.state++;
+	flame->handler = rising_flame_update;
+	flame->fireball.state = FLAME_APPEAR;
+	flame->x = fire->x;
+	flame->y = current_object->y;
+	flame->z = fire->z;
+	flame->z_int -= fire->hitbox_height;
+	current_object->fireball.state++;
 }
 
-/* off_screen = 0xFF once the flame is below screen y 0x110 or left of screen x -0x40. */
+/* off_screen once the flame is at screen y 272 or lower, or at screen x -64 or further left. */
 void rising_flame_wait_offscreen(void)
 {
-	if (OBJECT(current_object)->screen_y >= 0x110 || OBJECT(current_object)->screen_x <= -0x40)
-		OBJECT(current_object)->rising_flame.off_screen = 0xFFu;
+	if (current_object->screen_y >= 272 || current_object->screen_x <= -64)
+		current_object->fireball.off_screen = 0xFFu;
 }
 
-/* A brick pillar sprite (0x6600, palette 0x8740) fixed at screen 0x146, 0x75, shown by
-   stage_03_end_pillar_show; hands back the object (allocate_object_outside_loop). */
-uint32_t spawn_stage_03_end_pillar(uint32_t pillar)
+/* A brick pillar sprite fixed at screen 326, 117, shown by stage_03_end_pillar_show; returns it, NULL when
+   no object is free. */
+void spawn_stage_03_end_pillar(void)
 {
-	uint32_t free_count = 0;
+	struct object *pillar = allocate_object_outside_loop();
 
-	allocate_object_outside_loop(&free_count, &pillar);
-	if (free_count != 0u)
+	if (pillar != NULL)
 	{
-		OBJECT(pillar)->sprite_flags = 0x1004u;
-		OBJECT(pillar)->sprite_frame = 0x6600u;
-		OBJECT(pillar)->sprite_palette = 0x8740u;
-		OBJECT(pillar)->sprite_offset_x = 0;
-		OBJECT(pillar)->sprite_offset_y = 0;
-		OBJECT(pillar)->flags = 0u;
-		OBJECT(pillar)->handler = stage_03_end_pillar_show_ADDRESS;
-		OBJECT(pillar)->screen_x = 0x146;
-		OBJECT(pillar)->screen_y = 0x75;
+		pillar->sprite_flags = VIDEO_SPRITE_UNZOOMED | SPRITE_ANCHOR_FEET;
+		pillar->sprite_frame = 0x6600u;
+		pillar->sprite_palette = 0x8740u;
+		pillar->sprite_offset_x = 0;
+		pillar->sprite_offset_y = 0;
+		pillar->flags = 0u;
+		pillar->handler = stage_03_end_pillar_show;
+		pillar->screen_x = 326;
+		pillar->screen_y = 117;
 	}
-	return pillar;
 }
 
-/* The pillar is drawn at screen_y + 0x20 until map_screen_active is set, then removed. */
+/* The pillar is drawn 32 in front until the map screen comes up, then removed. */
 void stage_03_end_pillar_show(void)
 {
-	uint32_t depth = 0, ignored = 0;
-
-	if (map_screen_active == 0u)
+	if (game->map_screen_active != 0u)
 	{
-		depth = (uint16_t)(OBJECT(current_object)->screen_y + 0x20u);
-		queue_sprite_at_depth(&ignored, &depth);
+		delete_current_object();
 		return;
 	}
-	delete_current_object();
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y + 32u));
 }
 
-/* Unused: a gate (sprite 0x6520) hung 0xE0 above its floor, exit_gate_update; clears sign_stop_flag and
-   puts up spawn_sign_2 kind 8 (an IN sign with an arrow) at 0x942, 0x10E0, 0x50 above the floor. */
-void exit_gate_start(uint32_t sign)
+/* Unused: a gate hung 224 above its floor (exit_gate_update), with an IN sign. */
+void exit_gate_start(void)
 {
-	uint16_t kind = 0, x = 0, y = 0, z = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	OBJECT(current_object)->sprite_flags = 0x1005u;
-	OBJECT(current_object)->sprite_frame = 0x6520u;
-	OBJECT(current_object)->sprite_palette = 0x86A0u;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->z = 0;
-	OBJECT(current_object)->speed_z = 0;
-	OBJECT(current_object)->handler = exit_gate_update_ADDRESS;
-	sign_stop_flag = 0u;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &sign);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	OBJECT(current_object)->z_int -= 0xE0u;
-	project_object(&ignored, &ignored_2);
-	x = 0x942u;
-	y = 0x10E0u;
-	kind = 8u;
-	z = (uint16_t)(OBJECT(current_object)->floor_z_int - 0x50u);
-	spawn_sign_2(x, y, kind, z, sign);
+	current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED | 5u;
+	current_object->sprite_frame = 0x6520u;
+	current_object->sprite_palette = 0x86A0u;
+	current_object->flags = 0u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->z = 0;
+	current_object->speed_z = 0;
+	current_object->handler = exit_gate_update;
+	game->exit_gate_landed = 0u;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	current_object->z_int -= 224;
+	project_object();
+	spawn_listed_sign(2370, 4320, 8u, current_object->floor_z_int - 80u);
 }
 
-/* Unused: removed while map_screen_active. Once the three players_finished bytes are FF with
-   goal_unlocked still 0 (one 32-bit test) it falls (speed_z + 0x6000) to its floor: sign_stop_flag =
-   0xFF, sound 0x20. Drawn with queue_sprite. */
+/* Unused: removed on the map screen. Once all three players have finished with the goal still locked it
+   falls to its floor: exit_gate_landed, SOUND_LANDING. */
 void exit_gate_update(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	if (map_screen_active != 0u)
+	if (game->map_screen_active != 0u)
 	{
 		delete_current_object();
 		return;
 	}
-	if ((uint32_t)OBJECT(current_object)->z != (uint32_t)OBJECT(current_object)->floor_z && (players_finished[0] | ((uint32_t)players_finished[1] << 8u) | ((uint32_t)players_finished[2] << 16u) | ((uint32_t)goal_unlocked << 24u)) == 0xFFFFFFu)
+	if (current_object->z != current_object->floor_z && stage_03_all_finished())
 	{
-		OBJECT(current_object)->speed_z += 0x6000u;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		if (OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
+		current_object->speed_z += 0x6000u;
+		current_object->z += current_object->speed_z;
+		if (current_object->floor_z_int <= current_object->z_int)
 		{
-			OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-			sign_stop_flag = 0xFFu;
-			sound_id = 0x20u;
-			play_sound(sound_id, &ignored, &ignored_2);
+			current_object->z = current_object->floor_z;
+			game->exit_gate_landed = 0xFFu;
+			play_sound(SOUND_LANDING);
 		}
 	}
-	update_screen_position(&ignored_3, &ignored);
-	ignored = queue_sprite(ignored);
+	update_screen_position();
+	queue_sprite();
 }
 
-/* Unused: the roller's ram target (sprite 0x6A58, palette 0x91A0): box 0x30 x 0x10, height 0x28, kind
-   0x21, direction 0x300, ram_target_animation, damage_script = ram_target_damage_script, on its floor;
-   ram_target_update. */
+/* ram_target.appear_state */
+enum
+{
+	TARGET_APPEARING = -1,
+	TARGET_UNSEEN = 0,
+	TARGET_UP = 1
+};
+
+/* Unused: the roller's ram target, a box 48 x 16, 40 high, on its floor, with its animation and damage
+   script; ram_target_update. */
 void ram_target_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
-
-	OBJECT(current_object)->sprite_flags = 0x1045u;
-	OBJECT(current_object)->sprite_frame = 0x6A58u;
-	OBJECT(current_object)->sprite_palette = 0x91A0u;
-	OBJECT(current_object)->flags = 2u;
-	OBJECT(current_object)->handler = ram_target_update_ADDRESS;
-	OBJECT(current_object)->sprite_offset_x = 6;
-	OBJECT(current_object)->sprite_offset_y = 0x16;
-	OBJECT(current_object)->hitbox_offset_x = -0x30;
-	OBJECT(current_object)->hitbox_offset_y = -0x20;
-	OBJECT(current_object)->hitbox_size_x = 0x30u;
-	OBJECT(current_object)->hitbox_size_y = 0x10u;
-	OBJECT(current_object)->hitbox_height = 0x28u;
-	OBJECT(current_object)->kind = 0x21u;
-	OBJECT(current_object)->direction = 0x300u;
-	OBJECT(current_object)->ram_target.appear_state = 0;
-	OBJECT(current_object)->ram_target.hit_count = 0;
-	OBJECT(current_object)->animation = ram_target_animation_ADDRESS;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_speed = 4u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->ram_target.damage_script = ram_target_damage_script_ADDRESS;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	project_object(&ignored, &ignored_2);
+	current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED | SPRITE_FLIP_X | 5u;
+	current_object->sprite_frame = 0x6A58u;
+	current_object->sprite_palette = 0x91A0u;
+	current_object->flags = FLAG_BOX;
+	current_object->handler = ram_target_update;
+	current_object->sprite_offset_x = 6;
+	current_object->sprite_offset_y = 22;
+	current_object->hitbox_offset_x = -48;
+	current_object->hitbox_offset_y = -32;
+	current_object->hitbox_size_x = 48;
+	current_object->hitbox_size_y = 16;
+	current_object->hitbox_height = 40;
+	current_object->kind = CONTACT_RAM_TARGET;
+	current_object->direction = 768;
+	current_object->ram_target.appear_state = TARGET_UNSEEN;
+	current_object->ram_target.hit_count = 0;
+	current_object->animation = ram_target_animation_data;
+	current_object->animation_frame = 0u;
+	current_object->animation_speed = 4;
+	current_object->animation_timer = 0;
+	current_object->ram_target.damage_script = ram_target_damage_script_data;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	project_object();
 }
 
-/* Unused: health 0x7F; removed once it has left the screen (margin 0x40); appear_state 0xFF once
-   screen_x reaches 0x50; then ram_target_draw. It never calls ram_target_check_hits. */
+/* Unused: removed once it has left the screen; it starts to appear once screen_x reaches 80; then
+   ram_target_draw. It never calls ram_target_check_hits. */
 void ram_target_update(void)
 {
-	uint16_t margin = 0;
-	uint32_t off_screen = 0;
-
-	OBJECT(current_object)->health = 0x7F;
-	margin = 0x40u;
-	off_screen = check_left_screen_margin(margin);
-	if (off_screen != 0u)
+	current_object->health = 127;
+	if (check_left_screen_margin(64))
 	{
 		delete_current_object();
 		return;
 	}
-	if ((uint8_t)OBJECT(current_object)->ram_target.appear_state == 0u && OBJECT(current_object)->screen_x >= 0x50)
-		OBJECT(current_object)->ram_target.appear_state = -1;
+	if (current_object->ram_target.appear_state == TARGET_UNSEEN && current_object->screen_x >= 80)
+		current_object->ram_target.appear_state = TARGET_APPEARING;
 	ram_target_draw();
 }
 
@@ -2913,384 +2440,277 @@ void ram_target_update(void)
    ram_target_draw. */
 void ram_target_check_hits(void)
 {
-	uint32_t animation = 0, script_record = 0;
-
-	if (roller_ram_hit != 0u)
+	if (game->roller_ram_hit != 0u)
 	{
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->ram_target.hit_count++;
-		if (RAM_TARGET_DAMAGE_STEP(OBJECT(current_object)->ram_target.damage_script)->hits <= OBJECT(current_object)->ram_target.hit_count)
+		current_object->animation_frame = 0u;
+		current_object->ram_target.hit_count++;
+		const struct ram_target_damage_step *step = current_object->ram_target.damage_script;
+		if (step->hits <= current_object->ram_target.hit_count)
 		{
-			script_record = OBJECT(current_object)->ram_target.damage_script + 2u;
-			animation = RAM_TARGET_DAMAGE_STEP(script_record - 0x2u)->animation + ram_target_damage_script_ADDRESS;
-			OBJECT(current_object)->animation = animation;
-			OBJECT(current_object)->ram_target.damage_script = script_record + 2u;
-			if (OBJECT(current_object)->ram_target.hit_count >= 4)
-			{
-				ram_target_burst(animation);
-				ram_target_draw();
-				return;
-			}
+			current_object->animation = record_at(ram_target_damage_script_data, step->animation);
+			current_object->ram_target.damage_script = step + 1;
+			if (current_object->ram_target.hit_count >= 4)
+				ram_target_burst();
 		}
 	}
 	ram_target_draw();
 }
 
-/* Unused: once appear_state is set the animation plays once (then appear_state 1, animation_frame 0xFF);
-   with appear_state 1-0x7F it is solid (add_to_zone_list). Drawn at screen_y - sprite_offset_y + 0x10,
-   0x30 less before it appears. */
+/* Unused: once it starts to appear the animation plays once and it is up, solid. Drawn 16 in front of its
+   floor, 32 behind before it appears. */
 void ram_target_draw(void)
 {
-	uint32_t at_last_step = 0, depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	if ((uint8_t)OBJECT(current_object)->ram_target.appear_state != 0u && (int8_t)OBJECT(current_object)->animation_frame >= 0)
+	if (current_object->ram_target.appear_state != TARGET_UNSEEN && (int8_t)current_object->animation_frame >= 0 && animate().at_last_step)
 	{
-		animate(&ignored, &ignored_2, &at_last_step);
-		if ((uint8_t)at_last_step != 0u)
-		{
-			OBJECT(current_object)->ram_target.appear_state = 1;
-			OBJECT(current_object)->animation_frame = 0xFFu;
-		}
+		current_object->ram_target.appear_state = TARGET_UP;
+		current_object->animation_frame = ANIMATION_STOPPED;
 	}
-	if ((uint8_t)OBJECT(current_object)->ram_target.appear_state != 0u && OBJECT(current_object)->ram_target.appear_state >= 0)
-		add_to_zone_list(0u);
-	update_screen_position(&ignored_3, &ignored);
-	depth = (uint16_t)(OBJECT(current_object)->screen_y - OBJECT(current_object)->sprite_offset_y + 0x10u);
-	if ((uint8_t)OBJECT(current_object)->ram_target.appear_state == 0u)
-		depth = (uint16_t)(depth - 0x30u);
-	queue_sprite_at_depth(&ignored_3, &depth);
+	if (current_object->ram_target.appear_state > 0)
+		add_to_zone_list();
+	update_screen_position();
+	uint16_t depth = current_object->screen_y - current_object->sprite_offset_y + 16u;
+	if (current_object->ram_target.appear_state == TARGET_UNSEEN)
+		depth -= 48;
+	queue_sprite_at_depth(depth);
 }
 
-/* Unused: the target bursts into ram_target_debris_count rock_debris_fly pieces, each ram_target_debris
-   record giving its sprite flags, offset from the target's screen position, speeds and animation (in
-   ram_target_debris_animations); palette 0x8240. */
-void ram_target_burst(uint32_t piece)
+/* Unused: the target bursts into pieces (ram_target_debris), each with its record's sprite flags, offset,
+   speeds and animation. */
+void ram_target_burst(void)
 {
-	uint16_t screen_x = 0;
-	uint32_t free_count = 0, piece_record = 0, pieces_left = 0;
+	const uint16_t screen_x = current_object->screen_x;
+	const uint16_t screen_y = current_object->screen_y;
 
-	screen_x = (uint16_t)OBJECT(current_object)->screen_x;
-	r14 = (uint16_t)OBJECT(current_object)->screen_y;
-	pieces_left = ram_target_debris_count;
-	piece_record = ram_target_debris_ADDRESS;
-	do
+	for (uint32_t i = 0; i < ram_target_debris_count; i++)
 	{
-		allocate_object_outside_loop(&free_count, &piece);
-		if (free_count == 0u)
+		struct object *piece = allocate_object_outside_loop();
+		if (piece == NULL)
 			break;
-		OBJECT(piece)->sprite_flags = ROCK_DEBRIS_PIECE(piece_record)->sprite_flags;
-		OBJECT(piece)->screen_x = screen_x;
-		piece_record += 2u;
-		OBJECT(piece)->screen_x += ROCK_DEBRIS_PIECE(piece_record - 0x2u)->offset_x;
-		OBJECT(piece)->screen_y = r14;
-		piece_record += 2u;
-		OBJECT(piece)->screen_y += ROCK_DEBRIS_PIECE(piece_record - 0x4u)->offset_y;
-		piece_record += 2u;
-		OBJECT(piece)->speed_x_fraction = ROCK_DEBRIS_PIECE(piece_record - 0x6u)->speed_x;
-		piece_record += 2u;
-		OBJECT(piece)->speed_y_fraction = ROCK_DEBRIS_PIECE(piece_record - 0x8u)->speed_y;
-		piece_record += 2u;
-		OBJECT(piece)->animation = ram_target_debris_animations_ADDRESS + ROCK_DEBRIS_PIECE(piece_record - 0xAu)->animation_offset;
-		OBJECT(piece)->sprite_palette = 0x8240u;
-		OBJECT(piece)->projected_x = (uint32_t)OBJECT(piece)->screen_x << 4;
-		OBJECT(piece)->projected_y_fraction = (uint32_t)OBJECT(piece)->screen_y << 4;
-		OBJECT(piece)->animation_frame = 0u;
-		OBJECT(piece)->animation_speed = 4u;
-		OBJECT(piece)->animation_timer = 0;
-		OBJECT(piece)->flags = 0u;
-		OBJECT(piece)->sprite_scale = 0x100u;
-		OBJECT(piece)->handler = rock_debris_fly_ADDRESS;
-		piece_record += 2u;
-		pieces_left--;
-	} while (pieces_left != 0u);
+		throw_debris_piece(piece, &ram_target_debris[i], screen_x, screen_y, ram_target_debris_animations_data);
+	}
 }
 
-/* Unused: a multi-part sprite (flags 0xD006) of ram_target_part_list_2, or ram_target_part_list_3 when
-   variant (the spawn's sprite_frame) is not 0, on its floor; ram_target_part_update. */
+/* Unused: a multi-part sprite, one part list or the other by variant (the spawn's sprite_frame), on its
+   floor; ram_target_part_update. */
 void ram_target_part_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, part_list = 0;
-
-	OBJECT(current_object)->ram_target.variant = OBJECT(current_object)->sprite_frame;
-	part_list = ram_target_part_list_2_ADDRESS;
-	if (OBJECT(current_object)->sprite_frame != 0u)
-		part_list = ram_target_part_list_3_ADDRESS;
-	OBJECT(current_object)->part_list = part_list;
-	OBJECT(current_object)->sprite_flags = 0xD006u;
-	OBJECT(current_object)->flags = 0u;
-	OBJECT(current_object)->sprite_offset_x = 2;
-	OBJECT(current_object)->sprite_offset_y = 1;
-	OBJECT(current_object)->ram_target.hit_count = 0;
-	OBJECT(current_object)->handler = ram_target_part_update_ADDRESS;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	project_object(&ignored, &ignored_2);
+	current_object->ram_target.variant = current_object->sprite_frame;
+	current_object->part_list = current_object->sprite_frame != 0u ? ram_target_part_list_3_data : ram_target_part_list_2_data;
+	current_object->sprite_flags = VIDEO_SPRITE_PARTS_UNZOOMED | 6u;
+	current_object->flags = 0u;
+	current_object->sprite_offset_x = 2;
+	current_object->sprite_offset_y = 1;
+	current_object->ram_target.hit_count = 0;
+	current_object->handler = ram_target_part_update;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	project_object();
 }
 
-/* Unused: on roller_ram_hit frames with chaser_object no more than 0x60 past its y, hit_count + 1; at 4
-   variant 0 becomes the sprite 0x6A88 and the others are removed. Drawn at screen_y - 0x28; removed once
-   it has left the screen (margin 0x88). */
+/* The part drawn 40 up, or removed once it has left the screen. */
+static void ram_target_part_show(void)
+{
+	if (check_left_screen_margin(136))
+	{
+		delete_current_object();
+		return;
+	}
+	update_screen_position();
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y - 40u));
+}
+
+/* Unused: on roller_ram_hit frames with chaser_object no more than 96 past its y, hit_count + 1; at 4
+   variant 0 becomes a broken sprite and the others are removed. */
 void ram_target_part_update(void)
 {
-	uint16_t margin = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, off_screen = 0;
-
-	if ((int16_t)(OBJECT(current_object)->y_int + 0x60u) < OBJECT(LINKED(current_object, chaser_object))->y_int || roller_ram_hit == 0u)
+	if ((int16_t)(current_object->y_int + 96u) >= object_or_first(game->chaser_object)->y_int && game->roller_ram_hit != 0u)
 	{
-		margin = 0x88u;
-		off_screen = check_left_screen_margin(margin);
-		if (off_screen == 0u)
+		current_object->ram_target.hit_count++;
+		if (current_object->ram_target.hit_count >= 4)
 		{
-			update_screen_position(&ignored, &ignored_2);
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x28u);
-			queue_sprite_at_depth(&ignored, &depth);
-			return;
+			if (current_object->ram_target.variant != 0u)
+			{
+				delete_current_object();
+				return;
+			}
+			current_object->sprite_flags = VIDEO_SPRITE_UNZOOMED | SPRITE_FLIP_X | 9u;
+			current_object->sprite_frame = 0x6A88u;
+			current_object->sprite_palette = 0x11B0u;
+			current_object->sprite_offset_x = 2;
+			current_object->sprite_offset_y = -25;
 		}
-		delete_current_object();
-		return;
 	}
-	OBJECT(current_object)->ram_target.hit_count++;
-	if (OBJECT(current_object)->ram_target.hit_count < 4)
-	{
-		margin = 0x88u;
-		off_screen = check_left_screen_margin(margin);
-		if (off_screen == 0u)
-		{
-			update_screen_position(&ignored, &ignored_2);
-			depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x28u);
-			queue_sprite_at_depth(&ignored, &depth);
-			return;
-		}
-		delete_current_object();
-		return;
-	}
-	if (OBJECT(current_object)->ram_target.variant != 0u)
-	{
-		delete_current_object();
-		return;
-	}
-	OBJECT(current_object)->sprite_flags = 0x1049u;
-	OBJECT(current_object)->sprite_frame = 0x6A88u;
-	OBJECT(current_object)->sprite_palette = 0x11B0u;
-	OBJECT(current_object)->sprite_offset_x = 2;
-	OBJECT(current_object)->sprite_offset_y = -0x19;
-	margin = 0x88u;
-	off_screen = check_left_screen_margin(margin);
-	if (off_screen == 0u)
-	{
-		update_screen_position(&ignored, &ignored_2);
-		depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x28u);
-		queue_sprite_at_depth(&ignored, &depth);
-		return;
-	}
-	delete_current_object();
+	ram_target_part_show();
 }
 
-/* fire_vent_cursor = fire_vent_list, then fire_vent_spawner_update from now on. */
+/* fire_vent.burst_state */
+enum
+{
+	VENT_SHUT = 0,
+	VENT_BLASTED = 1,
+	VENT_BURST_OVER = 0xFF
+};
+
+/* Starts the list of fire vents, then fire_vent_spawner_update from now on. */
 void fire_vent_spawner_start(void)
 {
-	fire_vent_cursor = fire_vent_list_ADDRESS;
-	OBJECT(current_object)->handler = fire_vent_spawner_update_ADDRESS;
+	game->fire_vent_cursor = fire_vent_list_data;
+	current_object->handler = fire_vent_spawner_update;
 	fire_vent_spawner_update();
 }
 
-/* When scroll_position reaches the next fire_vent_list record, a vent at its x, y, z with its
-   blast_delay (sprite 0x6A48, box 0x90 x 0x48, height 0x28, kind 0x22, glow palettes, fire_vent_start);
-   a negative delay ends the list and removes the spawner. */
+/* When scroll_position reaches the next fire_vent_list record, a vent at its place with its blast_delay
+   (box 144 x 72, 40 high, fire_vent_start); a negative delay ends the list and removes the spawner. */
 void fire_vent_spawner_update(void)
 {
-	uint32_t free_count = 0, object = 0, vent_record = 0;
-	uint16_t spawn_position = 0;
+	const struct fire_vent_spawn *record = game->fire_vent_cursor;
 
-	vent_record = fire_vent_cursor;
-	spawn_position = FIRE_VENT_SPAWN(vent_record)->position;
-	vent_record += 2u;
-	if (scroll_position < spawn_position)
+	if (game->scroll_position < record->position)
 		return;
-	if (FIRE_VENT_SPAWN(vent_record - 0x2u)->blast_delay < 0)
+	if (record->blast_delay < 0)
 	{
 		delete_current_object();
 		return;
 	}
-	allocate_object(&free_count, &object);
-	if (free_count != 0u)
-	{
-		OBJECT(object)->x_int = FIRE_VENT_SPAWN(vent_record - 0x2u)->x;
-		OBJECT(object)->x_fraction = 0u;
-		vent_record += 2u;
-		OBJECT(object)->y_int = FIRE_VENT_SPAWN(vent_record - 0x4u)->y;
-		OBJECT(object)->y_fraction = 0u;
-		vent_record += 2u;
-		OBJECT(object)->z_int = FIRE_VENT_SPAWN(vent_record - 0x6u)->z;
-		OBJECT(object)->z_fraction = 0u;
-		OBJECT(object)->fire_vent.blast_delay = FIRE_VENT_SPAWN(vent_record - 0x6u)->blast_delay;
-		OBJECT(object)->sprite_flags = 0x1006u;
-		OBJECT(object)->sprite_frame = 0x6A48u;
-		OBJECT(object)->sprite_palette = 0x9110u;
-		OBJECT(object)->flags = 2u;
-		OBJECT(object)->handler = fire_vent_start_ADDRESS;
-		OBJECT(object)->fire_vent.burst_state = 0u;
-		OBJECT(object)->fire_vent.palette_list = fire_vent_glow_palettes_ADDRESS;
-		OBJECT(object)->fire_vent.palette_index = 0u;
-		OBJECT(object)->fire_vent.palette_delay = 8u;
-		OBJECT(object)->fire_vent.palette_timer = 0u;
-		OBJECT(object)->sprite_offset_x = 0;
-		OBJECT(object)->sprite_offset_y = 0x10;
-		OBJECT(object)->kind = 0x22u;
-		OBJECT(object)->hitbox_size_x = 0x90u;
-		OBJECT(object)->hitbox_size_y = 0x48u;
-		OBJECT(object)->hitbox_height = 0x28u;
-		OBJECT(object)->hitbox_offset_x = -0x48;
-		OBJECT(object)->hitbox_offset_y = -8;
-		fire_vent_cursor += 0xAu;
-	}
+	struct object *vent = allocate_object();
+	if (vent == NULL)
+		return;
+	vent->x_int = record->x;
+	vent->x_fraction = 0u;
+	vent->y_int = record->y;
+	vent->y_fraction = 0u;
+	vent->z_int = record->z;
+	vent->z_fraction = 0u;
+	vent->fire_vent.blast_delay = record->blast_delay;
+	vent->sprite_flags = VIDEO_SPRITE_UNZOOMED | 6u;
+	vent->sprite_frame = 0x6A48u;
+	vent->sprite_palette = 0x9110u;
+	vent->flags = FLAG_BOX;
+	vent->handler = fire_vent_start;
+	vent->fire_vent.burst_state = VENT_SHUT;
+	vent->cycle_sprite_palette.palette_list = fire_vent_glow_palettes_data;
+	vent->cycle_sprite_palette.palette_index = 0u;
+	vent->cycle_sprite_palette.palette_delay = 8u;
+	vent->cycle_sprite_palette.palette_timer = 0u;
+	vent->sprite_offset_x = 0;
+	vent->sprite_offset_y = 16;
+	vent->kind = CONTACT_FIRE_SPAWNER;
+	vent->hitbox_size_x = 144;
+	vent->hitbox_size_y = 72;
+	vent->hitbox_height = 40;
+	vent->hitbox_offset_x = -72;
+	vent->hitbox_offset_y = -8;
+	game->fire_vent_cursor = record + 1;
 }
 
 /* project_object, then fire_vent_update from now on. */
 void fire_vent_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	project_object(&ignored, &ignored_2);
-	OBJECT(current_object)->handler = fire_vent_update_ADDRESS;
+	project_object();
+	current_object->handler = fire_vent_update;
 	fire_vent_update();
 }
 
-/* Removed once it has left the screen (margin 0x40). The glow cycles (animate_sign), faster once
-   blast_delay is 0x1E or less; blast_delay counts down while screen_y is 0x18 or more and at 0
-   fire_vent_blast (-1 means blasted). Else fire_vent_draw. */
+/* Removed once it has left the screen. The glow cycles, faster in the last 30 frames; blast_delay counts
+   down while screen_y is 24 or more and the vent blasts when it runs out. Else fire_vent_draw. */
 void fire_vent_update(void)
 {
-	uint32_t zero = 0, negative = 0, overflow = 0;
-	uint16_t margin = 0;
-	uint32_t off_screen = 0;
-	uint16_t blast_delay = 0, next_delay = 0;
-
-	margin = 0x40u;
-	off_screen = check_left_screen_margin(margin);
-	if (off_screen != 0u)
+	if (check_left_screen_margin(64))
 	{
 		delete_current_object();
 		return;
 	}
-	if ((int8_t)OBJECT(current_object)->fire_vent.palette_index >= 0)
+	if ((int8_t)current_object->cycle_sprite_palette.palette_index >= 0)
 	{
-		if (OBJECT(current_object)->fire_vent.blast_delay <= 0x1E)
-			OBJECT(current_object)->fire_vent.palette_delay = 2u;
-		animate_sign();
+		if (current_object->fire_vent.blast_delay <= 30)
+			current_object->cycle_sprite_palette.palette_delay = 2u;
+		cycle_sprite_palette();
 	}
-	if ((uint16_t)OBJECT(current_object)->fire_vent.blast_delay == 0u)
-	{
-		fire_vent_blast();
-		return;
-	}
-	if (OBJECT(current_object)->screen_y < 0x18)
-	{
-		fire_vent_draw();
-		return;
-	}
-	blast_delay = OBJECT(current_object)->fire_vent.blast_delay;
-	next_delay = blast_delay - 1u;
-	overflow = blast_delay == 0x8000u;
-	zero = next_delay == 0u;
-	negative = next_delay >> 15;
-	OBJECT(current_object)->fire_vent.blast_delay = next_delay;
-	if (blast_delay == 1u)
+	if (current_object->fire_vent.blast_delay == 0)
 	{
 		fire_vent_blast();
 		return;
 	}
-	if (((negative ^ overflow) | zero) == 0u)
+	if (current_object->screen_y >= 24)
 	{
-		fire_vent_draw();
-		return;
+		if (current_object->fire_vent.blast_delay == 1)
+		{
+			fire_vent_blast();
+			return;
+		}
+		if (current_object->fire_vent.blast_delay > 1)
+			current_object->fire_vent.blast_delay--;
+		else
+			current_object->fire_vent.blast_delay = -1;
 	}
-	OBJECT(current_object)->fire_vent.blast_delay = -1;
 	fire_vent_draw();
 }
 
-/* The vent blasts: blast_delay -1, burst_state 1, the dark grille (0x6A50, palette 0x9120), the glow
-   stops (palette_index 0xFF); a fire_vent_burst_animate object anchored 0x3A, -0x31 off in projected x,
-   y, and sound 0xA. Then fire_vent_draw. */
+/* The vent blasts: a dark grille, the glow stopped, the burst of fire (fire_vent_burst_animate) beside it,
+   sound 10. Then fire_vent_draw. */
 void fire_vent_blast(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, object = 0;
-
-	OBJECT(current_object)->fire_vent.blast_delay = -1;
-	OBJECT(current_object)->fire_vent.burst_state = 1u;
-	OBJECT(current_object)->sprite_frame = 0x6A50u;
-	OBJECT(current_object)->sprite_palette = 0x9120u;
-	OBJECT(current_object)->fire_vent.palette_index = 0xFFu;
-	allocate_object(&free_count, &object);
-	if (free_count == 0u)
+	current_object->fire_vent.blast_delay = -1;
+	current_object->fire_vent.burst_state = VENT_BLASTED;
+	current_object->sprite_frame = 0x6A50u;
+	current_object->sprite_palette = 0x9120u;
+	current_object->cycle_sprite_palette.palette_index = 0xFFu;
+	struct object *burst = allocate_object();
+	if (burst != NULL)
 	{
-		fire_vent_draw();
-		return;
+		burst->sprite_flags = VIDEO_SPRITE_UNZOOMED | 9u;
+		burst->sprite_palette = 0x90B0u;
+		burst->sprite_offset_x = 0;
+		burst->sprite_offset_y = 0;
+		burst->flags = 0u;
+		burst->handler = fire_vent_burst_animate;
+		burst->parent = current_object;
+		burst->animation = fire_vent_blast_animation_data;
+		burst->animation_frame = 0u;
+		burst->animation_speed = 3;
+		burst->animation_timer = 0;
+		burst->projected_x = current_object->projected_x;
+		burst->projected_x += 58;
+		burst->fire_vent_burst.place_x = burst->projected_x;
+		burst->projected_y = current_object->projected_y;
+		burst->projected_y_int -= 49;
+		burst->fire_vent_burst.place_y = burst->projected_y_int;
+		burst->z = current_object->z;
+		play_sound(SOUND_BLAST);
 	}
-	OBJECT(object)->sprite_flags = 0x1009u;
-	OBJECT(object)->sprite_palette = 0x90B0u;
-	OBJECT(object)->sprite_offset_x = 0;
-	OBJECT(object)->sprite_offset_y = 0;
-	OBJECT(object)->flags = 0u;
-	OBJECT(object)->handler = fire_vent_burst_animate_ADDRESS;
-	OBJECT(object)->parent = current_object;
-	OBJECT(object)->animation = fire_vent_blast_animation_ADDRESS;
-	OBJECT(object)->animation_frame = 0u;
-	OBJECT(object)->animation_speed = 3u;
-	OBJECT(object)->animation_timer = 0;
-	OBJECT(object)->projected_x = OBJECT(current_object)->projected_x;
-	OBJECT(object)->projected_x += 0x3Au;
-	OBJECT(object)->anchor_x = OBJECT(object)->projected_x;
-	OBJECT(object)->projected_y = OBJECT(current_object)->projected_y;
-	OBJECT(object)->projected_y_int -= 0x31u;
-	OBJECT(object)->anchor_y = OBJECT(object)->projected_y_int;
-	OBJECT(object)->z = OBJECT(current_object)->z;
-	sound_id = 0xAu;
-	play_sound(sound_id, &ignored, &ignored_2);
 	fire_vent_draw();
 }
 
-/* Draws the vent at screen_y - 0x48; touchable once it has blasted (burst_state set), and when
-   burst_state is 0xFF (the burst is over) it turns to 1 and the vent to kind 0xC. */
+/* Draws the vent 72 up; touchable once it has blasted, and solid when the burst is over. */
 void fire_vent_draw(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0;
-
-	update_screen_position(&ignored, &ignored_2);
-	if (OBJECT(current_object)->fire_vent.burst_state == 0u)
+	update_screen_position();
+	if (current_object->fire_vent.burst_state != VENT_SHUT)
 	{
-		depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x48u);
-		queue_sprite_at_depth(&ignored, &depth);
-		return;
+		if ((int8_t)current_object->fire_vent.burst_state < 0)
+		{
+			current_object->fire_vent.burst_state = VENT_BLASTED;
+			current_object->kind = CONTACT_SOLID_STURDY;
+		}
+		add_to_touchable_list();
 	}
-	if ((int8_t)OBJECT(current_object)->fire_vent.burst_state < 0)
-	{
-		OBJECT(current_object)->fire_vent.burst_state = 1u;
-		OBJECT(current_object)->kind = 0xCu;
-	}
-	add_to_touchable_list(ignored);
-	depth = (uint16_t)(OBJECT(current_object)->screen_y - 0x48u);
-	queue_sprite_at_depth(&ignored, &depth);
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y - 72u));
 }
 
-/* The burst of fire: fire_vent_blast_animation, with fire_vent_blast_palettes' palette for each new
-   step, drawn at screen_y + 0x68. At its last step it sets its vent's burst_state to 0xFF and is
-   removed. */
+/* The burst of fire: each new frame of fire_vent_blast_animation with its palette, drawn 104 in front. At
+   its last step it tells its vent the burst is over and is removed. */
 void fire_vent_burst_animate(void)
 {
-	uint32_t at_last_step = 0, depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
+	const bool at_last_step = animate().at_last_step;
 
-	animate(&ignored, &ignored_2, &at_last_step);
-	if ((uint8_t)OBJECT(current_object)->animation_timer == OBJECT(current_object)->animation_speed)
-		OBJECT(current_object)->sprite_palette = fire_vent_blast_palettes[OBJECT(current_object)->animation_frame];
-	if ((uint8_t)at_last_step == 0u)
+	if ((uint8_t)current_object->animation_timer == (uint8_t)current_object->animation_speed)
+		current_object->sprite_palette = fire_vent_blast_palettes[current_object->animation_frame];
+	if (!at_last_step)
 	{
-		update_screen_position(&ignored_3, &ignored);
-		depth = (uint16_t)(OBJECT(current_object)->screen_y + 0x68u);
-		queue_sprite_at_depth(&ignored_3, &depth);
+		update_screen_position();
+		queue_sprite_at_depth((uint16_t)(current_object->screen_y + 104u));
 		return;
 	}
-	OBJECT(LINKED(current_object, OBJECT(current_object)->parent))->fire_vent.burst_state = 0xFFu;
+	current_object->parent->fire_vent.burst_state = VENT_BURST_OVER;
 	delete_current_object();
 }

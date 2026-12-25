@@ -21,8 +21,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tools" / "core"))
 import asset_formats  # noqa: E402
 import data_formats  # noqa: E402
+import fm_samples  # noqa: E402
 import sonic_rom  # noqa: E402
 
 MANIFEST = ROOT / "assets.json"
@@ -49,7 +51,7 @@ def load_manifest():
             raise SystemExit(f"assets.json: {asset['path']} is outside assets/")
         asset["offset"] = int(asset["offset"], 0)
         asset["size"] = int(asset["size"], 0)
-        if asset["region"] not in REGION_BUILDERS:
+        if asset["region"] not in REGION_BUILDERS and asset["type"] != "synth_samples":
             raise SystemExit(f"assets.json: unknown region '{asset['region']}' for {asset['path']}")
     return manifest
 
@@ -305,6 +307,8 @@ def extract(asset, data, region_of):
         movable = tuple(int(value, 0) for value in asset["movable"]) if "movable" in asset else None
         return data_formats.export(data, asset["offset"], data_formats.sound_pieces(symbols, asset["size"]),
                                    ROOT / asset["formats"], path, data_formats.z80_code(data, symbols), movable)
+    if kind == "synth_samples":
+        return fm_samples.extract(path, region_of("sound"), ROOT / asset["designs"])
     if kind == "pcm_samples":
         return extract_samples(asset, data, region_of("sound"), path)
     if kind == "tiles_16x16x4":
@@ -372,6 +376,8 @@ def regions_from_assets(rom, manifest):
     where no asset goes, and for what an asset leaves out): {region name: bytes}."""
     regions = {name: bytearray(builder(rom)) for name, builder in REGION_BUILDERS.items()}
     for asset in manifest["assets"]:
+        if asset["type"] not in REBUILDERS:    # (rendered from the ROM's data: nothing of it goes back)
+            continue
         start, end = asset["offset"], asset["offset"] + asset["size"]
         region = regions[asset["region"]]
         region[start:end] = REBUILDERS[asset["type"]](asset, bytes(region[start:end]))
@@ -447,7 +453,8 @@ def main():
     files = 0
     for asset in todo:
         remove(asset["path"])
-        data = region_of(asset["region"])[asset["offset"]:asset["offset"] + asset["size"]]
+        data = (region_of(asset["region"])[asset["offset"]:asset["offset"] + asset["size"]]
+                if asset["region"] in REGION_BUILDERS else None)
         files += extract(asset, data, region_of)
         print(f"  {asset['path']}")
     write_state(version, listed)

@@ -1,5 +1,5 @@
 {
-  "manifest_version": 13,
+  "manifest_version": 18,
   "rom_set": "sonic",
   "notes": [
     "Positions only: every byte comes from the user's own ROM at extraction time.",
@@ -7,7 +7,8 @@
     "Sprites: every frame of sprite_frame_records (program ROM 0x130000) in sprite sheets, an animation family or an object a sheet, in folders by subject (sprite_sheets.txt: sonic/walking, stage_08/lava_flow, title/sega_logo...): an indexed PNG each, with the palettes the frames are drawn with (sprite_palettes.json: positions in the program ROM), and a JSON beside it that says where each frame is in the sheet and where it goes back in the sprite ROM; pen 0 is transparent.",
     "Tile sheets are 8-bit indexed PNGs in color: the 16 palettes the sheet's tiles are shown with the most (tile_palettes.json, positions in the program ROM), a tile's pixels at its palette's slot * 16 + pen, so index & 15 is the pen; pen 0 is transparent. Each sheet's JSON says every tile's palette.",
     "Sound program (epr-15785, the first 0x40000 bytes of the sound region; the board repeats it four times): its data as text files, cut where sound_symbols.txt names a place, in the format sound_formats.json gives it; its code is left out (the C replaces it); its jump table is data (the driver reads it before it jumps). layout.json lists the pieces in order. The songs (the banked part from 0x010000, 'movable') may change size: the build lays them out one after another and the song records find them by name.",
-    "PCM samples (0x100000-0x3FFFFF of the sound region): one 8-bit WAV a sample of pcm_sample_headers (sound program 0x6429, 175 of them), one ROM byte a WAV sample, so they go back exactly; samples.json says where each goes. The rate is nominal (half the RF5C68 output rate): the driver sets the pitch of every note."
+    "PCM samples (0x100000-0x3FFFFF of the sound region): one 8-bit WAV a sample of pcm_sample_headers (sound program 0x6429, 175 of them), one ROM byte a WAV sample, so they go back exactly; samples.json says where each goes. The rate is nominal (half the RF5C68 output rate): the driver sets the pitch of every note.",
+    "Synthesizer samples (assets/sound/synth): the sound program's FM patches that its programs name, rendered once each as looped WAVs (tools/fm_samples.py, by tools/fm_designs.json), and synth.txt with each patch's envelope; they go into the game's pack alone, not back into the ROM."
   ],
   "assets": [
     {"path": "assets/tiles/tiles_00.png", "region": "tiles", "offset": "0x000000", "size": "0x20000", "type": "tiles_16x16x4", "columns": 32, "palettes": "tile_palettes.json"},
@@ -39,6 +40,8 @@
     {"path": "assets/sprites", "region": "sprites", "offset": "0x000000", "size": "0x1000000", "type": "sprite_frames", "records": "0x130000", "count": 6138, "palettes": "sprite_palettes.json", "sheets": "sprite_sheets.txt"},
 
     {"path": "assets/sound/data", "region": "sound", "offset": "0x000000", "size": "0x40000", "type": "sound_data", "symbols": "sound_symbols.txt", "formats": "sound_formats.json", "movable": ["0x010000", "0x040000"]},
-    {"path": "assets/sound/samples", "region": "sound", "offset": "0x100000", "size": "0x300000", "type": "pcm_samples", "headers": "0x6429", "count": 175, "rate": 16276}
+    {"path": "assets/sound/samples", "region": "sound", "offset": "0x100000", "size": "0x300000", "type": "pcm_samples", "headers": "0x6429", "count": 175, "rate": 16276},
+
+    {"path": "assets/sound/synth", "region": "synth", "offset": "0x000000", "size": "0x80000", "type": "synth_samples", "designs": "tools/fm_designs.json"}
   ]
 }

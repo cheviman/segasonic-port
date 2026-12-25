@@ -1,186 +1,171 @@
 """
 Name:        check_scenarios.py
-Description: runs every control script on the reference and on the translated game, compares them frame by
-             frame, and checks that the static analysis alone finds all the code the reference ran
-Version:     0.1.0
-Created:     11-10-2026
-Modified:    13-10-2026
+Description: plays the control scripts and compares the game's state, picture and sound, frame by frame, with the reference
+Version:     1.0.0
+Created:     24-12-2026
+Modified:    24-12-2026
 Author:      Sebastian Toyos
 
-Usage: python tools/check_scenarios.py [NAME ...] [--native-only] [--translated] [--video] [--sound] [--jobs N]
-                                       [--bin DIR] [--out DIR]
-  NAME            scripts of tests/controls to run (file names without .txt); all of them by default
-  --native-only   reuse the reference results already in build/scenarios/ (a script without them
-                  still runs on the reference)
-  --translated    run the translation scaffold (tools/recompile.py) instead of the decompiled game
-  --video         compare the frames too: MAME's video in the reference (video_hashes.txt) against the
-                  board's video in the game (game_video_hashes.txt), frame by frame
-  --sound         compare the sound too: the reference runs MAME's Z80 and RF5C68 and ymfm's YM3438 with the
-                  game's timing model (build/sound/timing.txt, tools/decompile_sound.py), the game its own
-                  sound program and chips; per frame, the samples and the sound board's memories
-                  (sound_hashes.txt against game_sound_hashes.txt)
-  --jobs N        run N scripts at a time (half the processors by default)
-  --bin DIR       the executables to run (build/bin by default): another build of the game
-  --out DIR       where the runs go (build/scenarios by default)
+Usage: python tools/check_scenarios.py [NAME ...] [--jobs N] [--bin DIR] [--runner COMMAND] [--no-state] [--save]
+       python tools/check_scenarios.py --original [NAME ...] [--jobs N] [--bin DIR]
+  NAME       scripts of tests/controls (file names without .txt); all of them by default
+  --jobs N   run N at a time (half the processors by default)
+  --bin DIR  the folder of sonic_game_headless (build/bin by default)
+  --runner   what runs it, for another processor's build: --runner qemu-ppc
+  --no-state the picture and the sound only: the state's numbers are a 64-bit little-endian host's
+  --save     write what the game does now as the reference: only after a change of the game that is meant
+  --original plays the scripts on the original program too (s32ref: MAME's V60, Z80 and System 32 video; ROM set in rom/)
+             and says the frames whose picture is not the original's: there are none (docs/details.md).
+             The original takes the same scripts by address, tools/reference/controls
 
-For every script: build/bin/s32ref writes build/scenarios/NAME/{executed,called,hashes}.txt, the
-game (build/bin/sonic_game_headless, from tools/decompile.py) writes game_hashes.txt, and the two hash
-lists are compared. Then the static analysis (tools/disassemble.py, symbols.txt, no traces) is run once,
-and every address the reference executed in any scenario has to be among the instructions it found:
-the ones that are not are listed by the place they are entered from, which is where symbols.txt or the
-analysis falls short.
+tests/reference.txt has one line a script: its frames, and a SHA-256 of each list of numbers the headless game writes, one
+a frame: the state by its members' names (--state-hashes), the picture (--video-hashes) and the sound's samples
+(--sound-hashes). It was written by the game that was identical to the original in the 98 scripts, in step with it
+(docs/details.md). The lists stay in build/check/NAME.*, and those of --save in build/reference/NAME.*: with them there, a
+difference is told by its first frame.
 """
+import argparse
+import hashlib
 import os
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parent
-ROOT = TOOLS.parent
-sys.path.insert(0, str(TOOLS))
-import disassemble  # noqa: E402
-import sonic_rom  # noqa: E402
-from v60 import disassembler as dis  # noqa: E402
-
+ROOT = Path(__file__).resolve().parent.parent
 CONTROLS = ROOT / "tests" / "controls"
-RESULTS = ROOT / "build" / "scenarios"
-BIN = ROOT / "build" / "bin"
-SOUND_TIMING = ROOT / "build" / "sound" / "timing.txt"
+ORIGINAL_CONTROLS = ROOT / "tools" / "reference" / "controls"
+REFERENCE = ROOT / "tests" / "reference.txt"
+KEPT = ROOT / "build" / "reference"
+OUT = ROOT / "build" / "check"
+KINDS = ("state", "video", "sound")
 
 
-def executable(name):
-    path = BIN / (name + ".exe")
-    return path if path.exists() else BIN / name
+def lines_of(path):
+    return path.read_bytes().replace(b"\r\n", b"\n") if path.exists() else b""
 
 
-def run_reference(script, out, video, sound=False):
-    out.mkdir(parents=True, exist_ok=True)
-    extra = ["--video-hashes", str(out / "video_hashes.txt")] if video else []
-    if sound:
-        extra += ["--sound-timing", str(SOUND_TIMING), "--sound-hashes", str(out / "sound_hashes.txt")]
-    result = subprocess.run([str(executable("s32ref")), "--script", str(script),
-                             "--trace", str(out / "executed.txt"), "--calls", str(out / "called.txt"),
-                             "--hashes", str(out / "hashes.txt")] + extra,
-                            capture_output=True, text=True)
-    stopped = [line for line in result.stderr.splitlines() if line.startswith("V60 stopped")]
-    return stopped[0] if stopped else None
+def program(folder, name):
+    found = next((path for path in (folder / f"{name}.exe", folder / name) if path.exists()), None)
+    if found is None:
+        raise SystemExit(f"{folder}: no {name}; build it first")
+    return found
 
 
-GAMES = {"decompiled": ("sonic_game_headless", "game_hashes.txt"),
-         "translated": ("sonic_headless", "native_hashes.txt")}
+def play(name, options):
+    """[frames, state, video, sound] of a script, or what went wrong."""
+    folder = KEPT if options.save else OUT
+    lists = {kind: folder / f"{name}.{kind}" for kind in KINDS}
+    for path in lists.values():
+        path.unlink(missing_ok=True)
+    command = options.runner.split() + [str(program(options.bin, "sonic_game_headless")), "--script", str(CONTROLS / f"{name}.txt")]
+    for kind, path in lists.items():
+        if kind != "state" or not options.no_state:
+            command += [f"--{kind}-hashes", str(path)]
+    result = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if result.returncode:
+        return f"the game ended with {result.returncode}: {result.stderr.strip()[-200:]}"
+    written = {kind: lines_of(path) for kind, path in lists.items()}
+    return [str(written["video"].count(b"\n"))] + [hashlib.sha256(written[kind]).hexdigest() for kind in KINDS]
 
 
-def run_native(script, out, game, video, sound=False):
-    name, hashes = GAMES[game]
-    extra = ["--video-hashes", str(out / "game_video_hashes.txt")] if video else []
-    if sound:
-        extra += ["--sound-hashes", str(out / "game_sound_hashes.txt")]
-    try:
-        result = subprocess.run([str(executable(name)), "--script", str(script),
-                                 "--hashes", str(out / hashes)] + extra, capture_output=True, text=True, timeout=900)
-    except subprocess.TimeoutExpired:
-        return "did not finish in 15 minutes"
-    problems = [line for line in result.stderr.splitlines()
-                if not line.startswith("[s32] unmapped write E")]
-    return problems[0] if problems else None
+def against_original(name, options):
+    """[frames, the ones whose picture is not the original's] of a script, or what went wrong."""
+    lists = [OUT / f"{name}.{which}.picture" for which in ("game", "original")]
+    commands = [[str(program(options.bin, "sonic_game_headless")), "--script", str(CONTROLS / f"{name}.txt")],
+                [str(program(options.bin, "s32ref")), "--script", str(ORIGINAL_CONTROLS / f"{name}.txt"),
+                 "--rom", str(ROOT / "rom")]]
+    for command, path in zip(commands, lists):
+        path.unlink(missing_ok=True)
+        result = subprocess.run(command + ["--video-hashes", str(path)], capture_output=True, text=True,
+                                errors="replace", stdin=subprocess.DEVNULL)
+        if result.returncode or not path.exists():
+            return f"{Path(command[0]).stem} ended with {result.returncode}: {result.stderr.strip()[-200:]}"
+    game, original = (lines_of(path).splitlines() for path in lists)
+    apart = [number for number, (a, b) in enumerate(zip(game, original)) if a != b]
+    return [len(game), apart if len(game) == len(original) else [*apart, min(len(game), len(original))]]
 
 
-def compare(reference_file, native_file):
-    """(frames compared, first frame whose hash differs or None)"""
-    reference = reference_file.read_text(encoding="ascii").split("\n")
-    native = native_file.read_text(encoding="ascii").split("\n")
-    reference = [line for line in reference if line]
-    native = [line for line in native if line]
-    for index, (expected, actual) in enumerate(zip(reference, native)):
-        if expected != actual:
-            return len(reference), index
-    return len(reference), None if len(native) == len(reference) else min(len(native), len(reference))
+def check_original(names, options):
+    start, frames, apart = time.time(), 0, 0
+    with ThreadPoolExecutor(options.jobs) as pool:
+        for name, found in zip(names, pool.map(lambda name: against_original(name, options), names)):
+            if isinstance(found, str):
+                print(f"{name}: {found}")
+                apart += 1
+                continue
+            frames += found[0]
+            if found[1]:
+                apart += 1
+                print(f"{name}: {len(found[1])} of {found[0]} frames are not the original's, from frame {found[1][0]}")
+    print(f"{len(names) - apart} of {len(names)} scripts with the original's picture, {frames} frames, "
+          f"{time.time() - start:.0f} s")
+    return 1 if apart else 0
 
 
-def static_check(names):
-    """Executed addresses of the scenarios that the analysis without traces does not decode"""
-    image = sonic_rom.build_program(sonic_rom.load_set(ROOT / "rom"))
-    traces = [RESULTS / name / "executed.txt" for name in names if (RESULTS / name / "executed.txt").exists()]
-    executed, _ = disassemble.load_trace(traces)
-    analysis = disassemble.Analysis(image, disassemble.load_symbols(ROOT / "symbols.txt"))
-    analysis.run()
-    missing = sorted(address for address in executed if address not in analysis.instructions)
-    # where each missing stretch is entered: not the next instruction of another missing one
-    entries = []
-    previous_end = None
-    for address in missing:
-        if address != previous_end:
-            entries.append(address)
-        instruction = dis.decode(analysis.mem, address)
-        previous_end = address + instruction.length
-    return len(executed), missing, entries
+def first_difference(name, kind):
+    """The first frame a list differs in from the one --save kept, if it is there."""
+    kept, now = lines_of(KEPT / f"{name}.{kind}").splitlines(), lines_of(OUT / f"{name}.{kind}").splitlines()
+    if not kept:
+        return kind
+    frame = next((number for number, (a, b) in enumerate(zip(kept, now)) if a != b), min(len(kept), len(now)))
+    return f"{kind} from frame {frame}"
 
 
 def main():
-    global BIN, RESULTS
-    arguments = sys.argv[1:]
-    native_only = "--native-only" in arguments
-    game = "translated" if "--translated" in arguments else "decompiled"
-    video = "--video" in arguments
-    sound = "--sound" in arguments
-    if sound and not SOUND_TIMING.exists():
-        raise SystemExit(f"{SOUND_TIMING} not found")
-    for option in ("--bin", "--out"):
-        if option in arguments:
-            position = arguments.index(option)
-            folder = Path(arguments[position + 1]).resolve()
-            if option == "--bin":
-                BIN = folder
-            else:
-                RESULTS = folder
-            del arguments[position:position + 2]
-    jobs = max(1, (os.cpu_count() or 2) // 2)
-    if "--jobs" in arguments:
-        position = arguments.index("--jobs")
-        jobs = max(1, int(arguments[position + 1]))
-        del arguments[position:position + 2]
-    names = [argument for argument in arguments if not argument.startswith("--")]
-    if not names:
-        names = sorted(path.stem for path in CONTROLS.glob("*.txt"))
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[2])
+    parser.add_argument("names", nargs="*")
+    parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    parser.add_argument("--bin", type=Path, default=ROOT / "build" / "bin")
+    parser.add_argument("--runner", default="")
+    parser.add_argument("--no-state", action="store_true")
+    parser.add_argument("--save", action="store_true")
+    parser.add_argument("--original", action="store_true")
+    options = parser.parse_args()
+    options.bin = options.bin.resolve()
+    if options.save and options.no_state:
+        parser.error("--save writes the state too")
+    (KEPT if options.save else OUT).mkdir(parents=True, exist_ok=True)
+    reference = {}
+    if REFERENCE.exists():
+        for line in REFERENCE.read_text(encoding="ascii").splitlines():
+            if line and not line.startswith("#"):
+                name, *values = line.split()
+                reference[name] = values
+    names = options.names or sorted(path.stem for path in CONTROLS.glob("*.txt"))
+    if options.original:
+        return check_original(names, options)
+    # the longest first: the last ones to end are then short
+    order = sorted(names, key=lambda name: -int(reference.get(name, ["0"])[0]))
+    start = time.time()
+    with ThreadPoolExecutor(options.jobs) as pool:
+        found = dict(zip(order, pool.map(lambda name: play(name, options), order)))
+    bad = 0
     for name in names:
-        if not (CONTROLS / f"{name}.txt").exists():
-            raise SystemExit(f"{CONTROLS / (name + '.txt')}: no such script")
-
-    def check(name):
-        script = CONTROLS / f"{name}.txt"
-        out = RESULTS / name
-        reused = native_only and (out / "hashes.txt").exists() and (not video or (out / "video_hashes.txt").exists()) \
-            and (not sound or (out / "sound_hashes.txt").exists())
-        stopped = None if reused else run_reference(script, out, video, sound)
-        problem = run_native(script, out, game, video, sound)
-        frames, differs = compare(out / "hashes.txt", out / GAMES[game][1])
-        video_differs = compare(out / "video_hashes.txt", out / "game_video_hashes.txt")[1] if video else None
-        sound_differs = compare(out / "sound_hashes.txt", out / "game_sound_hashes.txt")[1] if sound else None
-        if stopped:
-            verdict = f"reference: {stopped}"
-        elif differs is not None:
-            verdict = f"differs from frame {differs}" + (f" ({problem})" if problem else "")
-        elif video_differs is not None:
-            verdict = f"the picture differs from frame {video_differs}"
-        elif sound_differs is not None:
-            verdict = f"the sound differs from frame {sound_differs}"
+        now, saved = found[name], reference.get(name)
+        if isinstance(now, str):
+            bad += 1
+            print(f"{name}: {now}")
+        elif options.save:
+            reference[name] = now
+        elif saved is None:
+            bad += 1
+            print(f"{name}: not in {REFERENCE.name}")
         else:
-            verdict = "identical"
-        return frames, verdict
-
-    print(f"{'scenario':<16} {'frames':>7}  result")
-    failures = 0
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        for name, (frames, verdict) in zip(names, pool.map(check, names)):
-            failures += verdict != "identical"
-            print(f"{name:<16} {frames:7}  {verdict}", flush=True)
-
-    executed, missing, entries = static_check(names)
-    print(f"\nstatic analysis: {executed - len(missing)} of {executed} executed addresses found without traces")
-    for address in entries[:40]:
-        print(f"  not found: {address:06X}")
-    return 1 if failures or missing else 0
+            wrong = [first_difference(name, kind) for kind, a, b in zip(KINDS, now[1:], saved[1:])
+                     if a != b and not (kind == "state" and options.no_state)]
+            if wrong or now[0] != saved[0]:
+                bad += 1
+                print(f"{name}: {', '.join(wrong) or 'as far as it goes, the same'}; {now[0]} of {saved[0]} frames")
+    if options.save and not bad:
+        text = ["# script frames state picture sound: tools/check_scenarios.py --save writes it"]
+        text += [" ".join([name] + values) for name, values in sorted(reference.items())]
+        REFERENCE.write_text("\n".join(text) + "\n", encoding="ascii", newline="\n")
+    frames = sum(int(now[0]) for now in found.values() if not isinstance(now, str))
+    print(f"{len(names) - bad} of {len(names)} scripts {'written' if options.save else 'identical'}, "
+          f"{frames} frames, {time.time() - start:.0f} s")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

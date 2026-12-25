@@ -20,15 +20,14 @@
 1830  press coin1
 1920  press start1
 1980  press start2
-3300  poke 20F061 08
-3400  poke 20F06E 04
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0x4
 3500  press start1
 3800  roll 2 8 0
 3803  roll 2 0 0
-3850  poke 204F07 03
-3851  poke 204FA7 01
-3852  poke 204FA7 02
-3853  poke 204FA7 00
-3853  poke 204F07 01
+3850  set objects[126].kind = 0x3
+3851  set objects[127].kind = 0x1
+3852  set objects[127].kind = 0x2
+3853  set objects[126].kind = 0x1
++0    set objects[127].kind = 0x0
 3900  end

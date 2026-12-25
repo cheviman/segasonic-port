@@ -22,437 +22,374 @@
 1800  press coin1
 1830  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 03
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
 3500  press start1
 3600  roll 1 0 40
-3620  poke 204FDE 18
+3620  set objects[127].health = 0x18
 3690  roll 1 30 30
 3690  press button1
-3740  poke 204FDE 18
 3798  roll 1 -30 30
 3798  press button1
 3845  roll 1 -30 -30
 3845  press button1
-3860  poke 204FDE 18
+3860  set objects[127].health = 0x18
 3940  roll 1 -40 0
 3940  press button1
-3980  poke 204FDE 18
 3991  roll 1 -40 0
 3991  press button1
-4100  poke 204FDE 18
 4103  roll 1 -30 30
-4220  poke 204FDE 18
 4223  roll 1 30 30
 4313  roll 1 30 30
-4340  poke 204FDE 18
+4340  set objects[127].health = 0x18
 4358  roll 1 30 -30
 4358  press button1
 4416  roll 1 -30 30
-4455  poke 20B040 00
-4455  poke 20B041 17
-4455  poke 20B042 00
-4455  poke 20B043 00
-4455  poke 20B044 03
-4455  poke 20B045 00
-4455  poke 20B046 AD
-4455  poke 20B047 11
-4455  poke 20B048 7C
-4455  poke 20B049 10
-4455  poke 20B04A F8
-4455  poke 20B04B 0E
-4455  poke 20B04C FF
-4455  poke 20B04D FF
-4456  poke 20F084 40
-4456  poke 20F085 B0
-4456  poke 20F086 20
-4456  poke 20F087 00
-4460  poke 204FDE 18
-4478  poke 204FD6 04
+4455  made B040 1700
++0    made B044 0003
++0    made B046 11AD
++0    made B048 107C
++0    made B04A F8
++0    made B04B 0E
++0    made B04C FFFF
+4456  set ring_spawn_cursor = made_up+0xB040
+4460  set objects[127].health = 0x18
+4478  set objects[127].floor_slope = 0x4
 4527  roll 1 30 -30
 4527  press button1
-4580  poke 204FDE 18
+4580  set objects[127].health = 0x18
 4640  roll 1 -30 -30
 4640  press button1
-4700  poke 204FDE 18
+4700  set objects[127].health = 0x18
 4750  roll 1 -30 30
-4820  poke 204FDE 18
+4820  set objects[127].health = 0x18
 4869  roll 1 -30 -30
 4869  press button1
-4940  poke 204FDE 18
 4977  roll 1 -40 0
-5060  poke 204FDE 18
+5060  set objects[127].health = 0x18
 5076  roll 1 0 -40
 5076  press button1
 5147  roll 1 30 -30
-5180  poke 204FDE 18
 5218  roll 1 -30 30
-5300  poke 204FDE 18
+5300  set objects[127].health = 0x18
 5325  roll 1 0 -40
-5420  poke 204FDE 18
+5420  set objects[127].health = 0x18
 5422  roll 1 40 0
 5471  roll 1 -30 30
 5532  roll 1 0 40
 5532  press button1
-5540  poke 204FDE 18
+5540  set objects[127].health = 0x18
 5634  roll 1 -40 0
 5634  press button1
-5660  poke 204FDE 18
+5660  set objects[127].health = 0x18
 5683  roll 1 0 40
 5683  press button1
 5767  roll 1 0 -40
-5780  poke 204FDE 18
 5865  roll 1 -30 30
-5900  poke 204FDE 18
+5900  set objects[127].health = 0x18
 5939  roll 1 0 -40
 5987  roll 1 30 30
-6020  poke 204FDE 18
+6020  set objects[127].health = 0x18
 6066  roll 1 0 -40
 6066  press button1
-6140  poke 204FDE 18
 6155  roll 1 0 40
 6155  press button1
 6254  roll 1 0 40
 6254  press button1
-6260  poke 204FDE 18
+6260  set objects[127].health = 0x18
 6308  roll 1 0 -40
 6308  press button1
-6380  poke 204FDE 18
+6380  set objects[127].health = 0x18
 6384  roll 1 30 -30
 6474  roll 1 -40 0
-6500  poke 204FDE 18
+6500  set objects[127].health = 0x18
 6577  roll 1 -30 30
 6577  press button1
-6620  poke 204FDE 18
+6620  set objects[127].health = 0x18
 6668  roll 1 40 0
-6740  poke 204FDE 18
+6740  set objects[127].health = 0x18
 6763  roll 1 40 0
 6848  roll 1 -40 0
-6860  poke 204FDE 18
 6907  roll 1 -30 30
 6907  press button1
 6976  roll 1 -30 -30
 6976  press button1
-6980  poke 204FDE 18
+6980  set objects[127].health = 0x18
 7091  roll 1 30 -30
 7091  press button1
-7100  poke 204FDE 18
 7131  roll 1 30 -30
 7131  press button1
 7218  roll 1 0 40
-7220  poke 204FDE 18
+7220  set objects[127].health = 0x18
 7323  roll 1 30 30
 7323  press button1
-7340  poke 204FDE 18
 7434  roll 1 -40 0
 7434  press button1
-7460  poke 204FDE 18
+7460  set objects[127].health = 0x18
 7524  roll 1 -30 30
 7524  press button1
-7580  poke 204FDE 18
 7615  roll 1 30 30
 7615  press button1
 7681  roll 1 0 -40
 7681  press button1
-7700  poke 204FDE 18
+7700  set objects[127].health = 0x18
 7764  roll 1 30 30
 7764  press button1
-7820  poke 204FDE 18
+7820  set objects[127].health = 0x18
 7876  roll 1 30 -30
-7940  poke 204FDE 18
+7940  set objects[127].health = 0x18
 7962  roll 1 30 30
 7962  press button1
 8028  roll 1 -40 0
 8028  press button1
-8060  poke 204FDE 18
+8060  set objects[127].health = 0x18
 8100  roll 1 0 40
-8180  poke 204FDE 18
+8180  set objects[127].health = 0x18
 8200  roll 1 -30 30
 8200  press button1
-8300  poke 204FDE 18
+8300  set objects[127].health = 0x18
 8302  roll 1 0 -40
 8302  press button1
 8381  roll 1 -30 30
 8381  press button1
-8420  poke 204FDE 18
 8464  roll 1 40 0
 8464  press button1
 8524  roll 1 30 30
 8524  press button1
-8540  poke 204FDE 18
+8540  set objects[127].health = 0x18
 8631  roll 1 0 40
 8631  press button1
-8660  poke 204FDE 18
+8660  set objects[127].health = 0x18
 8740  roll 1 30 30
-8780  poke 204FDE 18
+8780  set objects[127].health = 0x18
 8818  roll 1 -30 30
 8891  roll 1 0 40
-8900  poke 204FDE 18
 8976  roll 1 -30 -30
-9020  poke 204FDE 18
+9020  set objects[127].health = 0x18
 9080  roll 1 0 40
-9140  poke 204FDE 18
+9140  set objects[127].health = 0x18
 9198  roll 1 -30 -30
-9260  poke 204FDE 18
+9260  set objects[127].health = 0x18
 9289  roll 1 -30 -30
 9289  press button1
-9380  poke 204FDE 18
+9380  set objects[127].health = 0x18
 9392  roll 1 0 40
 9435  roll 1 40 0
 9435  press button1
 9499  roll 1 0 40
 9499  press button1
-9500  poke 204FDE 18
 9583  roll 1 0 40
 9583  press button1
-9620  poke 204FDE 18
 9636  roll 1 -30 -30
 9636  press button1
 9719  roll 1 -30 -30
 9719  press button1
-9740  poke 204FDE 18
+9740  set objects[127].health = 0x18
 9837  roll 1 30 30
 9837  press button1
-9860  poke 204FDE 18
+9860  set objects[127].health = 0x18
 9921  roll 1 -30 30
 9976  roll 1 -40 0
-9980  poke 204FDE 18
 10041 roll 1 0 -40
-10100 poke 204FDE 18
+10100 set objects[127].health = 0x18
 10136 roll 1 0 40
 10136 press button1
-10220 poke 204FDE 18
+10220 set objects[127].health = 0x18
 10226 roll 1 0 -40
 10226 press button1
 10276 roll 1 30 -30
 10276 press button1
 10332 roll 1 30 30
 10332 press button1
-10340 poke 204FDE 18
 10431 roll 1 30 -30
-10460 poke 204FDE 18
+10460 set objects[127].health = 0x18
 10547 roll 1 0 -40
-10580 poke 204FDE 18
 10631 roll 1 30 -30
 10687 roll 1 30 30
 10687 press button1
-10700 poke 204FDE 18
 10740 roll 1 30 -30
 10740 press button1
 10804 roll 1 -30 -30
 10804 press button1
-10820 poke 204FDE 18
 10871 roll 1 40 0
-10940 poke 204FDE 18
+10940 set objects[127].health = 0x18
 10986 roll 1 0 40
 10986 press button1
-11060 poke 204FDE 18
+11060 set objects[127].health = 0x18
 11079 roll 1 30 -30
 11079 press button1
 11164 roll 1 0 -40
-11180 poke 204FDE 18
 11270 roll 1 -40 0
-11300 poke 204FDE 18
 11374 roll 1 30 -30
-11420 poke 204FDE 18
+11420 set objects[127].health = 0x18
 11481 roll 1 30 30
-11540 poke 204FDE 18
+11540 set objects[127].health = 0x18
 11544 roll 1 30 30
 11603 roll 1 30 -30
 11603 press button1
-11660 poke 204FDE 18
 11722 roll 1 -30 30
-11780 poke 204FDE 18
+11780 set objects[127].health = 0x18
 11803 roll 1 0 -40
 11856 roll 1 30 30
 11856 press button1
-11900 poke 204FDE 18
 11931 roll 1 30 30
-12020 poke 204FDE 18
+12020 set objects[127].health = 0x18
 12035 roll 1 0 -40
 12083 roll 1 0 -40
 12083 press button1
-12140 poke 204FDE 18
 12187 roll 1 -30 -30
-12260 poke 204FDE 18
+12260 set objects[127].health = 0x18
 12284 roll 1 0 -40
 12355 roll 1 40 0
-12380 poke 204FDE 18
+12380 set objects[127].health = 0x18
 12420 roll 1 0 -40
 12420 press button1
 12475 roll 1 -40 0
 12475 press button1
-12500 poke 204FDE 18
 12524 roll 1 -30 -30
 12524 press button1
 12591 roll 1 40 0
-12620 poke 204FDE 18
+12620 set objects[127].health = 0x18
 12650 roll 1 0 40
 12650 press button1
 12707 roll 1 0 -40
 12707 press button1
-12740 poke 204FDE 18
 12759 roll 1 -40 0
 12819 roll 1 -30 -30
 12819 press button1
-12860 poke 204FDE 18
+12860 set objects[127].health = 0x18
 12914 roll 1 -40 0
 12914 press button1
 12979 roll 1 0 40
 12979 press button1
-12980 poke 204FDE 18
+12980 set objects[127].health = 0x18
 13065 roll 1 30 30
 13065 press button1
-13100 poke 204FDE 18
+13100 set objects[127].health = 0x18
 13163 roll 1 0 -40
-13220 poke 204FDE 18
 13252 roll 1 0 40
 13329 roll 1 -30 30
 13329 press button1
-13340 poke 204FDE 18
+13340 set objects[127].health = 0x18
 13398 roll 1 -30 30
 13398 press button1
-13460 poke 204FDE 18
 13472 roll 1 30 30
 13535 roll 1 40 0
-13580 poke 204FDE 18
+13580 set objects[127].health = 0x18
 13629 roll 1 40 0
 13629 press button1
-13700 poke 204FDE 18
 13737 roll 1 0 -40
 13788 roll 1 40 0
 13788 press button1
-13820 poke 204FDE 18
+13820 set objects[127].health = 0x18
 13851 roll 1 -40 0
 13925 roll 1 30 30
-13940 poke 204FDE 18
+13940 set objects[127].health = 0x18
 13998 roll 1 -30 30
-14060 poke 204FDE 18
+14060 set objects[127].health = 0x18
 14066 roll 1 -30 30
 14066 press button1
 14121 roll 1 0 -40
 14121 press button1
-14180 poke 204FDE 18
 14231 roll 1 -40 0
-14300 poke 204FDE 18
+14300 set objects[127].health = 0x18
 14305 roll 1 30 -30
 14305 press button1
 14375 roll 1 -30 30
-14420 poke 204FDE 18
 14448 roll 1 30 30
 14448 press button1
 14527 roll 1 40 0
-14540 poke 204FDE 18
+14540 set objects[127].health = 0x18
 14593 roll 1 40 0
 14593 press button1
 14655 roll 1 40 0
 14655 press button1
-14660 poke 204FDE 18
+14660 set objects[127].health = 0x18
 14697 roll 1 40 0
 14697 press button1
 14739 roll 1 -30 -30
-14780 poke 204FDE 18
 14810 roll 1 0 -40
 14810 press button1
-14900 poke 204FDE 18
+14900 set objects[127].health = 0x18
 14905 roll 1 0 -40
 14995 roll 1 40 0
-15020 poke 204FDE 18
 15064 roll 1 0 40
 15064 press button1
 15121 roll 1 -40 0
-15140 poke 204FDE 18
+15140 set objects[127].health = 0x18
 15167 roll 1 30 -30
 15167 press button1
-15260 poke 204FDE 18
+15260 set objects[127].health = 0x18
 15287 roll 1 40 0
 15287 press button1
 15334 roll 1 -30 30
-15380 poke 204FDE 18
 15422 roll 1 40 0
 15499 roll 1 30 30
 15499 press button1
-15500 poke 204FDE 18
+15500 set objects[127].health = 0x18
 15559 roll 1 40 0
 15559 press button1
-15620 poke 204FDE 18
+15620 set objects[127].health = 0x18
 15632 roll 1 0 40
-15740 poke 204FDE 18
+15740 set objects[127].health = 0x18
 15742 roll 1 0 40
 15742 press button1
 15821 roll 1 -30 -30
 15821 press button1
-15860 poke 204FDE 18
 15861 roll 1 0 40
 15861 press button1
 15961 roll 1 40 0
-15980 poke 204FDE 18
 16026 roll 1 -30 -30
 16066 roll 1 -30 30
 16066 press button1
-16100 poke 204FDE 18
+16100 set objects[127].health = 0x18
 16117 roll 1 30 -30
 16117 press button1
 16162 roll 1 -40 0
 16162 press button1
-16220 poke 204FDE 18
+16220 set objects[127].health = 0x18
 16240 roll 1 -30 -30
 16240 press button1
-16340 poke 204FDE 18
 16347 roll 1 30 -30
-16460 poke 204FDE 18
 16463 roll 1 -40 0
 16566 roll 1 30 -30
 16566 press button1
-16580 poke 204FDE 18
 16685 roll 1 30 -30
 16685 press button1
-16700 poke 204FDE 18
 16790 roll 1 -40 0
-16820 poke 204FDE 18
 16894 roll 1 30 -30
-16940 poke 204FDE 18
+16940 set objects[127].health = 0x18
 16998 roll 1 30 30
-17060 poke 204FDE 18
 17112 roll 1 -30 -30
 17112 press button1
 17157 roll 1 30 -30
-17180 poke 204FDE 18
+17180 set objects[127].health = 0x18
 17210 roll 1 -40 0
-17300 poke 204FDE 18
 17321 roll 1 30 30
-17420 poke 204FDE 18
+17420 set objects[127].health = 0x18
 17441 roll 1 -30 -30
 17441 press button1
 17481 roll 1 0 -40
-17540 poke 204FDE 18
+17540 set objects[127].health = 0x18
 17585 roll 1 -30 30
 17633 roll 1 0 -40
 17633 press button1
-17660 poke 204FDE 18
+17660 set objects[127].health = 0x18
 17682 roll 1 40 0
 17682 press button1
 17748 roll 1 -30 -30
-17780 poke 204FDE 18
 17846 roll 1 0 -40
 17895 roll 1 0 -40
-17900 poke 204FDE 18
+17900 set objects[127].health = 0x18
 17920 press start2
 17971 roll 1 30 30
 17980 press button2
-17984 poke 20E5E3 00
-18020 poke 204FDE 18
 18036 roll 1 -30 30
 18118 roll 1 40 0
-18140 poke 204FDE 18
 18196 roll 1 30 -30
 18196 press button1
 18243 roll 1 0 -40
 18243 press button1
-18260 poke 204FDE 18
 18295 roll 1 -30 -30
 18372 roll 1 40 0
 18372 press button1
-18380 poke 204FDE 18
 18400 end

@@ -3,270 +3,262 @@
  *    Description: choosing a character: the PLAYER SELECT chooser at a new game and the chooser of a player joining
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-10-2026
+ *    Modified:    23-12-2026
  *    Author:      Sebastian Toyos
  *
- *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
- *    tools/decompile.py, with the names of symbols.txt.
+ *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
  */
 #include "game.h"
 
-/* Unused: clears characters_taken, players_in_join_chooser, free_character_count and
-   character_select_timer (the original's overlapping stores clear the timer twice). */
-void reset_character_select(void)
+#define CHARACTERS      3
+#define CHARACTER_POSES 4         /* of each in chooser_portrait_frames; the last one is "chosen" */
+#define TAKEN_PALETTE   0x87A0    /* a portrait that cannot be chosen */
+#define TURN_FRAMES     24        /* a turn of the chooser to the next character */
+
+/* the character's bit in characters_taken */
+static uint32_t character_bit(uint32_t character)
 {
-	characters_taken = 0u;
-	players_in_join_chooser = 0u;
-	character_select_timer = 0;
+	return 1u << character_taken_bits[character];
 }
 
-/* Opens a player's chooser in game mode 0x1B (the first one also shows the background picture and the
-   PLAYER SELECT heading with its countdown), character_select_timer 0x258: the first free character from
-   the player's number, the next two smaller at its sides, a name, the player label, a panel. right_count
-   and left_count start at its screen x and y. */
-void start_character_chooser(uint32_t block)
+/* Has a player already taken this character? */
+static bool character_taken(uint32_t character)
 {
-	uint16_t chooser_x = 0;
-	uint32_t character = 0, frame_index = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, object = 0, player = 0, x_index = 0;
+	return (game->characters_taken & character_bit(character)) != 0;
+}
 
-	count_free_characters(&ignored, &free_count, &object);
-	players_choosing_character++;
-	if (character_select_timer <= 0)
-	{
-		mem_write16(video_layer_disable, 0x2Fu);
-		mem_write16(video_backdrop_control, 0u);
-		show_nbg0_picture(&free_count, &ignored_2, &ignored_3, &block);
-		spawn_count = 2u;
-		spawn_count = 0xAu;
-		spawn_object_with_pieces(0x08F9E2u, &ignored, &ignored_4, &free_count, &object, &block);
-		OBJECT(object)->screen_x = 0x118;
-		OBJECT(object)->screen_y = 0x1F;
-		OBJECT(object)->sprite_palette = 0x8AD0u;
-		OBJECT(object)->handler = character_select_countdown_update_ADDRESS;
-		object = LINKED(object, OBJECT(object)->child);
-		OBJECT(object)->screen_x = 0x90;
-		OBJECT(object)->screen_y = 0x20;
-		OBJECT(object)->sprite_frame = 0xB708u;
-		OBJECT(object)->sprite_palette = 0x8D90u;
-		OBJECT(object)->piece_value = 1u;
-	}
-	character_select_timer = 0x258;
-	spawn_count = 8u;
-	spawn_object_with_pieces(0x08FA36u, &ignored, &ignored_4, &free_count, &object, &block);
-	OBJECT(object)->character_chooser.player_block = current_player;
-	player = OBJECT(object_cursor)->player;
-	OBJECT(object)->kind = player;
+/* a player's chooser x: the second half of chooser_x_by_player is for the cabinet of two players */
+static uint16_t chooser_x_of(uint32_t player)
+{
+	return chooser_x_by_player[(game->cabinet_config & 1) == 0 ? player + 3 : player];
+}
+
+/* the player's trackball movement along x since the last frame */
+static int16_t player_trackball_x(uint32_t player)
+{
+	return game->trackballs[player < 2 ? player : 2].x;
+}
+
+/* Unused: clears characters_taken, players_in_join_chooser (and free_character_count) and
+   character_select_timer. */
+void reset_character_select(void)
+{
+	game->characters_taken = 0;
+	game->players_in_join_chooser = 0;
+	game->character_select_timer = 0;
+}
+
+/* a side portrait of the chooser, smaller, beside the middle one at x */
+static void show_side_portrait(struct object *portrait, uint32_t character, int x)
+{
+	portrait->sprite_flags |= 0x100;
+	portrait->sprite_frame = chooser_portrait_frames[character * CHARACTER_POSES];
+	portrait->sprite_palette = chooser_portrait_palettes[character];
+	portrait->screen_x = x;
+	portrait->screen_y = 136;
+	portrait->character_portrait.character = character;
+	portrait->sprite_scale = 0xC0;
+}
+
+/* The first chooser's screen: the background picture and the PLAYER SELECT heading with its countdown.
+   Returns the countdown's object. */
+static struct object *open_player_select(struct object **last)
+{
+	struct object *countdown = NULL, *heading = NULL;
+
+	video_planes_set_hidden(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_BITMAP);
+	video_backdrop_table(0);
+	show_ground_layer_picture();
+	game->spawn_count = 10;
+	countdown = spawn_object_with_pieces(last);
+	countdown->screen_x = 280;
+	countdown->screen_y = 31;
+	countdown->sprite_palette = 0x8AD0;
+	countdown->handler = character_select_countdown_update;
+	heading = countdown->child;
+	heading->screen_x = 144;
+	heading->screen_y = 32;
+	heading->sprite_frame = 0xB708;
+	heading->sprite_palette = 0x8D90;
+	heading->piece_value = 1;    /* its palette goes up */
+	return countdown;
+}
+
+/* Opens a player's chooser at a new game (the first one also opens the screen),
+   character_select_timer 600: the first free character from the player's number, the next two smaller at
+   its sides, a name, the player label, a panel. right_count and left_count start at its screen x and
+   y. */
+void start_character_chooser(void)
+{
+	struct object *last = NULL;
+	struct object *made = NULL;
+	struct object *piece = NULL;    /* where a spawn fails, the next one goes on writing this */
+	uint8_t player = 0, character = 0;
+	uint16_t chooser_x = 0;
+
+	count_free_characters();
+	game->players_choosing_character++;
+	if (game->character_select_timer <= 0)
+		piece = open_player_select(&last);
+	game->character_select_timer = 600;
+	game->spawn_count = 8;
+	made = spawn_object_with_pieces(&last);
+	piece = object_or_held(made, piece);
+	piece->character_chooser.player_block = current_player;
+	player = object_cursor->player;
+	piece->character_chooser.player_number = player;
 	character = player;
-	frame_index = character * 4u;
-	while ((characters_taken & shl32(1u, (int)(character_taken_bits[character]))) != 0u)
-	{
-		character = (uint8_t)(character + 1u);
-		frame_index = character * 4u;
-		if ((int8_t)character <= 2)
-			continue;
-		character = 0u;
-		frame_index &= ~0xFFu;
-	}
-	OBJECT(object)->sprite_frame = chooser_portrait_frames[frame_index];
-	OBJECT(object)->sprite_palette = chooser_portrait_palettes[character];
-	x_index = player;
-	if ((cabinet_config & 1u) == 0u)
-		x_index += 3u;
-	chooser_x = chooser_x_by_player[x_index];
-	OBJECT(object)->screen_x = chooser_x;
-	OBJECT(object)->screen_y = 0xA0;
-	OBJECT(object)->sprite_flags |= 0x100u;
-	OBJECT(object)->character_chooser.character = player;
-	OBJECT(object)->character_chooser.turn_direction = 1;
-	OBJECT(object)->handler = character_chooser_wait_ADDRESS;
-	OBJECT(object)->character_chooser.right_count = OBJECT(object)->screen_x;
-	OBJECT(object)->character_chooser.left_count = OBJECT(object)->screen_y;
-	frame_index = (frame_index & ~0xFFu) | (uint8_t)(frame_index + 4u);
-	if ((int8_t)frame_index > 8)
-		frame_index &= ~0xFFu;
-	character = (uint8_t)(character + 1u);
-	character = character % 3u;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_flags |= 0x100u;
-	OBJECT(object)->sprite_frame = chooser_portrait_frames[frame_index];
-	OBJECT(object)->sprite_palette = chooser_portrait_palettes[character];
-	OBJECT(object)->screen_x = chooser_x;
-	OBJECT(object)->screen_x -= 0x18u;
-	OBJECT(object)->screen_y = 0x88;
-	OBJECT(object)->piece_value = character;
-	OBJECT(object)->sprite_scale = 0xC0u;
-	frame_index = (frame_index & ~0xFFu) | (uint8_t)(frame_index + 4u);
-	if ((int8_t)frame_index > 8)
-		frame_index &= ~0xFFu;
-	character = (uint8_t)(character + 1u);
-	character = character % 3u;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_flags |= 0x100u;
-	OBJECT(object)->sprite_frame = chooser_portrait_frames[frame_index];
-	OBJECT(object)->sprite_palette = chooser_portrait_palettes[character];
-	OBJECT(object)->screen_x = chooser_x;
-	OBJECT(object)->screen_x += 0x18u;
-	OBJECT(object)->screen_y = 0x88;
-	OBJECT(object)->piece_value = character;
-	OBJECT(object)->sprite_scale = 0xC0u;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_palette = 0x8DB0u;
-	OBJECT(object)->sprite_frame = character_name_sprites[player];
-	OBJECT(object)->screen_x = chooser_x;
-	OBJECT(object)->screen_y = 0xB8;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_frame = chooser_player_labels[player];
-	OBJECT(object)->sprite_palette = 0x8DA0u;
-	OBJECT(object)->screen_x = chooser_x;
-	OBJECT(object)->screen_y = 0xD0;
-	object = LINKED(object, OBJECT(object)->child);
-	OBJECT(object)->sprite_flags = 8u;
-	OBJECT(object)->sprite_frame = 0xB740u;
-	OBJECT(object)->sprite_palette = 0x8DC0u;
-	OBJECT(object)->screen_x = chooser_x;
-	OBJECT(object)->screen_y = 0x30;
+	while (character_taken(character))
+		character = (character + 1) % CHARACTERS;
+	piece->sprite_frame = chooser_portrait_frames[character * CHARACTER_POSES];
+	piece->sprite_palette = chooser_portrait_palettes[character];
+	chooser_x = chooser_x_of(player);
+	piece->screen_x = chooser_x;
+	piece->screen_y = 160;
+	piece->sprite_flags |= 0x100;
+	piece->character_chooser.character = player;
+	piece->character_chooser.turn_direction = 1;
+	piece->handler = character_chooser_wait;
+	piece->character_chooser.right_count = piece->screen_x;
+	piece->character_chooser.left_count = piece->screen_y;
+	character = (character + 1) % CHARACTERS;
+	piece = piece->child;
+	show_side_portrait(piece, character, chooser_x - 24);
+	character = (character + 1) % CHARACTERS;
+	piece = piece->child;
+	show_side_portrait(piece, character, chooser_x + 24);
+	piece = piece->child;
+	piece->sprite_palette = 0x8DB0;
+	piece->sprite_frame = character_name_sprites[player];
+	piece->screen_x = chooser_x;
+	piece->screen_y = 184;
+	piece = piece->child;
+	piece->sprite_frame = chooser_player_labels[player];
+	piece->sprite_palette = 0x8DA0;
+	piece->screen_x = chooser_x;
+	piece->screen_y = 208;
+	piece = piece->child;
+	piece->sprite_flags = 8;
+	piece->sprite_frame = 0xB740;
+	piece->sprite_palette = 0x8DC0;
+	piece->screen_x = chooser_x;
+	piece->screen_y = 48;
 }
 
 /* The chooser's handler: confirms (character_chooser_confirm) on its player's button, with one free
-   character left or with character_select_timer below 0x1E. Trackball x adds 8 a frame to right_count or
-   left_count; when their high bytes (taken and cleared each frame) differ it turns that way
+   character left or with character_select_timer below 30. Trackball x adds 8 a frame to right_count or
+   left_count; when one of the two reaches the next 256 it turns that way
    (character_chooser_turn), else character_chooser_idle. */
 void CONSOLE_ORIGINAL(character_chooser_wait)(void)
 {
-	uint8_t left_turns = 0, right_turns = 0, turn = 0;
-	uint16_t trackball_x = 0;
-	uint32_t kind = 0;
-	uint8_t right_steps = 0;
+	uint8_t left_turns = 0, right_turns = 0;
+	int16_t movement = 0;
+	uint8_t kind = 0;
 
-	if (free_character_count == 1u || character_select_timer < 0x1E)
+	if (game->free_character_count == 1 || game->character_select_timer < 30)
 	{
 		character_chooser_confirm();
 		return;
 	}
-	kind = OBJECT(current_object)->kind;
-	if ((inputs_pressed & shl32(1u, (int)(chooser_button_bits[kind]))) != 0u)
+	kind = current_object->character_chooser.player_number;
+	if ((game->inputs_pressed & (1u << chooser_button_bits[kind])) != 0)
 	{
 		character_chooser_confirm();
 		return;
 	}
-	trackball_x = RAM16(GAME_VARIABLES + chooser_trackball_offsets[kind]);
-	if (trackball_x == 0u)
+	movement = player_trackball_x(kind);
+	if (movement == 0)
 	{
 		character_chooser_idle();
 		return;
 	}
-	if ((int16_t)trackball_x < 0)
+	if (movement < 0)
 	{
-		OBJECT(current_object)->character_chooser.right_count = 0u;
-		OBJECT(current_object)->character_chooser.left_count += 8u;
+		current_object->character_chooser.right_count = 0;
+		current_object->character_chooser.left_count += 8;
 	}
 	else
 	{
-		OBJECT(current_object)->character_chooser.right_count += 8u;
-		OBJECT(current_object)->character_chooser.left_count = 0u;
+		current_object->character_chooser.right_count += 8;
+		current_object->character_chooser.left_count = 0;
 	}
-	right_turns = OBJECT(current_object)->character_chooser.right_turns;
-	left_turns = OBJECT(current_object)->character_chooser.left_turns;
-	OBJECT(current_object)->character_chooser.left_turns = 0u;
-	OBJECT(current_object)->character_chooser.right_turns = 0u;
-	right_steps = right_turns;
-	turn = (uint8_t)(right_steps - left_turns);
-	if (right_steps == left_turns)
+	right_turns = current_object->character_chooser.right_count >> 8;
+	left_turns = current_object->character_chooser.left_count >> 8;
+	current_object->character_chooser.left_count &= 0xFF;
+	current_object->character_chooser.right_count &= 0xFF;
+	if (right_turns == left_turns)
 	{
 		character_chooser_idle();
 		return;
 	}
-	OBJECT(current_object)->character_chooser.turn_direction = turn;
-	OBJECT(current_object)->character_chooser.step_timer = 0;
-	OBJECT(current_object)->character_chooser.turn_timer = 0x18u;
-	OBJECT(current_object)->handler = character_chooser_turn_ADDRESS;
+	current_object->character_chooser.turn_direction = right_turns - left_turns;
+	current_object->character_chooser.step_timer = 0;
+	current_object->character_chooser.turn_timer = TURN_FRAMES;
+	current_object->handler = character_chooser_turn;
 	character_chooser_turn();
 }
 
-/* Takes the first free character from the one shown into the kind of its player object (the parent) and
+/* Takes the first free character from the one shown for its player (the parent's kind) and into
    characters_taken; free_character_count and players_choosing_character drop (none left choosing:
-   character_select_timer 0x3C). The portrait goes back in place in the chosen pose; a random voice of
-   the character (chooser_voice_sounds), sound 0x20. */
+   character_select_timer 60). The portrait goes back in place in the chosen pose; a random voice of
+   the character (chooser_voice_sounds) and the landing sound. */
 void character_chooser_confirm(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t character = 0, chosen_character = 0, frame_index = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, random_value = 0, x_index = 0;
+	uint8_t character = 0;
 
-	while ((characters_taken & shl32(1u, (int)(character_taken_bits[OBJECT(current_object)->character_chooser.character]))) != 0u)
-	{
-		OBJECT(current_object)->character_chooser.character++;
-		OBJECT(current_object)->character_chooser.character = OBJECT(current_object)->character_chooser.character % 3u;
-	}
-	character = OBJECT(current_object)->character_chooser.character;
-	OBJECT(LINKED(current_object, OBJECT(current_object)->parent))->kind = character;
-	characters_taken |= shl32(1u, (int)(character_taken_bits[character]));
-	free_character_count--;
-	players_choosing_character--;
-	if ((int8_t)players_choosing_character < 1)
-		character_select_timer = 0x3C;
-	OBJECT(current_object)->sprite_scale = 0x100u;
-	x_index = OBJECT(current_object)->kind;
-	if ((cabinet_config & 1u) == 0u)
-		x_index += 3u;
-	OBJECT(current_object)->screen_x = chooser_x_by_player[x_index];
-	OBJECT(current_object)->screen_y = 0xA0;
-	frame_index = OBJECT(current_object)->character_chooser.character;
-	chosen_character = frame_index;
-	frame_index = (uint8_t)(frame_index * 4u);
-	OBJECT(current_object)->sprite_frame = chooser_portrait_frames[(uint8_t)(frame_index + 3u)];
-	OBJECT(current_object)->sprite_palette = chooser_portrait_palettes[chosen_character];
-	OBJECT(current_object)->handler = character_chooser_chosen_ADDRESS;
-	next_random(&random_value, &ignored, &ignored_2);
-	sound_id = chooser_voice_sounds[OBJECT(current_object)->character_chooser.character].sounds[random_value & 3u];
-	play_sound(sound_id, &ignored_3, &ignored_4);
-	sound_id = 0x20u;
-	play_sound(sound_id, &ignored_3, &ignored_4);
+	while (character_taken(current_object->character_chooser.character))
+		current_object->character_chooser.character = (current_object->character_chooser.character + 1) % CHARACTERS;
+	character = current_object->character_chooser.character;
+	current_object->parent->kind = character;
+	game->characters_taken |= character_bit(character);
+	game->free_character_count--;
+	game->players_choosing_character--;
+	if ((int8_t)game->players_choosing_character < 1)
+		game->character_select_timer = 60;
+	current_object->sprite_scale = 0x100;
+	current_object->screen_x = chooser_x_of(current_object->character_chooser.player_number);
+	current_object->screen_y = 160;
+	character = current_object->character_chooser.character;
+	current_object->sprite_frame = chooser_portrait_frames[character * CHARACTER_POSES + CHARACTER_POSES - 1];
+	current_object->sprite_palette = chooser_portrait_palettes[character];
+	current_object->handler = character_chooser_chosen;
+	play_sound(chooser_voice_sounds[current_object->character_chooser.character].sounds[next_random() & 3]);
+	play_sound(SOUND_LANDING);
 	character_chooser_chosen();
 }
 
 /* No turn this frame: a taken character turns the chooser on (character_chooser_turn); otherwise the
    portrait steps through chooser_idle_steps every 3 frames and is drawn with the side portraits (taken
-   ones dimmed, palette 0x87A0) and the labels. */
+   ones dimmed) and the labels. At most 2 deep with character_chooser_turn: idle calls it
+   for a taken character, and turn then finds its timer full and does not call back. */
 void character_chooser_idle(void)
 {
-	uint32_t character_bit = 0, idle_frame = 0, piece_value = 0, taken_bit = 0;
-	uint16_t step_timer = 0;
+	int i;
 
-	character_bit = character_taken_bits[OBJECT(current_object)->character_chooser.character];
-	if ((characters_taken & shl32(1u, (int)(character_bit))) != 0u)
+	if (character_taken(current_object->character_chooser.character))
 	{
-		OBJECT(current_object)->character_chooser.step_timer = 0;
-		OBJECT(current_object)->character_chooser.turn_timer = 0x18u;
-		OBJECT(current_object)->handler = character_chooser_turn_ADDRESS;
+		current_object->character_chooser.step_timer = 0;
+		current_object->character_chooser.turn_timer = TURN_FRAMES;
+		current_object->handler = character_chooser_turn;
 		character_chooser_turn();
 		return;
 	}
-	step_timer = OBJECT(current_object)->character_chooser.step_timer;
-	OBJECT(current_object)->character_chooser.step_timer = step_timer - 1u;
-	if (step_timer == 0u)
+	if (current_object->character_chooser.step_timer-- == 0)
 	{
-		OBJECT(current_object)->character_chooser.step_timer = 3;
-		character_bit = OBJECT(current_object)->character_chooser.idle_step;
-		idle_frame = chooser_idle_steps[character_bit];
-		OBJECT(current_object)->sprite_frame = chooser_portrait_frames[(uint8_t)(idle_frame + OBJECT(current_object)->character_chooser.character * 4u)];
-		OBJECT(current_object)->character_chooser.idle_step++;
-		OBJECT(current_object)->character_chooser.idle_step &= 3u;
+		const uint8_t pose = chooser_idle_steps[current_object->character_chooser.idle_step];
+
+		current_object->character_chooser.step_timer = 3;
+		current_object->sprite_frame = chooser_portrait_frames[current_object->character_chooser.character * CHARACTER_POSES + pose];
+		current_object->character_chooser.idle_step = (current_object->character_chooser.idle_step + 1) & 3;
 	}
-	queue_sprite(character_bit);
-	r14 = 2u;
-	do
+	queue_sprite();
+	for (i = 0; i < 2; i++)
 	{
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		piece_value = OBJECT(current_object)->piece_value;
-		taken_bit = character_taken_bits[piece_value];
-		if ((characters_taken & shl32(1u, (int)(taken_bit))) != 0u)
-		{
-			OBJECT(current_object)->sprite_palette = chooser_portrait_palettes[piece_value];
-			OBJECT(current_object)->sprite_palette = 0x87A0u;
-		}
-		queue_sprite(taken_bit);
-		r14 = r14 - 1u;
-	} while (r14 != 0u);
+		current_object = current_object->child;
+		if (character_taken(current_object->character_portrait.character))
+			current_object->sprite_palette = TAKEN_PALETTE;
+		queue_sprite();
+	}
 	draw_character_chooser_labels();
 }
 
@@ -275,135 +267,114 @@ void character_chooser_idle(void)
    panel. */
 void draw_character_chooser_labels(void)
 {
-	uint32_t ignored = 0;
-
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	if (OBJECT(object_cursor)->draw_character_chooser_labels.name_changed != 0u)
-		OBJECT(current_object)->sprite_frame = character_name_sprites[OBJECT(object_cursor)->draw_character_chooser_labels.character];
-	ignored = queue_sprite(0u);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	ignored = queue_sprite(ignored);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	queue_sprite(ignored);
-	OBJECT(object_cursor)->draw_character_chooser_labels.name_changed = 0u;
+	current_object = current_object->child;
+	if (object_cursor->character_chooser.name_changed != 0)
+		current_object->sprite_frame = character_name_sprites[object_cursor->character_chooser.character];
+	queue_sprite();
+	current_object = current_object->child;
+	queue_sprite();
+	current_object = current_object->child;
+	queue_sprite();
+	object_cursor->character_chooser.name_changed = 0;
 }
 
-/* A turn of 0x18 frames: the middle portrait slides by turn_direction and shrinks while the side ones
+/* a side portrait, back at its place x with the character it shows now, dimmed when that one is taken */
+static void reset_side_portrait(int turns_from_middle, int x)
+{
+	current_object = current_object->child;
+	current_object->screen_x = x;
+	current_object->screen_y = 136;
+	current_object->sprite_scale = 0xC0;
+	current_object->character_portrait.character = (object_cursor->character_chooser.character + turns_from_middle) % CHARACTERS;
+	current_object->sprite_frame = chooser_portrait_frames[current_object->character_portrait.character * CHARACTER_POSES];
+	current_object->sprite_palette = chooser_portrait_palettes[current_object->character_portrait.character];
+	if (character_taken(current_object->character_portrait.character))
+		current_object->sprite_palette = TAKEN_PALETTE;
+}
+
+/* The frame of a turn: the middle portrait slides and shrinks, the side ones slide and scale that way. */
+static void slide_chooser_portraits(void)
+{
+	const int16_t slide = current_object->character_chooser.turn_direction;
+	const int16_t shrink = slide * 2;
+
+	current_object->screen_x += slide;
+	current_object->screen_y--;
+	if (shrink >= 0)
+		current_object->sprite_scale -= shrink;
+	else
+		current_object->sprite_scale += shrink;
+	queue_sprite();
+	current_object = current_object->child;
+	if (slide == 1)
+	{
+		current_object->screen_x += slide;
+		current_object->screen_y += slide;
+		current_object->sprite_scale += shrink;
+	}
+	else
+		current_object->screen_x -= shrink;
+	queue_sprite();
+	current_object = current_object->child;
+	if (slide == -1)
+	{
+		current_object->screen_x += slide;
+		current_object->screen_y -= slide;
+		current_object->sprite_scale -= shrink;
+	}
+	else
+		current_object->screen_x -= shrink;
+	queue_sprite();
+}
+
+/* A turn of 24 frames: the middle portrait slides by turn_direction and shrinks while the side ones
    slide and scale toward that side; then the next character that way shows (taken side ones dimmed),
    turning on again while it is taken. Confirms at once with one free character, and keeps
-   character_select_timer at 0x1D or more meanwhile. */
+   character_select_timer at 29 or more meanwhile. Calls character_chooser_idle for a free character
+   only, which does not call back. */
 void character_chooser_turn(void)
 {
-	uint16_t turn_step = 0;
-	uint32_t character = 0, piece_value = 0, taken_bit = 0, x_index = 0;
-	uint8_t next_character = 0;
-	uint16_t turn_timer = 0, scale_step = 0;
-
 	for (;;)
 	{
-		if (free_character_count == 1u)
+		int8_t next_character = 0;
+		uint8_t character = 0;
+
+		if (game->free_character_count == 1)
 		{
 			character_chooser_confirm();
 			return;
 		}
-		if (character_select_timer < 0x1E)
-			character_select_timer = 0x1D;
-		turn_timer = OBJECT(current_object)->character_chooser.turn_timer;
-		OBJECT(current_object)->character_chooser.turn_timer = turn_timer - 1u;
-		if (turn_timer != 0u)
+		if (game->character_select_timer < 30)
+			game->character_select_timer = 29;
+		if (current_object->character_chooser.turn_timer-- != 0)
 			break;
-		x_index = OBJECT(current_object)->kind;
-		if ((cabinet_config & 1u) == 0u)
-			x_index += 3u;
-		OBJECT(current_object)->screen_x = chooser_x_by_player[x_index];
-		OBJECT(current_object)->screen_y = 0xA0;
-		OBJECT(current_object)->sprite_scale = 0x100u;
-		next_character = OBJECT(current_object)->character_chooser.character + OBJECT(current_object)->character_chooser.turn_direction;
-		OBJECT(current_object)->character_chooser.character = next_character;
-		if ((int8_t)next_character < 0)
-			OBJECT(current_object)->character_chooser.character = 2u;
-		OBJECT(current_object)->character_chooser.character = OBJECT(current_object)->character_chooser.character % 3u;
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-		OBJECT(current_object)->screen_x -= 0x18u;
-		OBJECT(current_object)->screen_y = 0x88;
-		OBJECT(current_object)->sprite_scale = 0xC0u;
-		OBJECT(current_object)->piece_value = OBJECT(object_cursor)->character_chooser.character;
-		OBJECT(current_object)->piece_value++;
-		OBJECT(current_object)->piece_value = OBJECT(current_object)->piece_value % 3u;
-		piece_value = OBJECT(current_object)->piece_value;
-		OBJECT(current_object)->sprite_frame = chooser_portrait_frames[piece_value * 4u];
-		OBJECT(current_object)->sprite_palette = chooser_portrait_palettes[piece_value];
-		if ((characters_taken & shl32(1u, (int)(character_taken_bits[piece_value]))) != 0u)
-		{
-			OBJECT(current_object)->sprite_palette = chooser_portrait_palettes[piece_value];
-			OBJECT(current_object)->sprite_palette = 0x87A0u;
-		}
-		current_object = LINKED(current_object, OBJECT(current_object)->child);
-		OBJECT(current_object)->screen_x = OBJECT(object_cursor)->screen_x;
-		OBJECT(current_object)->screen_x += 0x18u;
-		OBJECT(current_object)->screen_y = 0x88;
-		OBJECT(current_object)->sprite_scale = 0xC0u;
-		OBJECT(current_object)->piece_value = OBJECT(object_cursor)->character_chooser.character;
-		OBJECT(current_object)->piece_value += 2u;
-		OBJECT(current_object)->piece_value = OBJECT(current_object)->piece_value % 3u;
-		piece_value = OBJECT(current_object)->piece_value;
-		OBJECT(current_object)->sprite_frame = chooser_portrait_frames[piece_value * 4u];
-		OBJECT(current_object)->sprite_palette = chooser_portrait_palettes[piece_value];
-		if ((characters_taken & shl32(1u, (int)(character_taken_bits[piece_value]))) != 0u)
-		{
-			OBJECT(current_object)->sprite_palette = chooser_portrait_palettes[piece_value];
-			OBJECT(current_object)->sprite_palette = 0x87A0u;
-		}
+		current_object->screen_x = chooser_x_of(current_object->character_chooser.player_number);
+		current_object->screen_y = 160;
+		current_object->sprite_scale = 0x100;
+		next_character = current_object->character_chooser.character + current_object->character_chooser.turn_direction;
+		current_object->character_chooser.character = next_character;
+		if (next_character < 0)
+			current_object->character_chooser.character = CHARACTERS - 1;
+		current_object->character_chooser.character %= CHARACTERS;
+		reset_side_portrait(1, object_cursor->screen_x - 24);
+		reset_side_portrait(2, object_cursor->screen_x + 24);
 		current_object = object_cursor;
-		character = OBJECT(current_object)->character_chooser.character;
-		OBJECT(current_object)->sprite_frame = chooser_portrait_frames[character * 4u];
-		OBJECT(current_object)->sprite_palette = chooser_portrait_palettes[character];
-		taken_bit = character_taken_bits[character];
-		if ((characters_taken & shl32(1u, (int)(taken_bit))) == 0u)
+		character = current_object->character_chooser.character;
+		current_object->sprite_frame = chooser_portrait_frames[character * CHARACTER_POSES];
+		current_object->sprite_palette = chooser_portrait_palettes[character];
+		if (!character_taken(character))
 		{
-			OBJECT(current_object)->character_chooser.name_changed = 1u;
-			OBJECT(current_object)->handler = character_chooser_wait_ADDRESS;
+			current_object->character_chooser.name_changed = 1;
+			current_object->handler = character_chooser_wait;
 			character_chooser_idle();
 			return;
 		}
-		OBJECT(current_object)->sprite_palette = chooser_portrait_palettes[character];
-		OBJECT(current_object)->sprite_palette = 0x87A0u;
-		OBJECT(current_object)->character_chooser.step_timer = 0;
-		OBJECT(current_object)->character_chooser.turn_timer = 0x18u;
-		OBJECT(current_object)->handler = character_chooser_turn_ADDRESS;
+		current_object->sprite_palette = TAKEN_PALETTE;
+		current_object->character_chooser.step_timer = 0;
+		current_object->character_chooser.turn_timer = TURN_FRAMES;
+		current_object->handler = character_chooser_turn;
 	}
-	r14 = OBJECT(current_object)->character_chooser.turn_direction;
-	turn_step = (uint16_t)r14;
-	OBJECT(current_object)->screen_x += turn_step;
-	OBJECT(current_object)->screen_y--;
-	scale_step = r14 * 2u;
-	r14 = scale_step;
-	if ((int16_t)scale_step >= 0)
-		OBJECT(current_object)->sprite_scale -= r14;
-	else
-		OBJECT(current_object)->sprite_scale += r14;
-	taken_bit = queue_sprite(taken_bit);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	if ((uint8_t)turn_step == 1u)
-	{
-		OBJECT(current_object)->screen_x += turn_step;
-		OBJECT(current_object)->screen_y += turn_step;
-		OBJECT(current_object)->sprite_scale += r14;
-	}
-	else
-		OBJECT(current_object)->screen_x -= r14;
-	taken_bit = queue_sprite(taken_bit);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	if ((uint8_t)turn_step == 0xFFu)
-	{
-		OBJECT(current_object)->screen_x += turn_step;
-		OBJECT(current_object)->screen_y -= turn_step;
-		OBJECT(current_object)->sprite_scale -= r14;
-	}
-	else
-		OBJECT(current_object)->screen_x -= r14;
-	queue_sprite(taken_bit);
+	slide_chooser_portraits();
 	draw_character_chooser_labels();
 }
 
@@ -412,230 +383,209 @@ void character_chooser_turn(void)
    longer drawn. */
 void character_chooser_chosen(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
+	int i;
 
-	if (character_select_timer <= 0)
+	if (game->character_select_timer <= 0)
 	{
-		delete_object_and_children(&ignored, &ignored_2, &ignored_3);
+		delete_object_and_children();
 		return;
 	}
-	ignored_4 = queue_sprite(0u);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	OBJECT(current_object)->sprite_frame = character_name_sprites[OBJECT(object_cursor)->character_chooser.character];
-	ignored_4 = queue_sprite(ignored_4);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	ignored_4 = queue_sprite(ignored_4);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	queue_sprite(ignored_4);
+	queue_sprite();
+	for (i = 0; i < 3; i++)
+		current_object = current_object->child;
+	current_object->sprite_frame = character_name_sprites[object_cursor->character_chooser.character];
+	queue_sprite();
+	current_object = current_object->child;
+	queue_sprite();
+	current_object = current_object->child;
+	queue_sprite();
 }
 
 /* The PLAYER SELECT countdown: counts character_select_timer down, never below 0, its seconds shown as a
-   digit (ranking_letter_sprites 0x20 + n) growing from scale 0x10 to 0x140; the heading's palette
-   bounces through player_select_title_palettes. Removed with the heading once nobody is choosing and the
-   timer is out. */
+   digit (ranking_letter_sprites from 32) growing from a speck to 1.25 times its size; the heading's
+   palette bounces through player_select_title_palettes. Removed with the heading once nobody is choosing
+   and the timer is out. */
 void character_select_countdown_update(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, seconds = 0;
-	uint16_t time_left = 0, direction = 0;
+	int seconds = 0;
 
-	if (players_choosing_character == 0u && character_select_timer <= 0)
+	if (game->players_choosing_character == 0 && game->character_select_timer <= 0)
 	{
-		delete_object_and_children(&ignored, &ignored_2, &ignored_3);
+		delete_object_and_children();
 		return;
 	}
-	time_left = character_select_timer;
-	character_select_timer = time_left - 1u;
-	if (time_left == 0u)
-		character_select_timer = 1;
-	seconds = (uint16_t)character_select_timer;
-	seconds = (uint16_t)((int16_t)seconds / 0x3C);
-	if (OBJECT(current_object)->character_select_countdown.shown_seconds != (uint8_t)seconds)
+	if (game->character_select_timer-- == 0)
+		game->character_select_timer = 1;
+	seconds = game->character_select_timer / 60;
+	if (current_object->character_select_countdown.shown_seconds != (uint8_t)seconds)
 	{
-		OBJECT(current_object)->character_select_countdown.shown_seconds = seconds;
-		OBJECT(current_object)->sprite_frame = ranking_letter_sprites[(uint16_t)(seconds + 0x20u)];
-		OBJECT(current_object)->sprite_scale = 0x10u;
+		current_object->character_select_countdown.shown_seconds = seconds;
+		current_object->sprite_frame = ranking_letter_sprites[seconds + 32];
+		current_object->sprite_scale = 0x10;
 	}
-	if ((int16_t)OBJECT(current_object)->sprite_scale < 0x140)
-		OBJECT(current_object)->sprite_scale += 8u;
-	ignored_4 = queue_sprite(0u);
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	direction = OBJECT(current_object)->direction;
-	OBJECT(current_object)->direction = direction - 1u;
-	if (direction != 0u)
+	if (current_object->sprite_scale < 0x140)
+		current_object->sprite_scale += 8;
+	queue_sprite();
+	current_object = current_object->child;
+	if (current_object->direction-- != 0)
 	{
-		queue_sprite(ignored_4);
+		queue_sprite();
 		return;
 	}
-	OBJECT(current_object)->direction = 2u;
-	OBJECT(current_object)->sprite_palette = player_select_title_palettes[(uint8_t)OBJECT(current_object)->piece_frame];
-	OBJECT(current_object)->piece_frame += OBJECT(current_object)->piece_value;
-	if (OBJECT(current_object)->piece_frame > 0xC)
+	current_object->direction = 2;
+	current_object->sprite_palette = player_select_title_palettes[(uint8_t)current_object->piece_frame];
+	current_object->piece_frame += current_object->piece_value;
+	if (current_object->piece_frame > 12)
 	{
-		OBJECT(current_object)->direction_low = 8u;
-		OBJECT(current_object)->piece_frame = 0xC;
-		OBJECT(current_object)->piece_value = 0xFFu;
+		current_object->direction_low = 8;    /* stays 8 more frames at each end */
+		current_object->piece_frame = 12;
+		current_object->piece_value = 0xFF;    /* down */
 	}
-	if (OBJECT(current_object)->piece_frame < 0)
+	if (current_object->piece_frame < 0)
 	{
-		OBJECT(current_object)->direction_low = 8u;
-		OBJECT(current_object)->piece_frame = 0;
-		OBJECT(current_object)->piece_value = 1u;
+		current_object->direction_low = 8;
+		current_object->piece_frame = 0;
+		current_object->piece_value = 1;
 	}
-	queue_sprite(ignored_4);
+	queue_sprite();
 }
 
-/* A joining player's chooser (player_select_character), when a character is free: in the player's block
-   of join_chooser_blocks a small portrait of the first free character from the player object's kind,
-   countdown 0x21C, handler join_character_chooser_update, a name block after it; the player's bit set in
-   players_in_join_chooser. */
-uint32_t start_join_character_chooser(void)
+/* A joining player's chooser (player_select_character), when a character is free: a small portrait of the
+   first free character from the player object's kind, 540 frames to choose, a name under it; the player's
+   bit set in players_in_join_chooser. */
+void start_join_character_chooser(void)
 {
+	struct object *chooser = NULL, *name = NULL;
+	uint8_t character = 0, player = 0;
 	uint16_t chooser_x = 0;
-	uint32_t block = 0, character = 0, ignored = 0, ignored_2 = 0, object = 0, player = 0, x_index = 0;
 
-	count_free_characters(&x_index, &ignored, &ignored_2);
-	if (free_character_count == 0u)
-		return x_index;
-	character = OBJECT(object_cursor)->kind;
-	player = OBJECT(object_cursor)->player;
-	block = join_chooser_blocks[player];
-	object = block;
-	init_object(object);
-	while ((characters_taken & shl32(1u, (int)(character_taken_bits[character]))) != 0u)
+	count_free_characters();
+	if (game->free_character_count == 0)
+		return;
+	character = object_cursor->kind;
+	player = object_cursor->player;
+	chooser = &game->join_choosers[player].chooser;
+	init_object(chooser);
+	while (character_taken(character))
+		character = (character + 1) % CHARACTERS;
+	chooser->join_character_chooser.player_number = player;
+	game->players_in_join_chooser |= 1u << player;
+	chooser->join_character_chooser.player_block = current_player;
+	chooser_x = chooser_x_of(player);
+	chooser->screen_x = chooser_x;
+	chooser->screen_y = 204;
+	chooser->join_character_chooser.countdown = 540;
+	chooser->sprite_flags |= 0x100;
+	chooser->sprite_frame = join_chooser_portraits[character];
+	chooser->sprite_palette = join_chooser_palettes[character];
+	chooser->join_character_chooser.character = character;
+	chooser->handler = join_character_chooser_update;
+	/* the way the trackball last turned; it shares bytes with the player's link, so it is set after it */
+	chooser->join_character_chooser.turn_direction = 1;
+	chooser->child = &game->join_choosers[player].pieces;
+	name = chooser->child;
+	init_piece(name);
+	name->screen_x = chooser_x;
+	name->screen_y = 221;
+	name->sprite_frame = character_name_sprites[character];
+	name->sprite_palette = 0x8DB0;
+	name->character_portrait.character = character;
+}
+
+/* The trackball's movement adds up to the right in right_count and to the left in left_count; a new 256
+   of either turns the chooser one character that way. */
+static void steer_join_chooser(int16_t movement)
+{
+	uint8_t right_turns = 0, left_turns = 0;
+	int8_t turn = 0, next_character = 0;
+
+	if (movement < 0)
 	{
-		character = ((character & ~0xFFu) | (uint8_t)(character + 1u)) % 3u;
+		current_object->join_character_chooser.right_count = 0;
+		current_object->join_character_chooser.left_count += 8;
 	}
-	OBJECT(block)->kind = player;
-	players_in_join_chooser |= shl32(1u, (int)(player));
-	OBJECT(block)->join_character_chooser.player_block = current_player;
-	x_index = player;
-	if ((cabinet_config & 1u) == 0u)
-		x_index += 3u;
-	chooser_x = chooser_x_by_player[x_index];
-	OBJECT(block)->screen_x = chooser_x;
-	OBJECT(block)->screen_y = 0xCC;
-	OBJECT(block)->join_character_chooser.countdown = 0x21Cu;
-	OBJECT(block)->sprite_flags |= 0x100u;
-	OBJECT(block)->sprite_frame = join_chooser_portraits[character];
-	OBJECT(block)->sprite_palette = join_chooser_palettes[character];
-	OBJECT(block)->join_character_chooser.character = character;
-	OBJECT(block)->handler = join_character_chooser_update_ADDRESS;
-	OBJECT(block)->join_character_chooser.turn_direction = 1;
-	OBJECT(block)->child = block;
-	OBJECT(block)->child += 0xA0u;
-	block = LINKED(block, OBJECT(block)->child);
-	object = block;
-	init_object_2(object);
-	OBJECT(block)->screen_x = chooser_x;
-	OBJECT(block)->screen_y = 0xDD;
-	OBJECT(block)->sprite_frame = character_name_sprites[character];
-	OBJECT(block)->sprite_palette = 0x8DB0u;
-	OBJECT(block)->piece_value = character;
-	return x_index;
+	else
+	{
+		current_object->join_character_chooser.right_count += 8;
+		current_object->join_character_chooser.left_count = 0;
+	}
+	right_turns = current_object->join_character_chooser.right_count >> 8;
+	left_turns = current_object->join_character_chooser.left_count >> 8;
+	current_object->join_character_chooser.left_count &= 0xFF;
+	current_object->join_character_chooser.right_count &= 0xFF;
+	if (right_turns == left_turns)
+		return;
+	turn = right_turns - left_turns;
+	current_object->join_character_chooser.turn_direction = turn;
+	current_object->join_character_chooser.portrait_changed = 1;
+	next_character = current_object->join_character_chooser.character + turn;
+	current_object->join_character_chooser.character = next_character;
+	if (next_character >= 0)
+		current_object->join_character_chooser.character %= CHARACTERS;
+	else
+		current_object->join_character_chooser.character = CHARACTERS - 1;
 }
 
 /* A joining player's chooser, while its bit in players_in_join_chooser is set: shows the countdown's
    seconds on both sides of the portrait; the trackball steps through the free characters (taken ones
    skipped), and the button, joining_closed or the end of the countdown takes the one shown
    (join_character_chooser_take_character). Drawn on top. */
-void CONSOLE_ORIGINAL(join_character_chooser_update)(uint32_t text_x)
+void CONSOLE_ORIGINAL(join_character_chooser_update)(void)
 {
-	uint8_t left_steps = 0, right_turns = 0, turn = 0;
-	uint16_t trackball_x = 0, y = 0;
-	uint32_t character = 0, kind = 0, palette = 0, player = 0, scale = 0, text = 0;
-	uint8_t right_steps = 0, next_character = 0;
-	uint16_t time_left = 0;
+	const struct object *chooser = NULL;
+	const uint8_t *text = NULL;
+	const uint8_t player = object_cursor->player;
+	int16_t movement = 0;
+	uint8_t character = 0, kind = 0;
 
-	player = OBJECT(object_cursor)->player;
-	if ((players_in_join_chooser & shl32(1u, (int)(player))) == 0u)
+	if ((game->players_in_join_chooser & (1u << player)) == 0)
 		return;
-	current_object = join_chooser_blocks[player];
-	time_left = OBJECT(current_object)->join_character_chooser.countdown;
-	OBJECT(current_object)->join_character_chooser.countdown = time_left - 1u;
-	if (time_left == 0u)
+	current_object = &game->join_choosers[player].chooser;
+	if (current_object->join_character_chooser.countdown-- == 0)
 	{
 		join_character_chooser_take_character();
 		return;
 	}
-	text_x = (text_x & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_x;
-	text_x = (text_x & ~0xFFFFu) | (uint16_t)(text_x - 0x25u);
-	y = (uint16_t)(OBJECT(current_object)->screen_y - 0x13u);
-	palette = 0x8AD0u;
-	scale = 0x140u;
-	text = countdown_second_texts_ADDRESS + (int32_t)OBJECT(current_object)->join_character_chooser.countdown / 0x3C * 3u;
-	queue_string_at(text_x, y, &palette, &scale, &text);
-	text_x = (text_x & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_x;
-	text_x = (text_x & ~0xFFFFu) | (uint16_t)(text_x + 9u);
-	y = (uint16_t)(OBJECT(current_object)->screen_y - 0x13u);
-	queue_string_at(text_x, y, &palette, &scale, &text);
-	if (joining_closed != 0u)
+	text = record_at(countdown_second_texts_data, current_object->join_character_chooser.countdown / 60 * 3);
+	queue_string_at(current_object->screen_x - 37, current_object->screen_y - 19, 0x8AD0, 0x140, text);
+	queue_string_at(current_object->screen_x + 9, current_object->screen_y - 19, 0x8AD0, 0x140, text);
+	if (game->joining_closed != 0)
 	{
 		join_character_chooser_take_character();
 		return;
 	}
-	kind = OBJECT(current_object)->kind;
-	if ((inputs_pressed & shl32(1u, (int)(chooser_button_bits[kind]))) != 0u)
+	kind = current_object->join_character_chooser.player_number;
+	if ((game->inputs_pressed & (1u << chooser_button_bits[kind])) != 0)
 	{
 		join_character_chooser_take_character();
 		return;
 	}
-	trackball_x = RAM16(GAME_VARIABLES + chooser_trackball_offsets[kind]);
-	if (trackball_x != 0u)
+	movement = player_trackball_x(kind);
+	if (movement != 0)
+		steer_join_chooser(movement);
+	while (character_taken(current_object->join_character_chooser.character))
 	{
-		if ((int16_t)trackball_x < 0)
-		{
-			OBJECT(current_object)->spawn_arg_1 = 0u;
-			OBJECT(current_object)->spawn_arg_2 += 8u;
-		}
-		else
-		{
-			OBJECT(current_object)->spawn_arg_1 += 8u;
-			OBJECT(current_object)->spawn_arg_2 = 0u;
-		}
-		right_turns = OBJECT(current_object)->spawn_arg_1_high;
-		left_steps = OBJECT(current_object)->spawn_arg_2_high;
-		OBJECT(current_object)->spawn_arg_2_high = 0u;
-		OBJECT(current_object)->spawn_arg_1_high = 0u;
-		right_steps = right_turns;
-		turn = (uint8_t)(right_steps - left_steps);
-		if (right_steps != left_steps)
-		{
-			OBJECT(current_object)->join_character_chooser.turn_direction = turn;
-			OBJECT(current_object)->join_character_chooser.portrait_changed = 1u;
-			next_character = OBJECT(current_object)->join_character_chooser.character + turn;
-			OBJECT(current_object)->join_character_chooser.character = next_character;
-			if ((int8_t)next_character >= 0)
-				OBJECT(current_object)->join_character_chooser.character = OBJECT(current_object)->join_character_chooser.character % 3u;
-			else
-				OBJECT(current_object)->join_character_chooser.character = 2u;
-		}
+		current_object->join_character_chooser.portrait_changed = 1;
+		current_object->join_character_chooser.character += current_object->join_character_chooser.turn_direction;
+		if ((int8_t)current_object->join_character_chooser.character < 0)
+			current_object->join_character_chooser.character = CHARACTERS - 1;
+		current_object->join_character_chooser.character %= CHARACTERS;
 	}
-	for (;;)
+	character = current_object->join_character_chooser.character;
+	if (current_object->join_character_chooser.portrait_changed != 0)
 	{
-		character = OBJECT(current_object)->join_character_chooser.character;
-		if ((characters_taken & shl32(1u, (int)(character_taken_bits[character]))) == 0u)
-			break;
-		OBJECT(current_object)->join_character_chooser.portrait_changed = 1u;
-		OBJECT(current_object)->join_character_chooser.character += OBJECT(current_object)->join_character_chooser.turn_direction;
-		if ((int8_t)OBJECT(current_object)->join_character_chooser.character < 0)
-			OBJECT(current_object)->join_character_chooser.character = 2u;
-		OBJECT(current_object)->join_character_chooser.character = OBJECT(current_object)->join_character_chooser.character % 3u;
-	}
-	if (OBJECT(current_object)->join_character_chooser.portrait_changed != 0u)
-	{
-		OBJECT(current_object)->sprite_frame = join_chooser_portraits[character];
-		OBJECT(current_object)->sprite_palette = join_chooser_palettes[character];
+		current_object->sprite_frame = join_chooser_portraits[character];
+		current_object->sprite_palette = join_chooser_palettes[character];
 	}
 	queue_sprite_on_top();
-	OBJECT(current_object)->join_character_chooser.portrait_changed = 0u;
-	r14 = current_object;
-	current_object = LINKED(current_object, OBJECT(current_object)->child);
-	if (OBJECT(current_object)->piece_value != OBJECT(r14)->join_character_chooser.character)
+	current_object->join_character_chooser.portrait_changed = 0;
+	chooser = current_object;
+	stale_depth = DEPTH_BEHIND;
+	current_object = current_object->child;
+	if (current_object->character_portrait.character != chooser->join_character_chooser.character)
 	{
-		OBJECT(current_object)->piece_value = OBJECT(r14)->join_character_chooser.character;
-		OBJECT(current_object)->sprite_frame = character_name_sprites[OBJECT(current_object)->piece_value];
+		current_object->character_portrait.character = chooser->join_character_chooser.character;
+		current_object->sprite_frame = character_name_sprites[current_object->character_portrait.character];
 	}
 	queue_sprite_on_top();
 	current_object = object_cursor;
@@ -646,40 +596,28 @@ void CONSOLE_ORIGINAL(join_character_chooser_update)(uint32_t text_x)
    cleared. */
 void join_character_chooser_take_character(void)
 {
-	uint32_t character = 0, taken_bit = 0;
+	uint8_t character = 0;
 
-	for (;;)
-	{
-		character = OBJECT(current_object)->join_character_chooser.character;
-		OBJECT(object_cursor)->kind = character;
-		taken_bit = character_taken_bits[character];
-		if ((characters_taken & shl32(1u, (int)(taken_bit))) == 0u)
-			break;
-		OBJECT(current_object)->join_character_chooser.character++;
-		OBJECT(current_object)->join_character_chooser.character = OBJECT(current_object)->join_character_chooser.character % 3u;
-	}
-	characters_taken |= shl32(1u, (int)(taken_bit));
-	players_in_join_chooser &= ~shl32(1u, (int)(OBJECT(current_object)->kind));
+	while (character_taken(current_object->join_character_chooser.character))
+		current_object->join_character_chooser.character = (current_object->join_character_chooser.character + 1) % CHARACTERS;
+	character = current_object->join_character_chooser.character;
+	object_cursor->kind = character;
+	game->characters_taken |= character_bit(character);
+	game->players_in_join_chooser &= ~(1u << current_object->join_character_chooser.player_number);
 	current_object = object_cursor;
 }
 
 /* free_character_count = how many of the three characters have their characters_taken bit
    (character_taken_bits) clear. */
-void count_free_characters(uint32_t *p_characters_left, uint32_t *p_character, uint32_t *p_taken_bit)
+void count_free_characters(void)
 {
 	uint8_t free_characters = 0;
-	uint32_t characters_left = 0;
+	int character;
 
-	characters_left = 3u;
-	free_characters = 0u;
-	do
+	for (character = 0; character < CHARACTERS; character++)
 	{
-		*p_character = characters_left - 1u;
-		*p_taken_bit = character_taken_bits[*p_character];
-		if ((characters_taken & shl32(1u, (int)(*p_taken_bit))) == 0u)
+		if (!character_taken(character))
 			free_characters++;
-		characters_left--;
-	} while (characters_left != 0u);
-	free_character_count = free_characters;
-	*p_characters_left = characters_left;
+	}
+	game->free_character_count = free_characters;
 }

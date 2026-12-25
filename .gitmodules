@@ -1,3 +1,6 @@
 [submodule "lan"]
 	path = lan
 	url = https://github.com/cheviman/arcade-lan.git
+[submodule "tools/core"]
+	path = tools/core
+	url = https://github.com/cheviman/arcade-decomp

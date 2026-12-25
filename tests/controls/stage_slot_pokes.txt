@@ -19,9 +19,8 @@
 # hold 0007xxxx pointers and get_tile_set_*_bank add no 100000 bank for them.
 1800  press coin1
 +120  press start1
-3300  poke 20F061 08
-+100  poke 20F06E 05
-+0  poke 20F06F 00
+3300  set game_mode = 0x8
++100  set stage = 0x5
 +100  press start1
 3600  roll 1 -12 -12
 3600  press button1
@@ -53,20 +52,20 @@
 5261  roll 1 -5 5
 5409  roll 1 -12 -12
 5409  press button1
-5460  poke 20F06E 01
-5461  poke 20F06E 05
-5470  poke 20F06E 02
-5471  poke 20F06E 05
-5480  poke 20F06E 12
-5481  poke 20F06E 05
-5490  poke 20F06E 06
-5491  poke 20F06E 05
-5500  poke 20F06E 07
-5501  poke 20F06E 05
-6200  poke 20F06E 01
-6201  poke 20F06E 00
-6202  poke 20F06E 02
-6203  poke 20F06E 00
-6204  poke 20F06E 12
-6205  poke 20F06E 00
+5460  set stage = 0x1
+5461  set stage = 0x5
+5470  set stage = 0x2
+5471  set stage = 0x5
+5480  set stage = 0x12
+5481  set stage = 0x5
+5490  set stage = 0x6
+5491  set stage = 0x5
+5500  set stage = 0x7
+5501  set stage = 0x5
+6200  set stage = 0x1
+6201  set stage = 0x0
+6202  set stage = 0x2
+6203  set stage = 0x0
+6204  set stage = 0x12
+6205  set stage = 0x0
 6700  end

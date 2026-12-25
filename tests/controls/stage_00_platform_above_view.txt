@@ -9,9 +9,8 @@
 # at the same frame (game mode 0A from 5416, the platform from about 5550 to 5800).
 1800  press coin1
 +120  press start1
-3300  poke 20F061 08
-+100  poke 20F06E 05
-+0  poke 20F06F 00
+3300  set game_mode = 0x8
++100  set stage = 0x5
 +100  press start1
 3600  roll 1 -12 -12
 3600  press button1
@@ -45,8 +44,6 @@
 5409  press button1
 5557  roll 1 -8 -8
 5557  press button1
-5600  poke 20494E 48                # platform projected y 06FB -> 0648
-+0    poke 20494F 06
-5601  poke 20494E FB                # back
-+0    poke 20494F 06
+5600  set objects[117].projected_y = 0x6486000  # platform projected y 06FB -> 0648
+5601  set objects[117].projected_y = 0x6FB6000  # back
 5700  end

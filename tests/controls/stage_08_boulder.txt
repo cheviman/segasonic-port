@@ -9,21 +9,15 @@
 #   the boulder's release timer runs to 258 (08678D, 6557); the game ends at 6608 (no continue).
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 08
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0x8
 3500  press start1
-3502  poke 20EA10 04
-3503  poke 20EA10 F8
-3503  poke 20EA11 00
-3503  poke 20EA12 80
-3503  poke 20EA13 7E
-3503  poke 20EA14 B0
-3503  poke 20EA15 7E
-3503  poke 20EA16 E0
-3503  poke 20EA17 7E
-3503  poke 20EA18 10
-3503  poke 20EA19 7F
+3502  set free_piece_count = 0x4
+3503  set free_piece_count = 0xF8
++0    set free_pieces[0] = &object_pieces[248]
++0    set free_pieces[1] = &object_pieces[249]
++0    set free_pieces[2] = &object_pieces[250]
++0    set free_pieces[3] = &object_pieces[251]
 3600  roll 1 0 -6
 3600  press button1
 3641  roll 1 0 0
@@ -53,10 +47,9 @@
 5545  roll 1 -6 6
 5689  roll 1 5 5
 5689  press button1
-5730  poke 2046F2 9A
-5730  poke 2046F3 0B
+5730  set objects[113].y = 0xB9AF000
 5743  roll 1 0 0
-5850  poke 208400 16
-5850  poke 208403 00
+5850  set players[0].substate = 0x0
++0    set players[0].state = 0x16
 5850  roll 1 0 0
 6700  end

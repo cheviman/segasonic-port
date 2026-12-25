@@ -14,7 +14,7 @@
  *    (console_power_on), the host's EEPROM (DIFFICULTY, VITALITY, the ranking), CONTINUES and WIDE, and a game started
  *    as the menu's START GAME starts one, its player 1 the host's. Each frame on, every device gives its player's
  *    trackball, button and start, and runs the frame with every slot's: the room's list order is the cabinet's
- *    players' order. The state's hash (the work RAM and the RAM the sound board shares) before each frame goes to
+ *    players' order. The state's hash (console_lan_state_hash) before each frame goes to
  *    the host, which compares them. The game over, the host gone, a device out of step or this one leaving (its
  *    BACK): the board as at power-on again, with this device's own EEPROM and settings, and the MULTIPLAYER page.
  *    Without the library (SEGASONIC_LAN not built) the page says NO NETWORK.
@@ -26,18 +26,19 @@
 #include "arcade_lan.h"    /* (before game.h: ram.h's names are macros) */
 #endif
 #include "game.h"
+#include "game/port.h"
+#include "video/native.h"
 
 #include <stdio.h>
 #include <string.h>
 
 #ifdef SEGASONIC_LAN
 
-#define LAN_GAME_VERSION    1          /* the game's datagrams and play: another version's devices are not heard */
+#define LAN_GAME_VERSION    2          /* the game's datagrams and play: another version's devices are not heard */
 #define LAN_BEACON_PORT     27760      /* (TMNT's 27740, OutRunners' 27720) */
 #define LAN_DELAY           3          /* frames: a player's controls play 3 frames after they are given */
-#define SETTINGS_LAYOUT     1u         /* the START's settings: this layout, CONTINUES, WIDE, the EEPROM */
-#define SETTINGS_BYTES      (3 + S32_EEPROM_BYTES)
-#define S32_EEPROM_BYTES    ((int)sizeof(s32_board.eeprom.data))
+#define SETTINGS_LAYOUT     2u         /* the START's settings: this layout, CONTINUES, WIDE, the operator's settings */
+#define SETTINGS_BYTES      (3 + GAME_SAVED_SETTINGS)
 #define LEAVE_AFTER         30         /* a game over's host keeps its room half a second more (lan_update on the
                                           MULTIPLAYER page): a device a frame or two behind takes the game's last
                                           frames and its own game over, not HOST GONE (arcade-lan's LEAVE ends a
@@ -71,12 +72,19 @@ static void leave_now(void)
 		lan_leave(lan.device);
 }
 
+static lan_config config = { { 'S', 'S', 'O', 'N' }, LAN_GAME_VERSION, LAN_BEACON_PORT, CONSOLE_LAN_INPUT, LAN_DELAY,
+	0, LAN_LOCKSTEP };
+
+void console_lan_test(int beacon_port, int loss)
+{
+	if (beacon_port > 0)
+		config.beacon_port = (uint16_t)beacon_port;
+	config.loss = loss;
+}
+
 /* The device, opened when first wanted (its name OPTIONS' NAME, the settings') */
 static lan_device *device_of(void)
 {
-	static const lan_config config = { { 'S', 'S', 'O', 'N' }, LAN_GAME_VERSION, LAN_BEACON_PORT, CONSOLE_LAN_INPUT,
-		LAN_DELAY, 0, LAN_LOCKSTEP };
-
 	if (!lan.device)
 	{
 		lan.device = lan_open(&config, console_window_settings.name[0] ? console_window_settings.name
@@ -216,16 +224,17 @@ bool console_lan_can_start(void)
 		&& members <= CONSOLE_LAN_SLOTS;
 }
 
-/* The host's START: its settings that change the play, sent to every device (the EEPROM as the board has it now:
+/* The host's START: its settings that change the play, sent to every device (the operator's as the game keeps them now:
    OPTIONS' DIFFICULTY and VITALITY are kept there) */
 void console_lan_start(void)
 {
-	uint8_t settings[SETTINGS_BYTES];
+	uint8_t settings[SETTINGS_BYTES], saved[GAME_SAVED_BYTES];
 
 	settings[0] = SETTINGS_LAYOUT;
 	settings[1] = (uint8_t)(int8_t)console_window_settings.continues;
 	settings[2] = console_window_settings.wide ? 1u : 0u;
-	memcpy(settings + 3, s32_board.eeprom.data, S32_EEPROM_BYTES);
+	game_saved_get(saved);
+	memcpy(settings + 3, saved, GAME_SAVED_SETTINGS);
 	if (console_lan_can_start())
 		lan_start(lan.device, settings, sizeof(settings));
 }
@@ -297,6 +306,7 @@ bool console_lan_settings(int *continues, bool *wide)
 void console_lan_power_on(void)
 {
 	const bool starting = lan.starting && lan.settings_size >= SETTINGS_BYTES && lan.settings[0] == SETTINGS_LAYOUT;
+	uint8_t saved[GAME_SAVED_BYTES] = { 0 };
 
 	lan.starting_unread = lan.starting && !starting;
 	lan.reset_wanted = false;
@@ -323,7 +333,9 @@ void console_lan_power_on(void)
 	lan.page_after = false;
 	lan.continues = (int8_t)lan.settings[1];
 	lan.wide = lan.settings[2] != 0u;
-	memcpy(s32_board.eeprom.data, lan.settings + 3, S32_EEPROM_BYTES);    /* (the host's, over the board's) */
+	/* (the host's settings in this device's place, and no bookkeeping or ranking: the same on every device) */
+	memcpy(saved, lan.settings + 3, GAME_SAVED_SETTINGS);
+	game_saved_put(saved, sizeof(saved));
 }
 
 /* The game ended for this device ('over': the game over, every device's at once): the board to be reset with its
@@ -354,16 +366,56 @@ void console_lan_leave_game(void)
 		end_game(NULL, false);
 }
 
-/* The state the devices compare: FNV-1a over the work RAM and the RAM the sound board shares */
+static uint64_t hash_value(uint64_t hash, uint32_t value)
+{
+	return (hash ^ value) * 0x100000001B3ull;
+}
+
+static uint64_t hash_words(uint64_t hash, const uint16_t *words, size_t count)
+{
+	for (size_t at = 0; at < count; at++)
+		hash = hash_value(hash, words[at]);
+	return hash;
+}
+
+/* The state the devices compare: FNV-1a over the values a game's course shows in (the random numbers' position,
+   the modes, the camera, every object's place and picture, the players) and the picture's text and colours. The
+   state's bytes themselves are not the same on every device: its pointers are 32 or 64 bits, and somewhere else */
 uint64_t console_lan_state_hash(void)
 {
 	uint64_t hash = 0xCBF29CE484222325ull;
 
-	for (size_t at = 0; at < sizeof(s32_board.work_ram); at++)
-		hash = (hash ^ s32_board.work_ram[at]) * 0x100000001B3ull;
-	for (size_t at = 0; at < sizeof(s32_board.shared_ram); at++)
-		hash = (hash ^ s32_board.shared_ram[at]) * 0x100000001B3ull;
-	return hash;
+	hash = hash_value(hash, game->random_position);
+	hash = hash_value(hash, game->frame_counter);
+	hash = hash_value(hash, (uint32_t)game->system_mode << 24 | (uint32_t)game->system_mode_step << 16
+		| (uint32_t)game->game_mode << 8 | game->current_game_mode);
+	hash = hash_value(hash, game->stage);
+	hash = hash_value(hash, (uint32_t)game->camera_x);
+	hash = hash_value(hash, (uint32_t)game->camera_y);
+	for (size_t at = 0; at < sizeof(game->objects) / sizeof(game->objects[0]); at++)
+	{
+		const struct object *object = &game->objects[at];
+
+		hash = hash_value(hash, object->handler != NULL);
+		hash = hash_value(hash, (uint32_t)object->x);
+		hash = hash_value(hash, (uint32_t)object->y);
+		hash = hash_value(hash, (uint32_t)object->z);
+		hash = hash_value(hash, object->flags);
+		hash = hash_value(hash, (uint32_t)object->sprite_frame << 16 | object->sprite_palette);
+		hash = hash_value(hash, (uint32_t)(uint16_t)object->timer << 16 | (uint32_t)object->step << 8 | object->kind);
+	}
+	for (size_t at = 0; at < CONSOLE_LAN_SLOTS; at++)
+	{
+		const struct player *player = &game->players[at];
+
+		hash = hash_value(hash, (uint32_t)(uint16_t)player->trackball_x << 16 | (uint16_t)player->trackball_y);
+		hash = hash_value(hash, (uint32_t)player->rings << 16 | (uint32_t)player->heading);
+		hash = hash_value(hash, (uint32_t)player->ground_speed);
+		hash = hash_value(hash, (uint8_t)player->in_game);
+	}
+	for (uint32_t at = 0; at < 0x800u; at++)
+		hash = hash_value(hash, video_tile_memory_word(VIDEO_TEXT_FIRST_WORD + at));
+	return hash_words(hash, video_state.colour, VIDEO_COLOURS);
 }
 
 bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSOLE_LAN_SLOTS][CONSOLE_LAN_INPUT])
@@ -414,6 +466,34 @@ const char *console_lan_waiting(void)
 	return lan.playing && lan.waiting[0] ? lan.waiting : NULL;
 }
 
+/* (lan.problem, not lan_problem: the library gives a problem once, and it is console_lan_frame's to act on) */
+void console_lan_describe(char *text, size_t size)
+{
+	static const char *const roles[] = { "off", "searching", "joining", "in room", "playing" };
+	lan_member members[LAN_DEVICES];
+	const int count = lan.device ? lan_members(lan.device, members) : 0;
+	int at = snprintf(text, size, "%s%s", roles[lan_role_of(lan.device)], lan_hosting(lan.device) ? " (host)" : "");
+
+	if (lan_role_of(lan.device) == LAN_SEARCHING)
+	{
+		char room[40];
+
+		for (int index = 0; index < console_lan_room_count() && at > 0 && (size_t)at < size; index++)
+		{
+			console_lan_room_text(index, room, sizeof(room));
+			at += snprintf(text + at, size - (size_t)at, ", [%s]", room);
+		}
+	}
+	for (int index = 0; index < count && at > 0 && (size_t)at < size; index++)
+		at += snprintf(text + at, size - (size_t)at, ", %dP %s%s%s%s", members[index].first_slot + 1, members[index].name,
+			members[index].own ? " (this)" : "", members[index].gone ? " gone" : "",
+			members[index].heard ? "" : " unheard");
+	if (lan.waiting[0] && lan.playing && at > 0 && (size_t)at < size)
+		at += snprintf(text + at, size - (size_t)at, ", WAITING FOR %s", lan.waiting);
+	if (lan.problem && at > 0 && (size_t)at < size)
+		snprintf(text + at, size - (size_t)at, ", problem: %s", lan.problem);
+}
+
 #else
 
 /* (no LAN in this build: the page says so) */
@@ -451,5 +531,7 @@ bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSO
 }
 uint32_t console_lan_frame_number(void) { return 0; }
 const char *console_lan_waiting(void) { return NULL; }
+void console_lan_test(int beacon_port, int loss) { (void)beacon_port; (void)loss; }
+void console_lan_describe(char *text, size_t size) { snprintf(text, size, "no network"); }
 
 #endif

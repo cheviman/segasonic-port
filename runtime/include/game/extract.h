@@ -17,6 +17,7 @@
 #ifndef GAME_EXTRACT_H
 #define GAME_EXTRACT_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -27,14 +28,54 @@ extern "C" {
 typedef struct
 {
 	uint8_t kind;      /* 0 the bytes of the board's memory there, 1 a fill */
-	uint8_t region;    /* 0 program, 1 tiles, 2 sprites, 3 sound */
+	uint8_t region;    /* 0 program, 1 tiles, 2 sprites, 3 sound, 4 synth */
 	uint8_t fill;
-	uint32_t offset, size;
+	uint32_t source;    /* where the ROM set has it, in its region */
+	uint32_t offset;    /* its place in the pack's region */
+	uint32_t size;
 	const char *name;
 } pack_piece;
 
 extern const pack_piece pack_pieces[];
 extern const uint32_t pack_piece_count;
+
+/* What the pack says of the program's data by name (game/data.h) */
+typedef struct
+{
+	uint32_t place;
+	const char *name;
+} pack_name;
+
+typedef struct
+{
+	uint32_t place, target;
+} pack_link;
+
+extern const pack_name pack_names[], pack_functions[];
+extern const uint32_t pack_name_count, pack_function_count;
+extern const pack_link pack_links[];
+extern const uint32_t pack_link_count;
+extern const uint32_t pack_program_size;
+
+/* The V60's program space as the board maps it, for what reads the ROM set (rom_set.c): NULL before it */
+#define GAME_ROM_PROGRAM_SIZE 0x200000u
+extern uint8_t *game_rom_program;
+
+/* A synthesizer patch's sample by pitch (synth_designs.c, from tools/fm_designs.json) */
+typedef struct
+{
+	uint8_t patch;
+	uint8_t period_log;       /* values a period of the sample */
+	uint16_t chip_samples;    /* the reference note: samples of the arcade's synthesizer a period */
+	uint32_t hold;            /* ... for which the modulators' envelopes move */
+	uint32_t highest;         /* the highest frequency it plays, in the pitch's units */
+} synth_design;
+
+extern const synth_design synth_designs[];
+extern const uint32_t synth_design_count;
+
+/* The synthesizer's samples from the sound program's ROM into game_synth (extract_synth.c) */
+bool synth_render(const uint8_t *sound);
 
 /* The ROM set at 'source' into game/data.h's regions, laid out as the board has them, the code too (for
    the reference, which runs it, and for extract): NULL, or what is wrong with it */

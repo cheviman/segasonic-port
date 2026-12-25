@@ -18,44 +18,59 @@ Usage: python tools/make_pack.py [pack]           write the pack (default build/
 The pack holds the assets alone: the program's and the sound program's data pieces (layout.json; the
 code is in none, the C replaces it), the tile sheets, every sprite frame, the PCM samples, and the fills
 the chips have between them. No byte comes from the ROM set: each is built from the asset's files
-(data_formats.build_pieces, asset_formats). The game puts each where the board's memory has it, and the
-board's mirrors of the chips (runtime/src/game_data.c).
+(data_formats.build_pieces, asset_formats).
 
-Format (little endian): "SSAP", u16 version, u16 0, u32 entries; each entry: u8 kind (0 bytes, 1 fill),
-u8 region (0 program, 1 tiles, 2 sprites, 3 sound), u16 name length, u32 offset, u32 size, the name, then
-the bytes (kind 0) or the fill byte (kind 1).
+The program's data has no place of the ROM's: its pieces go one after another, and what the game needs to
+find in them the pack says by name: the tables (symbols.txt's data and table lines), and in each place
+data_links.txt lists, the piece's place it leads to or the function. The loader (runtime/src/game_data.c)
+writes there what the C follows.
 
-The layout (--layout) is the pack's pieces in its order, each its kind, region, place, size and name:
-positions only, as assets.json, with no byte of the ROM. The game's first run builds the same pack from
-the player's ROM set with it (runtime/src/game_extract.c), as long as the assets are the ROM set's own.
+Format (little endian): "SSAP", u16 version, u16 0, u32 bytes of the program's data, u32 entries, u32 names,
+u32 links, u32 functions; each entry: u8 kind (0 bytes, 1 fill), u8 region (0 program, 1 tiles, 2 sprites,
+3 sound, 4 synth), u16 name length, u32 place, u32 size, the name, then the bytes (kind 0) or the fill byte
+(kind 1); each name: u32 place, u16 length, the name; each link: u32 place, u32 the place it leads to; each
+function: u32 place, u16 length, the function's name.
+
+The layout (--layout) is the same without the bytes, with where each piece is in the ROM set: positions only,
+as assets.json, with no byte of the ROM. The game's first run builds the same pack from the player's ROM set
+with it (runtime/src/extract.c), as long as the assets are the ROM set's own.
 """
 import json
+import re
 import struct
 import sys
+from bisect import bisect_right
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
+sys.path.insert(0, str(TOOLS / "core"))
 sys.path.insert(0, str(ROOT))
 import asset_formats  # noqa: E402
 import data_formats  # noqa: E402
 import extract_assets  # noqa: E402
+import fm_samples  # noqa: E402
 import sonic_rom  # noqa: E402
 
 MAGIC = b"SSAP"
-VERSION = 1
+VERSION = 3
 KIND_BYTES, KIND_FILL = 0, 1
-REGIONS = {"program": 0, "tiles": 1, "sprites": 2, "sound": 3}
-REGION_SIZES = {"program": 0x200000, "tiles": 0x200000, "sprites": 0x1000000, "sound": 0x400000}
+REGIONS = {"program": 0, "tiles": 1, "sprites": 2, "sound": 3, "synth": 4}
+REGION_SIZES = {"program": 0x200000, "tiles": 0x200000, "sprites": 0x1000000, "sound": 0x400000, "synth": 0x80000}
 SPRITE_BLANK = 0xFF    # the sprite chips' bytes where no frame is
-# the board's mirrors (runtime/src/game_data.c does the same): (region, from, size, to...)
+# the board's mirrors, for --check (runtime/src/game_data.c does the sound's): (region, from, size, to...)
 MIRRORS = [
     ("program", 0x000000, 0x020000, (0x020000, 0x040000, 0x060000)),
     ("program", 0x080000, 0x020000, (0x0A0000, 0x0C0000, 0x0E0000)),
     ("program", 0x100000, 0x080000, (0x180000,)),
     ("sound", 0x000000, 0x040000, (0x040000, 0x080000, 0x0C0000)),
 ]
+LINKS = ROOT / "data_links.txt"
+SYMBOLS = ROOT / "symbols.txt"
+TABLES = ROOT / "src" / "table.c"    # the tables the game asks for by name
+UPPER_HALF = 0x100000    # what an 'upper' link is short of
+NO_LINK = (0, 0xFFFFFFFF)
 
 
 def data_entries(asset):
@@ -97,12 +112,18 @@ def sample_entries(asset):
         yield KIND_BYTES, Path(piece["file"]).stem, int(piece["offset"], 16), asset_formats.unsigned_to_rf5c68(samples)
 
 
+def synth_entries(asset):
+    """The bank of the synthesizer's samples (tools/fm_samples.py)."""
+    yield KIND_BYTES, "synth_bank", asset["offset"], fm_samples.bank(ROOT / asset["path"])
+
+
 ENTRIES = {
     "program_data": data_entries,
     "sound_data": data_entries,
     "tiles_16x16x4": tile_entries,
     "sprite_frames": sprite_entries,
     "pcm_samples": sample_entries,
+    "synth_samples": synth_entries,
 }
 
 
@@ -116,6 +137,146 @@ def pack_entries(manifest):
             entries.append((kind, asset["region"], name, offset, data))
     entries.sort(key=lambda entry: entry[0] != KIND_FILL)
     return entries
+
+
+# ---- the program's data by name ----
+
+def asked_names():
+    """The names src/table.c asks the pack for."""
+    rows = TABLES.read_text(encoding="utf-8").split("game_tables[] =", 1)[1].split("\n};", 1)[0]
+    return set(re.findall(r'\{ "(\w+)",', rows))
+
+
+def read_entries(entries):
+    """The entries without the program's data nothing reads."""
+    return [entry for entry in entries if entry[1] != "program"] + WholeProgram(entries).read()
+
+
+class ProgramData:
+    """The program's pieces as the game has them: entries, each with its place in the game's data, the names
+    of the places in them, the links and the functions."""
+
+    whole = False    # every piece there is: a line of data_links.txt has to name one
+
+    def __init__(self, entries):
+        self.entries = sorted((entry for entry in entries if entry[1] == "program"), key=lambda entry: entry[3])
+        self.starts = [entry[3] for entry in self.entries]
+        self.places, at = [], 0
+        end = None
+        for _, _, _, offset, data in self.entries:
+            if offset != end:                          # (code between: the values keep how they are aligned)
+                at += (offset - at) % 8
+            self.places.append(at)
+            at += len(data)
+            end = offset + len(data)
+        self.size = (at + 7) & ~7
+        self.links, self.functions = self._links()
+        self.blocks = self._blocks()
+
+    def place(self, address):
+        """The place in the game's data of a ROM address (the chips' mirrors folded), or None."""
+        address = sonic_rom.canonical_address(address) if 0 <= address <= 0xFFFFFF else None
+        if address is None:
+            return None
+        index = bisect_right(self.starts, address) - 1
+        if index < 0 or address - self.starts[index] >= len(self.entries[index][4]):
+            return None
+        return self.places[index] + address - self.starts[index]
+
+    def _symbols(self, kinds):
+        for line in SYMBOLS.read_text(encoding="utf-8").splitlines():
+            match = re.match(rf"([0-9A-F]{{6}})\s+({kinds})\s+(\w+)", line)
+            if match:
+                yield int(match.group(1), 16), match.group(3)
+
+    def names(self):
+        """[(place, name)] of the tables the game asks for."""
+        asked = asked_names()
+        found = ((self.place(address), name) for address, name in self._symbols("data|table") if name in asked)
+        return sorted((place, name) for place, name in found if place is not None)
+
+    def read(self):
+        """The entries the game can come to: a table it asks for, one a link leads to, or one in a block with them."""
+        spans = sorted((place, index) for index, place in enumerate(self.places))
+        starts = [place for place, _ in spans]
+        piece = lambda place: spans[bisect_right(starts, place) - 1][1]
+        leads = {}
+        for place, target in self.links:
+            leads.setdefault(piece(place), set()).add(piece(target))
+        for first, last in self.blocks:
+            for index in range(first, last + 1):
+                leads.setdefault(index, set()).update(range(first, last + 1))
+        reached, left = set(), [piece(place) for place, _ in self.names()]
+        while left:
+            index = left.pop()
+            if index not in reached:
+                reached.add(index)
+                left += leads.get(index, ())
+        return [self.entries[index] for index in sorted(reached)]
+
+    def _lines(self):
+        """The lines of data_links.txt: (where, its words)."""
+        for number, line in enumerate(LINKS.read_text(encoding="ascii").splitlines(), 1):
+            words = line.split("#", 1)[0].split()
+            if words:
+                yield f"{LINKS.name}:{number}", words
+
+    def _blocks(self):
+        """[(first, last)] of the entries the game reads on from one into the next: they stay together."""
+        by_name = {entry[2]: index for index, entry in enumerate(self.entries)}
+        blocks = []
+        for where, words in self._lines():
+            if words[0] != "block":
+                continue
+            if len(words) == 3 and not self.whole and words[1] not in by_name and words[2] not in by_name:
+                continue
+            if len(words) != 3 or words[1] not in by_name or words[2] not in by_name:
+                raise SystemExit(f"{where}: not a block of two pieces")
+            first, last = by_name[words[1]], by_name[words[2]]
+            if first >= last or (blocks and first <= blocks[-1][1]):
+                raise SystemExit(f"{where}: {words[1]} to {words[2]} is out of order")
+            for index in range(first, last):
+                if self.starts[index] + len(self.entries[index][4]) != self.starts[index + 1]:
+                    raise SystemExit(f"{where}: {self.entries[index + 1][2]} does not follow {self.entries[index][2]}")
+            blocks.append((first, last))
+        return blocks
+
+    def _links(self):
+        by_name = {entry[2]: index for index, entry in enumerate(self.entries)}
+        code = {}
+        for address, name in self._symbols("func"):
+            code.setdefault(address, name)
+        links, functions = [], []
+        for where, words in self._lines():
+            if words[0] == "block":
+                continue
+            if not self.whole and words[1] not in by_name:
+                continue
+            if words[0] not in ("link", "upper", "function") or words[1] not in by_name:
+                raise SystemExit(f"{where}: {words[0]} {words[1]}: not a kind or a piece")
+            index = by_name[words[1]]
+            data = self.entries[index][4]
+            for run in words[2:]:
+                first, step, count = ([int(part, 0) for part in run.split(":")] + [4, 1])[:3]
+                for offset in range(first, first + step * count, step):
+                    value = int.from_bytes(data[offset:offset + 4], "little")
+                    place = self.places[index] + offset
+                    if value in NO_LINK:
+                        continue
+                    if words[0] == "function":
+                        if value not in code:
+                            raise SystemExit(f"{where}: {words[1]}+0x{offset:X} holds {value:06X}, no function")
+                        functions.append((place, code[value]))
+                        continue
+                    target = self.place(value + (UPPER_HALF if words[0] == "upper" else 0))
+                    if target is None:
+                        raise SystemExit(f"{where}: {words[1]}+0x{offset:X} holds {value:06X}, none of the data")
+                    links.append((place, target))
+        return sorted(links), sorted(functions)
+
+
+class WholeProgram(ProgramData):
+    whole = True
 
 
 def regions_from_entries(entries):
@@ -133,15 +294,33 @@ def regions_from_entries(entries):
     return regions
 
 
+def placed_entries(entries, program):
+    """[(kind, region, name, place, data, offset in the ROM set's region)]: the program's after the others."""
+    placed = [(*entry, entry[3]) for entry in entries if entry[1] != "program"]
+    placed += [(kind, region, name, place, data, offset)
+               for (kind, region, name, offset, data), place in zip(program.entries, program.places)]
+    return placed
+
+
 def write_pack(path, entries):
-    out = bytearray(MAGIC + struct.pack("<HHI", VERSION, 0, len(entries)))
-    for kind, region, name, offset, data in entries:
+    entries = read_entries(entries)
+    program = ProgramData(entries)
+    placed, names = placed_entries(entries, program), program.names()
+    out = bytearray(MAGIC + struct.pack("<HHIIIII", VERSION, 0, program.size, len(placed), len(names),
+                                        len(program.links), len(program.functions)))
+    for kind, region, name, offset, data, _ in placed:
         encoded = name.encode("ascii")
         size = data[0] if kind == KIND_FILL else len(data)
         if offset + size > REGION_SIZES[region]:
             raise SystemExit(f"{name}: {size} bytes at {offset:06X}, past the {region} region")
         out += struct.pack("<BBHII", kind, REGIONS[region], len(encoded), offset, size) + encoded
         out += bytes([data[1]]) if kind == KIND_FILL else data
+    for place, name in names:
+        out += struct.pack("<IH", place, len(name)) + name.encode("ascii")
+    for place, target in program.links:
+        out += struct.pack("<II", place, target)
+    for place, name in program.functions:
+        out += struct.pack("<IH", place, len(name)) + name.encode("ascii")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(out)
     return len(out)
@@ -165,10 +344,23 @@ def layout_text(name, entries):
              '#include "game/extract.h"',
              "",
              "const pack_piece pack_pieces[] = {"]
-    for kind, region, name, offset, data in entries:
+    entries = read_entries(entries)
+    program = ProgramData(entries)
+    placed, names = placed_entries(entries, program), program.names()
+    for kind, region, name, offset, data, source in placed:
         size, fill = data if kind == KIND_FILL else (len(data), 0)
-        lines.append(f'\t{{ {kind}, {REGIONS[region]}, 0x{fill:02X}, 0x{offset:06X}u, 0x{size:X}u, "{name}" }},')
-    lines += ["};", "", f"const uint32_t pack_piece_count = {len(entries)}u;", ""]
+        lines.append(f'\t{{ {kind}, {REGIONS[region]}, 0x{fill:02X}, 0x{source:06X}u, 0x{offset:06X}u, 0x{size:X}u, "{name}" }},')
+    lines += ["};", "", f"const uint32_t pack_piece_count = {len(placed)}u;",
+              f"const uint32_t pack_program_size = 0x{program.size:X}u;", "",
+              "/* the program's data by name: the tables, */", "const pack_name pack_names[] = {"]
+    lines += [f'\t{{ 0x{place:05X}u, "{name}" }},' for place, name in names]
+    lines += ["};", "", f"const uint32_t pack_name_count = {len(names)}u;", "",
+              "/* the places that lead to others, */", "const pack_link pack_links[] = {"]
+    lines += [f"\t{{ 0x{place:05X}u, 0x{target:05X}u }}," for place, target in program.links]
+    lines += ["};", "", f"const uint32_t pack_link_count = {len(program.links)}u;", "",
+              "/* and the ones that hold a function */", "const pack_name pack_functions[] = {"]
+    lines += [f'\t{{ 0x{place:05X}u, "{name}" }},' for place, name in program.functions]
+    lines += ["};", "", f"const uint32_t pack_function_count = {len(program.functions)}u;", ""]
     return "\n".join(lines)
 
 
@@ -230,6 +422,8 @@ def main():
         path = Path(arguments[1]) if len(arguments) > 1 else ROOT / "runtime" / "src" / "pack_layout.c"
         entries = pack_entries(manifest)
         write_layout(path, entries)
+        (path.parent / "synth_designs.c").write_text(fm_samples.designs_c(ROOT / "tools" / "fm_designs.json"),
+                                                     encoding="ascii")
         print(f"  {path}  ({len(entries)} pieces)")
         return 0
     path = Path(arguments[0]) if arguments else ROOT / "build" / "bin" / "segasonic.assets"

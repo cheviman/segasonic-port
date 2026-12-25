@@ -5,9 +5,8 @@
 # (game mode 7) inside the event. A poke at frame N acts on the game code of frame N + 1.
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 09
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0x9
 3500  press start1
 3600  roll 1 -8 -8
 3600  press button1
@@ -23,5 +22,5 @@
 4322  press button1
 4460  roll 1 4 4
 4460  press button1
-4560  poke 20E590 00
+4560  set player_statuses[0] = 0x0
 4900  end

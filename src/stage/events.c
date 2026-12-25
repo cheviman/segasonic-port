@@ -3,1140 +3,922 @@
  *    Description: the scripted game modes run_game_mode jumps into and what they spawn: platforms, rocks, lightning, message boxes, the escape alarm and countdown
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-10-2026
+ *    Modified:    23-12-2026
  *    Author:      Sebastian Toyos
  *
- *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
- *    tools/decompile.py, with the names of symbols.txt.
+ *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
  */
 #include "game.h"
 
-/* Stage 0xB's escape alarm: on its first frame sets bit 0x4000 in the NBG0-3 and bitmap blend words (and
-   in escape_alarm_stray_flags, which nothing reads), colour offsets red 0, blue and green 0x40; then
-   every 2 frames blue and green swing between 0x28 and 0x3F, sound 0x19 at each end. Removed when
+#define ROCK_AT_REST 0x400u    /* object->flags of a falling rock: it lies still */
+#define GEYSER_STARTED 0x4u    /* object->flags of the geyser's top */
+
+/* Stage 11's escape alarm: on its first frame blends the four tilemap layers and the bitmap layer (and sets the same bit
+   in escape_alarm_stray_flags, which nothing reads), colour offsets red 0, blue and green 64; then
+   every 2 frames blue and green swing between 40 and 63, a sound at each end. Removed when
    escape_seconds is 0. */
 void escape_alarm_flash(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (escape_seconds == 0u)
+	if (game->escape_seconds == 0u)
 	{
 		delete_current_object();
 		return;
 	}
-	if (OBJECT(current_object)->escape_alarm_flash.started == 0u)
+	if (current_object->escape_alarm_flash.started == 0u)
 	{
-		mixer_nbg0_blend |= 0x4000u;
-		mixer_nbg1_blend |= 0x4000u;
-		mixer_nbg2_blend |= 0x4000u;
-		mixer_nbg3_blend |= 0x4000u;
-		mixer_bitmap_blend |= 0x4000u;
-		escape_alarm_stray_flags |= 0x4000u;
-		color_offset_red = 0u;
-		color_offset_blue = 0x40u;
-		color_offset_green = 0x40u;
-		OBJECT(current_object)->escape_alarm_flash.counting_up = 0u;
-		OBJECT(current_object)->escape_alarm_flash.step_timer = 0;
-		OBJECT(current_object)->escape_alarm_flash.started++;
+		game->mixer_ground_layer_blend |= MIXER_LAYER_BLENDED;
+		game->mixer_middle_layer_blend |= MIXER_LAYER_BLENDED;
+		game->mixer_front_layer_blend |= MIXER_LAYER_BLENDED;
+		game->mixer_far_layer_blend |= MIXER_LAYER_BLENDED;
+		game->mixer_bitmap_blend |= MIXER_LAYER_BLENDED;
+		game->escape_alarm_stray_flags |= MIXER_LAYER_BLENDED;
+		game->color_offset_red = 0u;
+		game->color_offset_blue = 64u;
+		game->color_offset_green = 64u;
+		current_object->escape_alarm_flash.counting_up = 0u;
+		current_object->escape_alarm_flash.step_timer = 0;
+		current_object->escape_alarm_flash.started++;
 	}
-	OBJECT(current_object)->escape_alarm_flash.step_timer++;
-	if (OBJECT(current_object)->escape_alarm_flash.step_timer < 2)
+	current_object->escape_alarm_flash.step_timer++;
+	if (current_object->escape_alarm_flash.step_timer < 2)
 		return;
-	OBJECT(current_object)->escape_alarm_flash.step_timer = 0;
-	if (OBJECT(current_object)->escape_alarm_flash.counting_up != 0u)
+	current_object->escape_alarm_flash.step_timer = 0;
+	if (current_object->escape_alarm_flash.counting_up != 0u)
 	{
-		color_offset_blue++;
-		color_offset_green++;
-		if (color_offset_blue == 0x3Fu)
+		game->color_offset_blue++;
+		game->color_offset_green++;
+		if (game->color_offset_blue == 63u)
 		{
-			OBJECT(current_object)->escape_alarm_flash.counting_up = 0u;
-			sound_id = 0x19u;
-			play_sound(sound_id, &ignored, &ignored_2);
+			current_object->escape_alarm_flash.counting_up = 0u;
+			play_sound(SOUND_ALARM);
 		}
 	}
 	else
 	{
-		color_offset_blue--;
-		color_offset_green--;
-		if (color_offset_blue == 0x28u)
+		game->color_offset_blue--;
+		game->color_offset_green--;
+		if (game->color_offset_blue == 40u)
 		{
-			OBJECT(current_object)->escape_alarm_flash.counting_up = 1u;
-			sound_id = 0x19u;
-			play_sound(sound_id, &ignored, &ignored_2);
+			current_object->escape_alarm_flash.counting_up = 1u;
+			play_sound(SOUND_ALARM);
 		}
 	}
 }
 
-/* Game mode 0x0F step 0 (nothing sets that mode): scene_timer 0, scroll_mode 0 at speed 3
-   (scroll_speed_low), scene_step + 1. */
-void event_0f_start(void)
+/* The messages mode, step 0 (nothing sets that mode): the scroll at speed 3. */
+void messages_mode_start(void)
 {
-	scene_timer = 0;
-	scroll_mode = 0u;
-	scroll_speed_low = 3;
-	scene_step++;
+	game->scene_timer = 0;
+	game->scroll_mode = SCROLL_AT_SPEED;
+	game->scroll_speed = 3;
+	game->scene_step++;
 }
 
-/* Game mode 0x0F step 1: scene_timer + 1; from 0x3C the scroll stops (scroll_mode 1); at 0x78
-   event_0f_message_cursor = event_0f_messages, step 2 and scene_timer 0. */
-void event_0f_stop_scroll(void)
+/* The messages mode, step 1: from frame 60 the scroll stops; at 120 the messages start. */
+void messages_mode_stop_scroll(void)
 {
-	scene_timer++;
-	if (scene_timer >= 0x3C)
-		scroll_mode = 1u;
-	if (scene_timer >= 0x78)
+	game->scene_timer++;
+	if (game->scene_timer >= 60)
+		game->scroll_mode = SCROLL_STOPPED;
+	if (game->scene_timer >= 120)
 	{
-		scene_timer = 0;
-		event_0f_message_cursor = event_0f_messages_ADDRESS;
-		scene_step++;
+		game->scene_timer = 0;
+		game->messages_mode_next = messages_mode_list_data;
+		game->scene_step++;
 	}
 }
 
-/* Game mode 0x0F step 2: scene_timer + 1, and the next event_0f_messages record whose time has come
-   opens a message box (spawn_message_box with its x, y, kind and frames); at 0x258 scroll_mode 0 at
-   speed 5 and game mode 3. Nothing sets game mode 0x0F. */
-void event_0f_show_messages(uint32_t *p_frames, uint32_t *p_box)
+/* The messages mode, step 2: the next of messages_mode_list whose time has come opens a message box; at frame
+   600 the scroll goes on at speed 5 and the stage plays again. */
+void messages_mode_show(void)
 {
-	uint16_t frames = (uint16_t)*p_frames;
-	uint16_t kind = 0, screen_x = 0, screen_y = 0;
-	uint32_t cursor = 0;
-	uint16_t show_time = 0;
+	const struct messages_mode_entry *message = NULL;
 
-	scene_timer++;
-	cursor = event_0f_message_cursor;
-	show_time = EVENT_0F_MESSAGE(cursor)->show_time;
-	cursor += 2u;
-	if ((int16_t)show_time <= scene_timer)
+	game->scene_timer++;
+	message = game->messages_mode_next;
+	if (message->show_time <= game->scene_timer)
 	{
-		screen_x = EVENT_0F_MESSAGE(cursor - 0x2u)->screen_x;
-		cursor += 2u;
-		screen_y = EVENT_0F_MESSAGE(cursor - 0x4u)->screen_y;
-		cursor += 2u;
-		kind = EVENT_0F_MESSAGE(cursor - 0x6u)->kind;
-		cursor += 2u;
-		frames = EVENT_0F_MESSAGE(cursor - 0x8u)->frames;
-		event_0f_message_cursor = cursor + 2u;
-		*p_box = spawn_message_box(screen_x, screen_y, kind, frames, *p_box);
+		game->messages_mode_next = message + 1;
+		spawn_message_box(message->screen_x, message->screen_y, message->kind, message->frames);
 	}
-	if (scene_timer >= 0x258)
+	if (game->scene_timer >= 600)
 	{
-		scroll_mode = 0u;
-		scroll_speed_low = 5;
-		game_mode = 3u;
+		game->scroll_mode = SCROLL_AT_SPEED;
+		game->scroll_speed = 5;
+		game->game_mode = GAME_MODE_PLAY;
 	}
-	*p_frames = (*p_frames & 0xFFFF0000u) | frames;
 }
 
-/* Unused: falling_rock_count rocks from falling_rocks: x, y, z, speed x and y (<< 12) and an animation
-   each, palette 0x8240, sprite_flags 0x1000, animation speed 4, handler falling_rock_bounce; stops when
-   no object is free. */
-void spawn_falling_rocks(uint32_t object)
+/* Unused: falling_rock_count rocks from falling_rocks, each at its place with its speeds and animation,
+   falling_rock_bounce its handler; stops when no object is free. */
+void spawn_falling_rocks(void)
 {
-	uint32_t free_count = 0, rock_record = 0, rocks_left = 0;
+	const struct falling_rock *rocks = falling_rocks_data;
+	struct object *rock = NULL;
+	uint32_t i = 0;
 
-	rocks_left = falling_rock_count;
-	rock_record = falling_rocks_ADDRESS;
-	do
+	for (i = 0; i < falling_rock_count; i++)
 	{
-		allocate_object_outside_loop(&free_count, &object);
-		if (free_count == 0u)
+		rock = allocate_object_outside_loop();
+		if (rock == NULL)
 			break;
-		OBJECT(object)->x_int = FALLING_ROCK(rock_record)->x;
-		OBJECT(object)->x_fraction = 0u;
-		rock_record += 2u;
-		OBJECT(object)->y_int = FALLING_ROCK(rock_record - 0x2u)->y;
-		OBJECT(object)->y_fraction = 0u;
-		rock_record += 2u;
-		OBJECT(object)->z_int = FALLING_ROCK(rock_record - 0x4u)->z;
-		OBJECT(object)->z_fraction = 0u;
-		OBJECT(object)->sprite_flags = 0x1000u;
-		OBJECT(object)->sprite_palette = 0x8240u;
-		OBJECT(object)->sprite_offset_x = 0;
-		OBJECT(object)->sprite_offset_y = 0;
-		OBJECT(object)->flags = 0u;
-		OBJECT(object)->handler = falling_rock_bounce_ADDRESS;
-		rock_record += 2u;
-		OBJECT(object)->speed_x = (uint32_t)FALLING_ROCK(rock_record - 0x6u)->speed_x << 12;
-		rock_record += 2u;
-		OBJECT(object)->speed_y = (uint32_t)FALLING_ROCK(rock_record - 0x8u)->speed_y << 12;
-		OBJECT(object)->speed_z = 0;
-		OBJECT(object)->animation_frame = 0u;
-		OBJECT(object)->animation_speed = 4u;
-		OBJECT(object)->animation_timer = 0;
-		rock_record += 2u;
-		OBJECT(object)->animation = FALLING_ROCK(rock_record - 0xAu)->animation;
-		rock_record += 4u;
-		rocks_left--;
-	} while (rocks_left != 0u);
+		rock->x_int = rocks[i].x;
+		rock->x_fraction = 0u;
+		rock->y_int = rocks[i].y;
+		rock->y_fraction = 0u;
+		rock->z_int = rocks[i].z;
+		rock->z_fraction = 0u;
+		rock->sprite_flags = 0x1000u;
+		rock->sprite_palette = 0x8240u;
+		rock->sprite_offset_x = 0;
+		rock->sprite_offset_y = 0;
+		rock->flags = 0u;
+		rock->handler = falling_rock_bounce;
+		rock->speed_x = (uint32_t)rocks[i].speed_x << 12;
+		rock->speed_y = (uint32_t)rocks[i].speed_y << 12;
+		rock->speed_z = 0;
+		rock->animation_frame = 0u;
+		rock->animation_speed = 4;
+		rock->animation_timer = 0;
+		rock->animation = data_link(rocks[i].animation);
+	}
+}
+
+/* Draws the rock, or removes it once check_left_screen sees it leave. */
+static void draw_rock_until_it_leaves(void)
+{
+	project_object();
+	if (!check_left_screen())
+		queue_sprite();
+	else
+		delete_current_object();
 }
 
 /* Unused: a rock from spawn_falling_rocks: moves by speed_x/speed_y and falls (gravity 0x6000,
-   find_floor), bouncing off its floor at half the speed while that is over 0x20000, then lies still
-   (flag 0x400); animated while it moves and drawn (queue_sprite) until check_left_screen sees it leave. */
+   find_floor), bouncing off its floor at half the speed while that is over 0x20000, then lies still;
+   animated while it moves and drawn until it leaves the screen. */
 void falling_rock_bounce(void)
 {
-	uint32_t bounce_speed = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0, off_screen = 0;
+	int32_t bounce_speed = 0;
 
-	if ((OBJECT(current_object)->flags & 0x400u) != 0u)
+	if ((current_object->flags & ROCK_AT_REST) != 0u)
 	{
-		project_object(&ignored, &ignored_2);
-		off_screen = check_left_screen();
-		if (off_screen == 0u)
-		{
-			ignored_2 = queue_sprite(ignored_2);
-			return;
-		}
-		delete_current_object();
+		draw_rock_until_it_leaves();
 		return;
 	}
-	OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-	OBJECT(current_object)->speed_z += 0x6000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	if (OBJECT(current_object)->z_int < OBJECT(current_object)->floor_z_int)
+	current_object->x += current_object->speed_x;
+	current_object->y += current_object->speed_y;
+	current_object->speed_z += 0x6000;
+	current_object->z += current_object->speed_z;
+	find_floor();
+	if (current_object->z_int >= current_object->floor_z_int)
 	{
-		animate(&ignored_2, &ignored_6, &ignored_7);
-		project_object(&ignored, &ignored_2);
-		off_screen = check_left_screen();
-		if (off_screen == 0u)
-		{
-			ignored_2 = queue_sprite(ignored_2);
-			return;
-		}
-		delete_current_object();
-		return;
-	}
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	bounce_speed = (int32_t)OBJECT(current_object)->speed_z >> 1;
-	if ((int32_t)bounce_speed > 0x20000)
-	{
-		OBJECT(current_object)->speed_z = 0u - bounce_speed;
-		animate(&ignored_2, &ignored_6, &ignored_7);
-		project_object(&ignored, &ignored_2);
-		off_screen = check_left_screen();
-		if (off_screen == 0u)
-		{
-			ignored_2 = queue_sprite(ignored_2);
-			return;
-		}
-		delete_current_object();
-		return;
-	}
-	OBJECT(current_object)->flags |= 0x400u;
-	animate(&ignored_2, &ignored_6, &ignored_7);
-	project_object(&ignored, &ignored_2);
-	off_screen = check_left_screen();
-	if (off_screen == 0u)
-	{
-		ignored_2 = queue_sprite(ignored_2);
-		return;
-	}
-	delete_current_object();
-}
-
-/* Game mode 0x0C step 0: scene_timer 0x3C, the rollers behind the door (spawn_door_rollers), scene_step
-   + 1, scroll_mode 0 at scroll_speed 2. */
-void event_0c_start(uint32_t *p_block_offset, uint32_t *p_slope_height, uint32_t *p_object)
-{
-	scene_timer = 0x3C;
-	spawn_door_rollers(p_block_offset, p_slope_height, p_object);
-	scene_step++;
-	scroll_mode = 0u;
-	scroll_speed = 2u;
-}
-
-/* Game mode 0x0C step 1: the scroll stops (scroll_mode 1) once scene_timer is down to 0x1E; at 0x3C, its
-   first frame, camera_shake_active and sound 0xF; when scene_timer runs out, step 2 with scene_timer
-   0x3C. */
-uint32_t event_0c_first_quake(uint32_t write_index_address)
-{
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0;
-	uint16_t time_left = 0;
-
-	if (scene_timer <= 0x1E)
-		scroll_mode = 1u;
-	if ((uint16_t)scene_timer == 0x3Cu)
-	{
-		camera_shake_active = 1u;
-		sound_id = 0xFu;
-		play_sound(sound_id, &ignored, &write_index_address);
-	}
-	time_left = scene_timer;
-	scene_timer = time_left - 1u;
-	if ((int16_t)time_left <= 1)
-	{
-		scene_step++;
-		scene_timer = 0x3C;
-	}
-	return write_index_address;
-}
-
-/* Game mode 0x0C step 2: camera_shake_active and sound 0xF at scene_timer 0x3C (its first frame),
-   spawn_walls every frame; when scene_timer runs out, step 3 with scene_timer 0xA and sound 0xA. */
-void event_0c_second_quake(uint32_t *p_part_size, uint32_t *p_point_y, uint32_t *p_z, uint32_t *p_wall)
-{
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	uint16_t time_left = 0;
-
-	if ((uint16_t)scene_timer == 0x3Cu)
-	{
-		camera_shake_active = 1u;
-		sound_id = 0xFu;
-		play_sound(sound_id, &ignored, p_part_size);
-	}
-	spawn_walls(&ignored, p_part_size, &ignored_2, p_point_y, p_z, p_wall);
-	time_left = scene_timer;
-	scene_timer = time_left - 1u;
-	if ((int16_t)time_left > 1)
-	{
-		return;
-	}
-	scene_step++;
-	scene_timer = 0xA;
-	sound_id = 0xAu;
-	play_sound(sound_id, &ignored, p_part_size);
-}
-
-/* Game mode 0x0C step 3: when scene_timer runs out (0xA frames), game mode 3 and scroll_mode 7
-   (following the players). */
-void event_0c_finish(void)
-{
-	uint16_t time_left = 0;
-
-	time_left = scene_timer;
-	scene_timer = time_left - 1u;
-	if ((int16_t)time_left <= 1)
-	{
-		game_mode = 3u;
-		scroll_mode = 7u;
-	}
-}
-
-/* Stage 5's end, by scene_step: 0-1 the stage frame with goal_unlocked set until check_stage_clear moves
-   to game mode 0x17 (kept at 0x0A); 2 run_stage_05_switch to stage 0 and its stone platform, 0xB4
-   frames; 3 Eggman's booth and a message box; 4 a 0x3C-frame quake; 5 the geyser and the rocks; 6-7
-   update_stage_00_exit_scene, then game mode 2. */
-void update_stage_05_event(uint32_t position, uint32_t speed, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
-{
-	uint8_t sound_id = 0, spawned = 0;
-	uint16_t kind = 0, screen_x = 0, screen_y = 0;
-	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, piece_record = 0, scroll_y = 0;
-
-	spawned = (uint8_t)(scene_step * 3u);
-	switch (scene_step)
-	{
-	case 0:
-	case 8:
-		scene_timer = 0;
-		unused_stage_05_event_long = 0u;
-		scene_step++;
-		update_player_summary(&speed, p_count, &ignored, &object);
-		update_scroll(&position, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
-		update_stage_tile_layers(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
-		check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-		check_walls(ignored_3);
-		check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-		goal_unlocked = 0xFFu;
-		check_stage_clear(p_count, p_list_cursor, &ignored_5);
-		if (game_mode != 0x17u)
-		{
-			return;
-		}
-		game_mode = 0xAu;
-		scene_step++;
-		scene_timer = 0;
-		goal_scroll_position = 0xFFFFu;
-		return;
-	case 1:
-		update_player_summary(&speed, p_count, &ignored, &object);
-		update_scroll(&position, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
-		update_stage_tile_layers(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
-		check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-		check_walls(ignored_3);
-		check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-		goal_unlocked = 0xFFu;
-		check_stage_clear(p_count, p_list_cursor, &ignored_5);
-		if (game_mode != 0x17u)
-		{
-			return;
-		}
-		game_mode = 0xAu;
-		scene_step++;
-		scene_timer = 0;
-		goal_scroll_position = 0xFFFFu;
-		return;
-	case 2:
-		if (stage_05_switch_step < 0)
-		{
-			find_nearby_floor_blocks(&ignored_3, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored, &ignored_5);
-			check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-			check_walls(ignored_3);
-			check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-			scene_timer++;
-			if (scene_timer < 0xB4)
-			{
-				return;
-			}
-			scene_step++;
-			scene_timer = 0;
-			stage_init_flags &= ~0x20u;
-			return;
-		}
-		run_stage_05_switch(speed, &position, p_speed_value, &object);
-		if ((uint8_t)stage_05_switch_step == 2u)
-		{
-			allocate_object_outside_loop(&free_count, &object);
-			if (free_count != 0u)
-				OBJECT(object)->handler = stage_00_platform_start_ADDRESS;
-		}
-		if (stage_05_switch_step >= 0)
-		{
-			find_nearby_floor_blocks(&ignored_3, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored, &ignored_5);
-			check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-			check_walls(ignored_3);
-			check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-			scene_timer++;
-			if (scene_timer < 0xB4)
-			{
-				return;
-			}
-			scene_step++;
-			scene_timer = 0;
-			stage_init_flags &= ~0x20u;
-			return;
-		}
-		load_stage_map_pointers(&ignored_3, &ignored);
-		find_nearby_floor_blocks(&ignored_3, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored, &ignored_5);
-		check_hits(&ignored_3, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-		check_walls(ignored_3);
-		check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-		scene_timer++;
-		if (scene_timer < 0xB4)
-		{
-			return;
-		}
-		scene_step++;
-		scene_timer = 0;
-		stage_init_flags &= ~0x20u;
-		return;
-	case 3:
-		if ((uint16_t)scene_timer == 0u)
-			spawn_eggman_booth(spawned, 0u, speed, &position, &object);
-		if ((uint16_t)scene_timer == 0xAu)
-		{
-			kind = 0x10u;
-			*p_count = (*p_count & ~0xFFFFu) | 0xB4u;
-			screen_y = 0x50u;
-			stage_05_event_show_message(position, screen_y, kind, object, p_speed_value, p_count, p_cycle, p_list_cursor);
-			return;
-		}
-		stage_05_event_step_3_frame(position, object, p_speed_value, p_count, p_cycle, p_list_cursor);
-		return;
-	case 4:
-		camera_shake_active = 1u;
-		camera_shake_length = 0x200u;
-		camera_shake_wave = 0x200u;
-		scroll_y = update_camera_with_shake();
-		update_scroll(&scroll_y, &speed, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
-		update_stage_tile_layers(&ignored_3, &scroll_y, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, &ignored, &object);
-		check_hits(&ignored_3, &scroll_y, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-		check_walls(ignored_3);
-		check_platforms(&ignored_3, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_list_cursor, &ignored_5);
-		if ((uint16_t)scene_timer == 1u || (uint16_t)scene_timer == 0x3Bu)
-		{
-			sound_id = 0xFu;
-			play_sound(sound_id, &ignored_3, &ignored_6);
-		}
-		scene_timer++;
-		if (scene_timer < 0x3C)
-		{
-			return;
-		}
-		scene_step++;
-		return;
-	case 5:
-		allocate_object_outside_loop(&free_count, &object);
-		if (free_count != 0u)
-		{
-			OBJECT(object)->flags = 0u;
-			OBJECT(object)->handler = stage_00_geyser_rise_ADDRESS;
-			stage_00_geyser = object;
-		}
-		*p_list_cursor = LINKED(WORK_RAM, stage_00_platform);
-		screen_x = (uint16_t)OBJECT(*p_list_cursor)->screen_x;
-		r14 = (r14 & ~0xFFFFu) | (uint16_t)OBJECT(*p_list_cursor)->screen_y;
-		*p_count = stage_00_rock_count;
-		piece_record = stage_00_rock_pieces_ADDRESS;
-		do
-		{
-			allocate_object_outside_loop(&free_count, &object);
-			if (free_count == 0u)
-			{
-				scene_timer = 0;
-				sound_id = 6u;
-				play_sound(sound_id, &ignored_3, &ignored_6);
-				scene_step++;
-				return;
-			}
-			OBJECT(object)->sprite_flags = ROCK_DEBRIS_PIECE(piece_record)->sprite_flags;
-			OBJECT(object)->screen_x = screen_x;
-			piece_record += 2u;
-			OBJECT(object)->screen_x += ROCK_DEBRIS_PIECE(piece_record - 0x2u)->offset_x;
-			OBJECT(object)->screen_y = r14;
-			piece_record += 2u;
-			OBJECT(object)->screen_y += ROCK_DEBRIS_PIECE(piece_record - 0x4u)->offset_y;
-			piece_record += 2u;
-			OBJECT(object)->speed_x_fraction = ROCK_DEBRIS_PIECE(piece_record - 0x6u)->speed_x;
-			piece_record += 2u;
-			OBJECT(object)->speed_y_fraction = ROCK_DEBRIS_PIECE(piece_record - 0x8u)->speed_y;
-			piece_record += 2u;
-			OBJECT(object)->animation = rock_debris_animations_ADDRESS + ROCK_DEBRIS_PIECE(piece_record - 0xAu)->animation_offset;
-			OBJECT(object)->sprite_palette = 0x8240u;
-			OBJECT(object)->projected_x = (uint32_t)OBJECT(object)->screen_x << 4;
-			OBJECT(object)->projected_y_fraction = (uint32_t)OBJECT(object)->screen_y << 4;
-			OBJECT(object)->animation_frame = 0u;
-			OBJECT(object)->animation_speed = 4u;
-			OBJECT(object)->animation_timer = 0;
-			OBJECT(object)->flags = 0u;
-			OBJECT(object)->sprite_scale = 0x100u;
-			OBJECT(object)->handler = rock_debris_fly_ADDRESS;
-			(*p_count)--;
-			piece_record += 2u;
-		} while (*p_count != 0u);
-		scene_timer = 0;
-		sound_id = 6u;
-		play_sound(sound_id, &ignored_3, &ignored_6);
-		scene_step++;
-		return;
-	case 6:
-		scene_timer++;
-		if (scene_timer >= 0x1E)
-			update_stage_00_exit_scene(object, p_speed_value, p_list_cursor);
-		if ((uint16_t)scene_timer == 5u)
-			sound_id = 6u;
+		current_object->z = current_object->floor_z;
+		bounce_speed = current_object->speed_z >> 1;
+		if (bounce_speed > 0x20000)
+			current_object->speed_z = -bounce_speed;
 		else
-		{
-			if ((uint16_t)scene_timer != 0x30u)
-			{
-				if (scene_timer < 0x186)
-				{
-					return;
-				}
-				scene_step++;
-				scene_timer = 0;
-				return;
-			}
-			sound_id = 6u;
-		}
-		play_sound(sound_id, &ignored_3, &ignored_6);
-		if (scene_timer < 0x186)
-		{
-			return;
-		}
-		scene_step++;
-		scene_timer = 0;
-		return;
-	case 7:
-		update_stage_00_exit_scene(object, p_speed_value, p_list_cursor);
-		scene_timer++;
-		if (scene_timer < 0x12C)
-		{
-			return;
-		}
-		game_mode = 2u;
-		return;
-	default:
-		invalid_jump(0x9493Cu + scene_step * 3u);
+			current_object->flags |= ROCK_AT_REST;
 	}
+	animate();
+	draw_rock_until_it_leaves();
 }
 
-/* Unused: like step 3's message, with message box kind 0x11 (sprite 0x65E8) at y 0x40 for 0x78 frames. */
-void stage_05_event_show_message_11(uint32_t part_size, uint32_t box)
+/* Stage 4's quakes, step 0: 60 frames, the rollers behind the door, the scroll at speed 2. */
+void stage_04_quakes_start(void)
 {
-	uint16_t kind = 0, screen_y = 0;
-	uint32_t frames = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	kind = 0x11u;
-	frames = 0x78u;
-	screen_y = 0x40u;
-	stage_05_event_show_message(part_size, screen_y, kind, box, &ignored, &frames, &ignored_2, &ignored_3);
+	game->scene_timer = 60;
+	spawn_door_rollers();
+	game->scene_step++;
+	game->scroll_mode = SCROLL_AT_SPEED;
+	game->scroll_speed = 2u;
 }
 
-/* Unused: the same with message box kind 0x12 (sprite 0x65F0) at y 0x40 for 0x1E frames. */
-void stage_05_event_show_message_12(uint32_t part_size, uint32_t box)
+/* Stage 4's quakes, step 1: a quake heard from the first frame; the scroll stops with 30 frames
+   left; then the second quake, 60 frames. */
+void stage_04_first_quake(void)
 {
-	uint16_t kind = 0, screen_y = 0;
-	uint32_t frames = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	kind = 0x12u;
-	frames = 0x1Eu;
-	screen_y = 0x40u;
-	stage_05_event_show_message(part_size, screen_y, kind, box, &ignored, &frames, &ignored_2, &ignored_3);
-}
-
-/* update_stage_05_event's step 3 at scene_timer 0xA: spawn_message_box(0xA0, screen_y, kind, frames) and
-   sound 0x70, then stage_05_event_step_3_frame. */
-void stage_05_event_show_message(uint32_t part_size, uint16_t screen_y, uint16_t kind, uint32_t box, uint32_t *p_sag, uint32_t *p_frames, uint32_t *p_z, uint32_t *p_platform)
-{
-	uint32_t sag = *p_sag;
-	uint8_t sound_id = 0;
-	uint16_t screen_x = 0;
-	uint32_t ignored = 0;
-
-	screen_x = 0xA0u;
-	box = spawn_message_box(screen_x, screen_y, kind, (uint16_t)*p_frames, box);
-	sound_id = 0x70u;
-	play_sound(sound_id, &ignored, &part_size);
-	stage_05_event_step_3_frame(part_size, box, &sag, p_frames, p_z, p_platform);
-	*p_sag = (*p_sag & 0xFFFF0000u) | (sag & 0xFFFFu);
-}
-
-/* A frame of update_stage_05_event's step 3: spawn_walls and the contact checks (check_hits,
-   check_walls, check_platforms); scene_timer + 1, and at 0xA0 the next step with scene_timer 0. */
-void stage_05_event_step_3_frame(uint32_t part_size, uint32_t wall, uint32_t *p_sag, uint32_t *p_point_y, uint32_t *p_z, uint32_t *p_platform)
-{
-	uint32_t sag = *p_sag;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
-
-	spawn_walls(&ignored, &part_size, &ignored_2, p_point_y, p_z, &wall);
-	check_hits(&ignored, &part_size, &ignored_3, &sag, &ignored_2, p_point_y, &ignored_4);
-	check_walls(ignored);
-	check_platforms(&ignored, &ignored_5, &ignored_3, &sag, &ignored_2, p_point_y, p_z, p_platform, &ignored_4);
-	scene_timer++;
-	if (scene_timer >= 0xA0)
+	if (game->scene_timer <= 30)
+		game->scroll_mode = SCROLL_STOPPED;
+	if (game->scene_timer == 60)
 	{
-		scene_step++;
-		scene_timer = 0;
+		game->camera_shake_active = 1u;
+		play_sound(SOUND_EARTHQUAKE);
 	}
-	*p_sag = (*p_sag & 0xFFFF0000u) | (sag & 0xFFFFu);
+	if (game->scene_timer-- <= 1)
+	{
+		game->scene_step++;
+		game->scene_timer = 60;
+	}
 }
 
-/* Waits while stage_05_switch_step is 2, then sets up the stone platform: sprite 0x6FF8, palette 0x9040,
-   sprite_flags 0x1000, at x 0x185, y 0x1545, z 0 (project_object); stage_00_platform = it, handler
+/* Stage 4's quakes, step 2: a second quake, the walls spawning; then 10 frames and a sound. */
+void stage_04_second_quake(void)
+{
+	if (game->scene_timer == 60)
+	{
+		game->camera_shake_active = 1u;
+		play_sound(SOUND_EARTHQUAKE);
+	}
+	spawn_walls();
+	if (game->scene_timer-- <= 1)
+	{
+		game->scene_step++;
+		game->scene_timer = 10;
+		play_sound(SOUND_BLAST);
+	}
+}
+
+/* Stage 4's quakes, step 3: when the timer runs out the stage plays again, the scroll following the
+   players. */
+void stage_04_quakes_finish(void)
+{
+	if (game->scene_timer-- <= 1)
+	{
+		game->game_mode = GAME_MODE_PLAY;
+		game->scroll_mode = SCROLL_FOLLOW_PLAYERS;
+	}
+}
+
+/* Step 5: the geyser, and the stone platform bursting into stage_00_rock_count pieces. */
+static void burst_stage_00_platform(void)
+{
+	struct object *geyser = NULL, *piece = NULL;
+	const struct object *platform = NULL;
+	const struct rock_debris_piece *pieces = stage_00_rock_pieces_data;
+	uint16_t screen_x = 0, screen_y = 0;
+	uint32_t i = 0;
+
+	geyser = allocate_object_outside_loop();
+	if (geyser != NULL)
+	{
+		geyser->flags = 0u;
+		geyser->handler = stage_00_geyser_rise;
+		game->stage_00_geyser = geyser;
+	}
+	platform = object_or_first(game->stage_00_platform);
+	screen_x = platform->screen_x;
+	screen_y = platform->screen_y;
+	for (i = 0; i < stage_00_rock_count; i++)
+	{
+		piece = allocate_object_outside_loop();
+		if (piece == NULL)
+			break;
+		piece->sprite_flags = pieces[i].sprite_flags;
+		piece->screen_x = screen_x + pieces[i].offset_x;
+		piece->screen_y = screen_y + pieces[i].offset_y;
+		piece->rock_debris.speed_x_16 = pieces[i].speed_x;
+		piece->rock_debris.speed_y_16 = pieces[i].speed_y;
+		piece->animation = record_at(rock_debris_animations_data, pieces[i].animation_offset);
+		piece->sprite_palette = 0x8240u;
+		piece->rock_debris.x_16 = (uint32_t)piece->screen_x << 4;
+		piece->rock_debris.y_16 = (uint32_t)piece->screen_y << 4;
+		piece->animation_frame = 0u;
+		piece->animation_speed = 4;
+		piece->animation_timer = 0;
+		piece->flags = 0u;
+		piece->sprite_scale = 0x100;
+		piece->handler = rock_debris_fly;
+	}
+}
+
+/* update_stage_05_event's scene_step */
+enum stage_05_end
+{
+	STAGE_05_END_START,
+	STAGE_05_END_CLEAR,
+	STAGE_05_END_SWITCH,
+	STAGE_05_END_BOOTH,
+	STAGE_05_END_QUAKE,
+	STAGE_05_END_BURST,
+	STAGE_05_END_EXIT,
+	STAGE_05_END_LEAVE,
+	STAGE_05_END_START_2,
+};
+
+/* The stage played with goal_unlocked set until check_stage_clear ends it, which starts the switch. */
+static void play_stage_05_until_clear(void)
+{
+	uint32_t speed = 0;
+
+	update_player_summary(&speed);
+	scroll_stage(speed);
+	check_hits();
+	check_walls();
+	check_platforms();
+	game->goal_unlocked = 0xFFu;
+	check_stage_clear();
+	if (game->game_mode == GAME_MODE_STAGE_CLEAR)
+	{
+		game->game_mode = GAME_MODE_STAGE_05_SWITCH;
+		game->scene_step++;
+		game->scene_timer = 0;
+		game->goal_scroll_position = 0xFFFFu;
+	}
+}
+
+/* The switch to stage 0 and its stone platform, 180 frames. */
+static void switch_stage_05_to_stage_00(void)
+{
+	struct object *platform = NULL;
+
+	if (game->stage_05_switch_step >= 0)
+	{
+		run_stage_05_switch();
+		if (game->stage_05_switch_step == 2)
+		{
+			platform = allocate_object_outside_loop();
+			if (platform != NULL)
+				platform->handler = stage_00_platform_start;
+		}
+		if (game->stage_05_switch_step < 0)
+			load_stage_map_pointers();
+	}
+	find_nearby_floor_blocks();
+	check_hits();
+	check_walls();
+	check_platforms();
+	game->scene_timer++;
+	if (game->scene_timer >= 180)
+	{
+		game->scene_step++;
+		game->scene_timer = 0;
+		game->stage_init_flags &= ~INIT_WALLS;
+	}
+}
+
+/* 60 frames of quake, the scroll standing where it is. */
+static void quake_stage_05(void)
+{
+
+	game->camera_shake_active = 1u;
+	game->camera_shake_length = 512u;
+	game->camera_shake_wave = 512u;
+	update_camera_with_shake();
+	scroll_stage(0u);
+	check_hits();
+	check_walls();
+	check_platforms();
+	if (game->scene_timer == 1 || game->scene_timer == 59)
+		play_sound(SOUND_EARTHQUAKE);
+	game->scene_timer++;
+	if (game->scene_timer >= 60)
+		game->scene_step++;
+}
+
+/* Stage 5's end, by scene_step: the stage until it is cleared; the switch to stage 0; Eggman's booth and
+   a message box; a quake; the stone platform bursting into the geyser and rocks; stage 0's exit, then the
+   next stage. */
+void update_stage_05_event(void)
+{
+
+	switch (game->scene_step)
+	{
+	case STAGE_05_END_START:
+	case STAGE_05_END_START_2:
+		game->scene_timer = 0;
+		game->unused_stage_05_event_value = 0u;
+		game->scene_step++;
+		/* fall through */
+	case STAGE_05_END_CLEAR:
+		play_stage_05_until_clear();
+		break;
+	case STAGE_05_END_SWITCH:
+		switch_stage_05_to_stage_00();
+		break;
+	case STAGE_05_END_BOOTH:
+		if (game->scene_timer == 0)
+			spawn_eggman_booth();
+		if (game->scene_timer == 10)
+			stage_05_booth_message(80u, 16u, 180);
+		else
+			stage_05_booth_frame();
+		return;
+	case STAGE_05_END_QUAKE:
+		quake_stage_05();
+		break;
+	case STAGE_05_END_BURST:
+		burst_stage_00_platform();
+		game->scene_timer = 0;
+		play_sound(SOUND_CRASH);
+		game->scene_step++;
+		break;
+	case STAGE_05_END_EXIT:
+		game->scene_timer++;
+		if (game->scene_timer >= 30)
+			update_stage_00_exit_scene();
+		if (game->scene_timer == 5 || game->scene_timer == 48)
+			play_sound(SOUND_CRASH);
+		if (game->scene_timer >= 390)
+		{
+			game->scene_step++;
+			game->scene_timer = 0;
+		}
+		break;
+	case STAGE_05_END_LEAVE:
+		update_stage_00_exit_scene();
+		game->scene_timer++;
+		if (game->scene_timer >= 300)
+			game->game_mode = GAME_MODE_START_STAGE;
+		break;
+	}
+}
+
+/* Unused: like the booth step's message, with message box kind 17 (sprite 0x65E8) at y 64 for 120
+   frames. */
+void stage_05_booth_message_kind_17(void)
+{
+	stage_05_booth_message(64u, 17u, 120);
+}
+
+/* Unused: the same with message box kind 18 (sprite 0x65F0) at y 64 for 30 frames. */
+void stage_05_booth_message_kind_18(void)
+{
+	stage_05_booth_message(64u, 18u, 30);
+}
+
+/* update_stage_05_event's booth step when its message appears: the message box, its sound and the
+   frame. */
+void stage_05_booth_message(uint16_t screen_y, uint16_t kind, uint16_t frames)
+{
+	spawn_message_box(160u, screen_y, kind, frames);
+	play_sound(SOUND_EGGMAN_LINE_70);
+	stage_05_booth_frame();
+}
+
+/* A frame of update_stage_05_event's booth step: spawn_walls and the contact checks; at frame 160 the
+   next step. */
+void stage_05_booth_frame(void)
+{
+
+	spawn_walls();
+	check_hits();
+	check_walls();
+	check_platforms();
+	game->scene_timer++;
+	if (game->scene_timer >= 160)
+	{
+		game->scene_step++;
+		game->scene_timer = 0;
+	}
+}
+
+/* Waits while stage_05_switch_step is 2, then sets up the stone platform at x 389, y 5445 and goes on as
    stage_00_platform_stand. */
 void stage_00_platform_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if ((uint8_t)stage_05_switch_step == 2u)
+	if (game->stage_05_switch_step == 2)
 		return;
-	OBJECT(current_object)->sprite_flags = 0x1000u;
-	OBJECT(current_object)->sprite_frame = 0x6FF8u;
-	OBJECT(current_object)->sprite_palette = 0x9040u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	OBJECT(current_object)->x_int = 0x185;
-	OBJECT(current_object)->x_fraction = 0u;
-	OBJECT(current_object)->y_int = 0x1545;
-	OBJECT(current_object)->y_fraction = 0u;
-	OBJECT(current_object)->z = 0;
-	project_object(&ignored, &ignored_2);
-	OBJECT(current_object)->handler = stage_00_platform_stand_ADDRESS;
-	stage_00_platform = current_object;
+	current_object->sprite_flags = 0x1000u;
+	current_object->sprite_frame = 0x6FF8u;
+	current_object->sprite_palette = 0x9040u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	current_object->x_int = 389;
+	current_object->x_fraction = 0u;
+	current_object->y_int = 5445;
+	current_object->y_fraction = 0u;
+	current_object->z = 0;
+	project_object();
+	current_object->handler = stage_00_platform_stand;
+	game->stage_00_platform = current_object;
 	stage_00_platform_stand();
 }
 
-/* The stone platform under the players: while game_mode is below 0x0A or scene_step below 5 it is queued
-   0x3C buckets behind its depth (at most bucket 0xFF); at step 5 it takes palette 0x9030 and
-   stage_00_platform_break_animation, moves (projected_x + 4, projected_y - 0x13) and goes on as
-   stage_00_platform_break. */
+/* The stone platform under the players: until stage 5's switch reaches the burst it is queued 60
+   buckets behind its depth (at most bucket 255); at the burst step it takes palette 0x9030 and
+   stage_00_platform_break_animation, moves and goes on as stage_00_platform_break. */
 void stage_00_platform_stand(void)
 {
-	uint16_t screen_y = 0;
-	uint32_t bucket = 0, ignored = 0;
+	uint16_t bucket = 0;
 
-	if ((int8_t)(game_mode - 0xAu) < 0 || (int8_t)scene_step < 5)
+	if ((int8_t)(game->game_mode - GAME_MODE_STAGE_05_SWITCH) < 0 || (int8_t)game->scene_step < STAGE_05_END_BURST)
 	{
-		update_screen_position(&bucket, &ignored);
-		screen_y = (uint16_t)OBJECT(current_object)->screen_y;
-		bucket = depth_to_bucket(bucket, screen_y);
-		bucket = (uint16_t)(bucket + 0x3Cu);
-		if ((int16_t)bucket > 0xFF)
-			bucket = 0xFFu;
+		update_screen_position();
+		bucket = depth_to_bucket(current_object->screen_y) + 60;
+		if ((int16_t)bucket > 255)
+			bucket = 255u;
 		queue_sprite_in_bucket(bucket);
 		return;
 	}
-	if (scene_step != 5u)
+	if (game->scene_step != STAGE_05_END_BURST)
 	{
 		stage_00_platform_break();
 		return;
 	}
-	OBJECT(current_object)->sprite_palette = 0x9030u;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_speed = 2u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->animation = stage_00_platform_break_animation_ADDRESS;
-	OBJECT(current_object)->projected_x += 4u;
-	OBJECT(current_object)->projected_y_int -= 0x13u;
-	OBJECT(current_object)->handler = stage_00_platform_break_ADDRESS;
+	current_object->sprite_palette = 0x9030u;
+	current_object->animation_frame = 0u;
+	current_object->animation_speed = 2;
+	current_object->animation_timer = 0;
+	current_object->animation = stage_00_platform_break_animation_data;
+	current_object->projected_x += 4;
+	current_object->projected_y_int -= 19;
+	current_object->handler = stage_00_platform_break;
 	stage_00_platform_break();
 }
 
-/* The platform breaking up: animates and is queued 0x3C buckets in front of its depth (depth_to_bucket -
-   0x3C); removed once screen_y reaches 0x130. */
+/* The platform breaking up: animates and is queued 60 buckets in front of its depth; removed once
+   screen_y reaches 304. */
 void stage_00_platform_break(void)
 {
-	uint16_t screen_y = 0;
-	uint32_t bucket = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	animate(&ignored, &ignored_2, &ignored_3);
-	update_screen_position(&bucket, &ignored);
-	if (OBJECT(current_object)->screen_y < 0x130)
-	{
-		screen_y = (uint16_t)OBJECT(current_object)->screen_y;
-		bucket = depth_to_bucket(bucket, screen_y);
-		bucket = (uint16_t)(bucket - 0x3Cu);
-		queue_sprite_in_bucket(bucket);
-		return;
-	}
-	delete_current_object();
+	animate();
+	update_screen_position();
+	if (current_object->screen_y < 304)
+		queue_sprite_in_bucket((uint16_t)(depth_to_bucket(current_object->screen_y) - 60));
+	else
+		delete_current_object();
 }
 
-/* The top of the water spout bursting from stage_00_platform: starts at its position, z - 8, with
+/* The top of the water spout bursting from stage_00_platform: starts at its position, 8 above, with
    stage_00_geyser_animation, and rises by speed_z from the stage_00_geyser_speeds steps (cursor kept in
-   floor_z); every 0x1C of rise, 8 times, it adds a column segment (stage_00_geyser_column_start).
-   Removed below screen y 0x130. */
+   floor_z); every 28 pixels of rise, 8 times, it adds a column segment (stage_00_geyser_column_start).
+   Removed below screen y 304. */
 void stage_00_geyser_rise(void)
 {
-	uint32_t cursor = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, object = 0, object_2 = 0;
-	uint16_t speed_y_fraction = 0, speed_z_int = 0, speed_x_int = 0;
-	uint32_t flags = 0;
+	const struct geyser_rise_step *step = NULL;
+	const struct object *platform = NULL;
+	struct object *segment = NULL;
+	int16_t frames_left = 0, rise = 0, rise_left = 0;
+	const bool started = (current_object->flags & GEYSER_STARTED) != 0u;
 
-	flags = OBJECT(current_object)->flags;
-	OBJECT(current_object)->flags = flags | 4u;
-	if ((flags & 4u) == 0u)
+	current_object->flags |= GEYSER_STARTED;
+	if (!started)
 	{
-		OBJECT(current_object)->sprite_flags = 0x1000u;
-		OBJECT(current_object)->sprite_frame = 0x6F38u;
-		OBJECT(current_object)->sprite_palette = 0x1010u;
-		OBJECT(current_object)->sprite_offset_x = 0;
-		OBJECT(current_object)->sprite_offset_y = 0;
-		object = LINKED(current_object, stage_00_platform);
-		OBJECT(current_object)->projected_x = OBJECT(object)->projected_x;
-		OBJECT(current_object)->projected_y = OBJECT(object)->projected_y;
-		OBJECT(current_object)->z = OBJECT(object)->z;
-		OBJECT(current_object)->z_int -= 8u;
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->animation_speed = 2u;
-		OBJECT(current_object)->animation_timer = 2;
-		OBJECT(current_object)->animation = stage_00_geyser_animation_ADDRESS;
-		OBJECT(current_object)->speed_x_int = 0x2B;
-		OBJECT(current_object)->speed_x_fraction = 8u;
-		OBJECT(current_object)->floor_z = stage_00_geyser_speeds_ADDRESS;
-		OBJECT(current_object)->speed_y_fraction = 0u;
-		OBJECT(current_object)->speed_z = 0;
+		current_object->sprite_flags = 0x1000u;
+		current_object->sprite_frame = 0x6F38u;
+		current_object->sprite_palette = 0x1010u;
+		current_object->sprite_offset_x = 0;
+		current_object->sprite_offset_y = 0;
+		platform = object_or_first(game->stage_00_platform);
+		current_object->projected_x = platform->projected_x;
+		current_object->projected_y = platform->projected_y;
+		current_object->z = platform->z;
+		current_object->z_int -= 8;
+		current_object->animation_frame = 0u;
+		current_object->animation_speed = 2;
+		current_object->animation_timer = 2;
+		current_object->animation = stage_00_geyser_animation_data;
+		current_object->stage_00_geyser.rise_to_segment = 43;
+		current_object->stage_00_geyser.segments_left = 8u;
+		current_object->stage_00_geyser.speed_step = stage_00_geyser_speeds_data;
+		current_object->stage_00_geyser.step_frames = 0u;
+		current_object->speed_z = 0;
 	}
-	speed_y_fraction = OBJECT(current_object)->speed_y_fraction;
-	OBJECT(current_object)->speed_y_fraction = speed_y_fraction - 1u;
-	if ((int16_t)speed_y_fraction <= 1)
+	frames_left = current_object->stage_00_geyser.step_frames;
+	current_object->stage_00_geyser.step_frames = frames_left - 1;
+	if (frames_left <= 1)
 	{
-		cursor = OBJECT(current_object)->floor_z;
-		OBJECT(current_object)->speed_y_fraction = GEYSER_RISE_STEP(cursor)->frames;
-		cursor += 2u;
-		OBJECT(current_object)->speed_z = (uint32_t)GEYSER_RISE_STEP(cursor - 0x2u)->rise_speed << 12;
-		OBJECT(current_object)->floor_z = cursor + 2u;
+		step = current_object->stage_00_geyser.speed_step;
+		current_object->stage_00_geyser.step_frames = step->frames;
+		current_object->speed_z = step->rise_speed << 12;
+		current_object->stage_00_geyser.speed_step = step + 1;
 	}
-	OBJECT(current_object)->z -= OBJECT(current_object)->speed_z;
-	if (OBJECT(current_object)->speed_x_fraction != 0u)
+	current_object->z -= current_object->speed_z;
+	if (current_object->stage_00_geyser.segments_left != 0u)
 	{
-		speed_z_int = OBJECT(current_object)->speed_z_int;
-		speed_x_int = OBJECT(current_object)->speed_x_int;
-		OBJECT(current_object)->speed_x_int = speed_x_int - speed_z_int;
-		if ((int16_t)speed_x_int <= (int16_t)speed_z_int)
+		rise = current_object->speed_z_int;
+		rise_left = current_object->stage_00_geyser.rise_to_segment;
+		current_object->stage_00_geyser.rise_to_segment = rise_left - rise;
+		if (rise_left <= rise)
 		{
-			OBJECT(current_object)->speed_x_fraction--;
-			OBJECT(current_object)->speed_x_int = 0x1C;
-			allocate_object(&free_count, &object_2);
-			if (free_count != 0u)
+			current_object->stage_00_geyser.segments_left--;
+			current_object->stage_00_geyser.rise_to_segment = 28;
+			segment = allocate_object();
+			if (segment != NULL)
 			{
-				OBJECT(object_2)->handler = stage_00_geyser_column_start_ADDRESS;
-				OBJECT(object_2)->parent = current_object;
+				segment->handler = stage_00_geyser_column_start;
+				segment->parent = current_object;
 			}
 		}
 	}
-	update_screen_position(&ignored, &ignored_2);
-	if (OBJECT(current_object)->screen_y < 0x130)
+	update_screen_position();
+	if (current_object->screen_y < 304)
 	{
-		animate(&ignored_2, &ignored_3, &ignored_4);
-		ignored_2 = queue_sprite(ignored_2);
+		animate();
+		queue_sprite();
 		return;
 	}
 	delete_current_object();
 }
 
-/* A new column segment: sprite_flags 0x1000, palette 0x1010, at stage_00_platform's projected position
-   with z + 8, then stage_00_geyser_column_rise. */
+/* A new column segment: at stage_00_platform's projected position,
+   8 below it, then stage_00_geyser_column_rise. */
 void stage_00_geyser_column_start(void)
 {
-	uint32_t object = 0;
+	const struct object *platform = NULL;
 
-	OBJECT(current_object)->sprite_flags = 0x1000u;
-	OBJECT(current_object)->sprite_palette = 0x1010u;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0;
-	object = LINKED(WORK_RAM, stage_00_platform);
-	OBJECT(current_object)->projected_x = OBJECT(object)->projected_x;
-	OBJECT(current_object)->projected_y = OBJECT(object)->projected_y;
-	OBJECT(current_object)->z = OBJECT(object)->z;
-	OBJECT(current_object)->z_int += 8u;
-	OBJECT(current_object)->handler = stage_00_geyser_column_rise_ADDRESS;
+	current_object->sprite_flags = 0x1000u;
+	current_object->sprite_palette = 0x1010u;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 0;
+	platform = object_or_first(game->stage_00_platform);
+	current_object->projected_x = platform->projected_x;
+	current_object->projected_y = platform->projected_y;
+	current_object->z = platform->z;
+	current_object->z_int += 8;
+	current_object->handler = stage_00_geyser_column_rise;
 	stage_00_geyser_column_rise();
 }
 
 /* A segment of the water column under the geyser's top (parent): rises with it (z - its speed_z), takes
-   stage_00_geyser_column_sprites[its animation_frame] and is drawn, until it is below screen y 0x130,
+   stage_00_geyser_column_sprites[its animation_frame] and is drawn, until it is below screen y 304,
    when it is removed. */
 void stage_00_geyser_column_rise(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, object = 0;
+	const struct object *top = current_object->parent;
 
-	object = LINKED(current_object, OBJECT(current_object)->parent);
-	OBJECT(current_object)->z -= OBJECT(object)->speed_z;
-	OBJECT(current_object)->sprite_frame = stage_00_geyser_column_sprites[OBJECT(object)->animation_frame];
-	update_screen_position(&ignored, &ignored_2);
-	if (OBJECT(current_object)->screen_y < 0x130)
-	{
-		ignored_2 = queue_sprite(ignored_2);
-		return;
-	}
-	delete_current_object();
+	current_object->z -= top->speed_z;
+	current_object->sprite_frame = stage_00_geyser_column_sprites[top->animation_frame];
+	update_screen_position();
+	if (current_object->screen_y < 304)
+		queue_sprite();
+	else
+		delete_current_object();
 }
 
-/* A stone fragment in screen space: its 1/16-pixel position (projected_x, projected_y_fraction) moves by
-   speed_x_fraction/speed_y_fraction, screen = position / 16, removed 0x20 off the screen. Pieces whose
-   sprite_flags have no bits above 0xFFF grow (zoom + 0x30 a frame, removed at 0x600). Animated, bucket
-   1. */
+/* A stone fragment in screen space: its place in sixteenths of a pixel (rock_debris) moves by its speed, and
+   it is removed 32 off the screen. Pieces whose sprite_flags have no bits above 0xFFF grow (zoom 0x30 more a
+   frame, removed at 0x600). Animated, bucket 1. */
 void rock_debris_fly(void)
 {
-	uint8_t bucket = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	OBJECT(current_object)->projected_x += OBJECT(current_object)->speed_x_fraction;
-	OBJECT(current_object)->screen_x = (int16_t)OBJECT(current_object)->projected_x >> 4;
-	OBJECT(current_object)->projected_y_fraction += OBJECT(current_object)->speed_y_fraction;
-	OBJECT(current_object)->screen_y = (int16_t)OBJECT(current_object)->projected_y_fraction >> 4;
-	if ((uint16_t)(OBJECT(current_object)->screen_x + 0x20u) >= 0x180u || (uint16_t)(OBJECT(current_object)->screen_y + 0x20u) >= 0x120u)
+	current_object->rock_debris.x_16 += current_object->rock_debris.speed_x_16;
+	current_object->screen_x = current_object->rock_debris.x_16 >> 4;
+	current_object->rock_debris.y_16 += current_object->rock_debris.speed_y_16;
+	current_object->screen_y = current_object->rock_debris.y_16 >> 4;
+	current_object->projected_y_fraction = (uint16_t)current_object->rock_debris.y_16;    /* what the next object here finds: a catapult's base never clears it */
+	if (current_object->screen_x < -32 || current_object->screen_x >= 352 || current_object->screen_y < -32 || current_object->screen_y >= 256)
 	{
 		delete_current_object();
 		return;
 	}
-	if ((OBJECT(current_object)->sprite_flags & ~0xFFFu) == 0u)
+	if ((current_object->sprite_flags & ~0xFFFu) == 0u)
 	{
-		OBJECT(current_object)->sprite_scale += 0x30u;
-		if ((int16_t)OBJECT(current_object)->sprite_scale >= 0x600)
+		current_object->sprite_scale += 0x30;
+		if (current_object->sprite_scale >= 0x600)
 		{
 			delete_current_object();
 			return;
 		}
 	}
-	animate(&ignored, &ignored_2, &ignored_3);
-	bucket = 1u;
-	queue_sprite_in_bucket(bucket);
+	animate();
+	queue_sprite_in_bucket(1u);
 }
 
-/* Game mode 0x1C step 1: follow_base_speed 5, scroll_mode_low 7 (1 while no_player_in_play); at
-   scroll_position 0x7E9F step 2, scene_timer 0x1E and event_1c_ride_phase 0xFF. */
-void event_1c_follow(void)
+/* Stage 8's ride, step 1: the scroll follows the players at base speed 5 (stops with no player in play);
+   at scroll_position 32415 the next step. */
+void stage_08_ride_follow(void)
 {
-	follow_base_speed = 5u;
-	scroll_mode_low = 7u;
-	if (no_player_in_play != 0u)
-		scroll_mode_low = 1u;
-	if (scroll_position >= 0x7E9Fu)
+	game->follow_base_speed = 5u;
+	game->scroll_mode = SCROLL_FOLLOW_PLAYERS;
+	if (game->no_player_in_play != 0u)
+		game->scroll_mode = SCROLL_STOPPED;
+	if (game->scroll_position >= 32415u)
 	{
-		scene_step++;
-		scene_timer = 0x1E;
-		event_1c_ride_phase = 0xFFu;
+		game->scene_step++;
+		game->scene_timer = 30;
+		game->stage_08_ride_phase = 0xFFu;
 	}
 }
 
-/* Game mode 0x1C step 2: follow_base_speed 0, scroll_mode_low 1 (stopped); when scene_timer runs out,
-   step 3 and event_1c_riding 0xFF. */
-void event_1c_stop(void)
+/* Stage 8's ride, step 2: the scroll stopped; when scene_timer runs out, the ride. */
+void stage_08_ride_stop(void)
 {
-	uint16_t time_left = 0;
-
-	follow_base_speed = 0u;
-	scroll_mode_low = 1u;
-	time_left = scene_timer;
-	scene_timer = time_left - 1u;
-	if ((int16_t)time_left <= 1)
+	game->follow_base_speed = 0u;
+	game->scroll_mode = SCROLL_STOPPED;
+	if (game->scene_timer-- <= 1)
 	{
-		scene_step++;
-		event_1c_riding = 0xFFu;
+		game->scene_step++;
+		game->stage_08_riding = 0xFFu;
 	}
 }
 
-/* Game mode 0x1C step 3: scroll_mode_low 0 at scroll_speed_low 0xF. */
-void event_1c_scroll(void)
+/* Stage 8's ride, step 3: the scroll at speed 15. */
+void stage_08_ride_scroll(void)
 {
-	scroll_mode_low = 0u;
-	scroll_speed_low = 0xF;
+	game->scroll_mode = SCROLL_AT_SPEED;
+	game->scroll_speed = 15;
 }
 
-/* Game mode 0x18 (stage 0x11, the ending): scene_step 0xFF on its first frame, next_stage_slot_request
-   0, joining_closed 0xFF, build_ending_scene, the floor blocks, the restart point, every spawner and the
-   contact checks; when every player_status is 0, game mode 7 (saved_game_mode keeps the mode). */
-void update_ending(uint32_t position, uint32_t speed, uint32_t object, uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_platform)
+/* The ending (stage 17): the ending's scene, the floor blocks, the restart point, every
+   spawner and the contact checks; with every player gone, game over (saved_game_mode keeps the mode). */
+void update_ending(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0;
 
-	if (scene_step == 0u)
-		scene_step = 0xFFu;
-	next_stage_slot_request = 0u;
-	joining_closed = 0xFFu;
-	build_ending_scene(&position, &speed, p_speed_value, p_count, p_cycle, &object);
-	find_nearby_floor_blocks(&ignored, &speed, p_speed_value, &ignored_2, p_count, &ignored_3, &object);
-	*p_speed_value = update_restart_point(*p_speed_value);
-	spawn_objects_by_type(&ignored, &position, &speed, p_speed_value, &ignored_2, p_count, &object);
-	spawn_ring_rows(&ignored, &position, &ignored_4, &object);
-	spawn_walls(&ignored, &position, &ignored_2, p_count, p_cycle, &object);
-	spawn_object_groups_2(&ignored, p_count, &object);
-	spawn_object_groups(&ignored, &position, &ignored_4, p_count, &object);
-	spawn_objects_by_handler(&ignored, &ignored_3, &object);
-	ignored = check_zones(ignored);
-	check_hits(&ignored, &position, &ignored_4, p_speed_value, &ignored_2, p_count, &ignored_5);
-	check_walls(ignored);
-	check_platforms(&ignored, &ignored_6, &ignored_4, p_speed_value, &ignored_2, p_count, p_cycle, p_platform, &ignored_5);
-	if ((player_status[0] | player_2_status | player_3_status | player_status_spare) != 0u)
+	if (game->scene_step == 0u)
+		game->scene_step = 0xFFu;
+	game->next_stage_slot_request = 0u;
+	game->joining_closed = 0xFFu;
+	build_ending_scene();
+	find_nearby_floor_blocks();
+	update_restart_point();
+	spawn_objects_by_type();
+	spawn_ring_rows();
+	spawn_walls();
+	spawn_bridge_groups();
+	spawn_object_groups();
+	spawn_objects_by_handler();
+	check_zones();
+	check_hits();
+	check_walls();
+	check_platforms();
+	if ((game->player_statuses[0] | game->player_statuses[1] | game->player_statuses[2] | game->player_status_spare) == 0u)
 	{
+		game->saved_game_mode = game->game_mode;
+		game->game_mode = GAME_MODE_GAME_OVER;
+		game->game_mode_timer = 0;
+	}
+}
+
+/* Stage 6's lightning: the first call starts stage_06_lightning_cursor at stage_06_lightning_strikes;
+   when scene_timer reaches the next strike's time, a bolt at its place with its animation and its sound.
+   Waits while no object is free. */
+void spawn_stage_06_lightning(void)
+{
+	const struct stage_06_lightning_strike *strike = NULL;
+	struct object *bolt = NULL;
+
+	if ((game->stage_init_flags & INIT_LIGHTNING) == 0u)
+		game->stage_06_lightning_cursor = stage_06_lightning_strikes_data;
+	game->stage_init_flags |= INIT_LIGHTNING;
+	strike = game->stage_06_lightning_cursor;
+	if (strike->strike_time > game->scene_timer)
 		return;
-	}
-	saved_game_mode = game_mode;
-	game_mode = 7u;
-	game_mode_timer = 0;
+	bolt = allocate_object_outside_loop();
+	if (bolt == NULL)
+		return;
+	bolt->sprite_flags = 0x1008u;
+	bolt->sprite_palette = 0x9110u;
+	bolt->flags = 0u;
+	bolt->handler = stage_06_lightning_animate;
+	bolt->screen_x = strike->screen_x;
+	bolt->screen_y = strike->screen_y;
+	bolt->animation = data_link(strike->animation);
+	bolt->animation_frame = 0u;
+	bolt->animation_timer = 0;
+	bolt->animation_speed = 4;
+	game->stage_06_lightning_cursor = strike + 1;
+	play_sound(SOUND_RUMBLE);
 }
 
-/* Stage 6's lightning: the first call (stage_init_flags 0x1000) starts stage_06_lightning_cursor at
-   stage_06_lightning_strikes; when scene_timer reaches the next record's time, a bolt at its screen x/y
-   with its animation, palette 0x9110, sprite_flags 0x1008, handler stage_06_lightning_animate, and sound
-   0xB. Waits while no object is free. */
-void spawn_stage_06_lightning(uint32_t *p_record, uint32_t *p_bolt)
-{
-	uint32_t bolt = *p_bolt;
-	uint8_t sound_id = 0;
-	uint32_t free_count = 0, ignored = 0, ignored_2 = 0, record = 0;
-	uint16_t strike_time = 0;
-	uint32_t init_flags = 0;
-
-	init_flags = stage_init_flags;
-	stage_init_flags = init_flags | 0x1000u;
-	if ((init_flags & 0x1000u) == 0u)
-		stage_06_lightning_cursor = stage_06_lightning_strikes_ADDRESS;
-	record = stage_06_lightning_cursor;
-	strike_time = STAGE_06_LIGHTNING_STRIKE(record)->strike_time;
-	record += 2u;
-	if ((int16_t)strike_time <= scene_timer)
-	{
-		allocate_object_outside_loop(&free_count, &bolt);
-		if (free_count != 0u)
-		{
-			OBJECT(bolt)->sprite_flags = 0x1008u;
-			OBJECT(bolt)->sprite_palette = 0x9110u;
-			OBJECT(bolt)->flags = 0u;
-			OBJECT(bolt)->handler = stage_06_lightning_animate_ADDRESS;
-			OBJECT(bolt)->screen_x = STAGE_06_LIGHTNING_STRIKE(record - 0x2u)->screen_x;
-			record += 2u;
-			OBJECT(bolt)->screen_y = STAGE_06_LIGHTNING_STRIKE(record - 0x4u)->screen_y;
-			record += 2u;
-			OBJECT(bolt)->animation = STAGE_06_LIGHTNING_STRIKE(record - 0x6u)->animation;
-			OBJECT(bolt)->animation_frame = 0u;
-			OBJECT(bolt)->animation_timer = 0;
-			OBJECT(bolt)->animation_speed = 4u;
-			record += 4u;
-			stage_06_lightning_cursor = record;
-			sound_id = 0xBu;
-			play_sound(sound_id, &ignored, &ignored_2);
-		}
-	}
-	*p_record = record;
-	*p_bolt = bolt;
-}
-
-/* A lightning bolt: animates and is drawn while current_game_mode is 0x10; removed at the end of its
+/* A lightning bolt: animates and is drawn during the stage 6 opening; removed at the end of its
    animation or once the game mode changes. */
 void stage_06_lightning_animate(void)
 {
-	uint32_t at_last_step = 0, ignored = 0, ignored_2 = 0;
-
-	if (current_game_mode == 0x10u)
+	if (game->current_game_mode == GAME_MODE_STAGE_06_OPENING && !animate().at_last_step)
 	{
-		animate(&ignored, &ignored_2, &at_last_step);
-		if ((uint8_t)at_last_step == 0u)
-		{
-			ignored = queue_sprite(ignored);
-			return;
-		}
+		queue_sprite();
+		return;
 	}
 	delete_current_object();
 }
 
-/* Opens a message box: allocate_object_outside_loop, then place_message_box with screen_x, screen_y,
-   kind and frames; hands back the box (left as it was when no object is free). */
-uint32_t spawn_message_box(uint16_t screen_x, uint16_t screen_y, uint16_t kind, uint16_t frames, uint32_t box)
+/* Opens a message box in an object, when one is free. */
+void spawn_message_box(uint16_t screen_x, uint16_t screen_y, uint16_t kind, uint16_t frames)
 {
-	uint32_t free_count = 0;
+	struct object *box = allocate_object_outside_loop();
 
-	allocate_object_outside_loop(&free_count, &box);
-	if (free_count == 0u)
-		return box;
-	place_message_box(screen_x, screen_y, kind, frames, box);
-	return box;
+	if (box != NULL)
+		place_message_box(screen_x, screen_y, kind, frames, box);
 }
 
 /* Unused: spawn_message_box with allocate_object instead of allocate_object_outside_loop. */
-void spawn_message_box_2(uint16_t screen_x, uint16_t screen_y, uint16_t kind, uint16_t frames, uint32_t box)
+void spawn_message_box_from_loop(uint16_t screen_x, uint16_t screen_y, uint16_t kind, uint16_t frames)
 {
-	uint32_t free_count = 0;
+	struct object *box = allocate_object();
 
-	allocate_object(&free_count, &box);
-	if (free_count == 0u)
-		return;
-	place_message_box(screen_x, screen_y, kind, frames, box);
+	if (box != NULL)
+		place_message_box(screen_x, screen_y, kind, frames, box);
 }
 
-/* Sets up box as a message box: at screen_x, screen_y, frames kept in speed_x_fraction, and from
-   message_box_kinds[kind] its sprite, palette, full width (speed_x_int) and height (sprite_height);
-   sprite_flags 0x9000, width 0, handler message_box_show, and sprite_scale = the word at +6 of its
-   frame's record (sprite_frames). */
-void CONSOLE_ORIGINAL(place_message_box)(uint16_t screen_x, uint16_t screen_y, uint32_t kind, uint16_t frames, uint32_t box)
+/* Sets up box as a message box: at screen_x, screen_y, the frames it stays, and from
+   message_box_kinds[kind] its sprite, palette, full width and height;
+   width 0, handler message_box_show, and sprite_scale from its sprite frame's record. */
+void CONSOLE_ORIGINAL(place_message_box)(uint16_t screen_x, uint16_t screen_y, uint16_t kind, uint16_t frames, struct object *box)
 {
-	OBJECT(box)->screen_x = screen_x;
-	OBJECT(box)->screen_y = screen_y;
-	OBJECT(box)->speed_x_fraction = frames;
-	kind = (uint16_t)kind * 8u + message_box_kinds_ADDRESS;
-	OBJECT(box)->sprite_frame = MESSAGE_BOX_KIND(kind)->sprite_frame;
-	kind += 2u;
-	OBJECT(box)->sprite_palette = MESSAGE_BOX_KIND(kind - 0x2u)->palette;
-	kind += 2u;
-	OBJECT(box)->speed_x_int = MESSAGE_BOX_KIND(kind - 0x4u)->width;
-	OBJECT(box)->sprite_height = MESSAGE_BOX_KIND(kind - 0x4u)->height;
-	OBJECT(box)->sprite_flags = 0x9000u;
-	OBJECT(box)->flags = 0u;
-	OBJECT(box)->sprite_width = 0;
-	OBJECT(box)->handler = message_box_show_ADDRESS;
-	OBJECT(box)->sprite_scale = mem_read16(LINKED(sprite_frames, OBJECT(box)->sprite_frame) + 6u);
+	const struct message_box_kind *kinds = message_box_kinds_data;
+	const struct message_box_kind *record = &kinds[kind];
+
+	box->screen_x = screen_x;
+	box->screen_y = screen_y;
+	box->message_box.frames_left = frames;
+	box->sprite_frame = record->sprite_frame;
+	box->sprite_palette = record->palette;
+	box->message_box.full_width = record->width;
+	box->sprite_height = record->height;
+	box->sprite_flags = 0x9000u;
+	box->flags = 0u;
+	box->sprite_width = 0;
+	box->handler = message_box_show;
+	box->sprite_scale = sprite_frame_record_by_tile(box->sprite_frame)->address;
 }
 
-/* A message box: while its frames (speed_x_fraction) last, sprite_width grows 0x18 a frame up to the
-   full width (speed_x_int); then it shrinks 0x18 a frame and is removed. Drawn in bucket 0, on top. */
+/* A message box: while its frames last, sprite_width grows 24 a frame up to the full width; then it
+   shrinks 24 a frame and is removed. Drawn in bucket 0, on top. */
 void message_box_show(void)
 {
-	uint8_t bucket = 0;
-	uint16_t speed_x_fraction = 0, sprite_width = 0;
+	int16_t frames_left = 0, width = 0;
 
-	speed_x_fraction = OBJECT(current_object)->speed_x_fraction;
-	OBJECT(current_object)->speed_x_fraction = speed_x_fraction - 1u;
-	if ((int16_t)speed_x_fraction > 1)
+	frames_left = current_object->message_box.frames_left;
+	current_object->message_box.frames_left = frames_left - 1;
+	if (frames_left > 1)
 	{
-		OBJECT(current_object)->sprite_width += 0x18u;
-		if (OBJECT(current_object)->speed_x_int < OBJECT(current_object)->sprite_width)
-			OBJECT(current_object)->sprite_width = OBJECT(current_object)->speed_x_int;
-		bucket = 0u;
-		queue_sprite_in_bucket(bucket);
+		current_object->sprite_width += 24;
+		if (current_object->message_box.full_width < current_object->sprite_width)
+			current_object->sprite_width = current_object->message_box.full_width;
+		queue_sprite_in_bucket(0u);
 		return;
 	}
-	OBJECT(current_object)->speed_x_fraction = 0u;
-	sprite_width = OBJECT(current_object)->sprite_width;
-	OBJECT(current_object)->sprite_width = sprite_width - 0x18u;
-	if ((int16_t)sprite_width > 0x18)
+	current_object->message_box.frames_left = 0u;
+	width = current_object->sprite_width;
+	current_object->sprite_width = width - 24;
+	if (width > 24)
 	{
-		bucket = 0u;
-		queue_sprite_in_bucket(bucket);
+		queue_sprite_in_bucket(0u);
 		return;
 	}
 	delete_current_object();
 }
 
-/* Sets up the escape's countdown: two pool 2 digit sprites (palette 0xF60, centre x 0xA0 in projected_x,
-   y 0x80) into escape_tens_digit and escape_units_digit; escape_countdown_frames 0, escape_seconds 0x14
-   (20), escape_started and escape_countdown_running 0. */
-void start_escape_countdown(uint32_t *p_free_stack, uint32_t *p_count, uint32_t *p_digit)
+/* One digit sprite of the countdown, a piece. With none free it sets up digit again and hands that back. */
+static struct object *make_countdown_digit(struct object *digit)
 {
-	uint32_t digit = *p_digit;
-	uint32_t count = 0, digit_slot = 0, ignored = 0;
+	struct object *made = allocate_piece();
 
-	digit_slot = escape_tens_digit_ADDRESS;
-	count = 2u;
-	do
-	{
-		allocate_object_2(&ignored, p_free_stack, &digit);
-		OBJECT(digit)->sprite_flags = 0u;
-		OBJECT(digit)->sprite_palette = 0xF60u;
-		OBJECT(digit)->projected_x = 0xA0;
-		OBJECT(digit)->screen_y = 0x80;
-		OBJECT(digit)->sprite_scale = 1u;
-		mem_write16(digit_slot, digit);
-		count--;
-		digit_slot += 2u;
-	} while (count != 0u);
-	escape_countdown_frames = 0;
-	escape_seconds = 0x14u;
-	escape_started = 0u;
-	escape_countdown_running = 0u;
-	*p_count = count;
-	*p_digit = digit;
+	if (made != NULL)
+		digit = made;
+	digit->sprite_flags = 0u;
+	digit->sprite_palette = 0xF60u;
+	digit->projected_x = 160;
+	digit->screen_y = 128;
+	digit->sprite_scale = 1;
+	return digit;
 }
 
-/* While escape_started: escape_countdown_frames + 1 (held at 0x3B until escape_countdown_running is set)
-   and at 0x3C escape_seconds - 1. The seconds are drawn on top as two digits (escape_countdown_digits)
-   whose zoom grows with the frames (frames * 9); the tens only when not 0, the units centred then. */
+/* Sets up the escape's countdown: two digit sprites (centre x in projected_x) into escape_tens_digit and
+   escape_units_digit; 20 seconds, not yet running. */
+void start_escape_countdown(void)
+{
+	struct object *digit = NULL;
+
+	if (game->free_piece_count == 0)
+		return;
+	digit = make_countdown_digit(digit);
+	game->escape_tens_digit = digit;
+	digit = make_countdown_digit(digit);
+	game->escape_units_digit = digit;
+	game->escape_countdown_frames = 0;
+	game->escape_seconds = 20;
+	game->escape_started = 0u;
+	game->escape_countdown_running = 0u;
+}
+
+/* While escape_started: a second every 60 frames (held at 59 until escape_countdown_running is set). The
+   seconds are drawn on top as two digits (escape_countdown_digits) whose zoom grows with the frames
+   (frames * 9); the tens only when not 0, the units centred then. */
 void update_escape_countdown(void)
 {
-	uint32_t ignored = 0, seconds = 0, seconds_bcd = 0, tens_digit = 0;
 	uint16_t tens = 0;
 
-	if (escape_started == 0u)
+	if (game->escape_started == 0u)
 		return;
-	if (escape_countdown_running != 0u || escape_countdown_frames < 0x3B)
+	if (game->escape_countdown_running != 0u || game->escape_countdown_frames < 59)
 	{
-		escape_countdown_frames++;
-		if (escape_countdown_frames >= 0x3C)
+		game->escape_countdown_frames++;
+		if (game->escape_countdown_frames >= 60)
 		{
-			escape_countdown_frames = 0;
-			escape_seconds--;
+			game->escape_countdown_frames = 0;
+			game->escape_seconds--;
 		}
 	}
-	seconds = escape_seconds;
-	convert_to_bcd(&seconds, &ignored);
-	escape_seconds_bcd = seconds;
-	escape_digit_scale = (uint8_t)escape_countdown_frames * 9u;
-	current_object = LINKED(WORK_RAM, escape_tens_digit);
-	OBJECT(current_object)->sprite_scale = escape_digit_scale;
-	OBJECT(current_object)->screen_x = OBJECT(current_object)->projected_x - ((uint16_t)(OBJECT(current_object)->sprite_scale * 0xCu) >> 8);
-	seconds_bcd = escape_seconds_bcd;
-	tens = seconds_bcd >> 4;
-	tens_digit = tens;
+	game->escape_seconds_bcd = to_bcd(game->escape_seconds);
+	game->escape_digit_scale = (uint8_t)game->escape_countdown_frames * 9;
+	current_object = game->escape_tens_digit;
+	current_object->sprite_scale = game->escape_digit_scale;
+	current_object->screen_x = current_object->projected_x - ((current_object->sprite_scale * 12) >> 8);
+	tens = game->escape_seconds_bcd >> 4;
 	if (tens != 0u)
 	{
-		OBJECT(current_object)->sprite_frame = escape_countdown_digits[tens_digit];
+		current_object->sprite_frame = escape_countdown_digits[tens];
 		queue_sprite_on_top();
 	}
-	current_object = LINKED(WORK_RAM, escape_units_digit);
-	OBJECT(current_object)->sprite_scale = escape_digit_scale;
-	if ((escape_seconds_bcd & 0xF0u) == 0u)
-		OBJECT(current_object)->screen_x = OBJECT(current_object)->projected_x;
+	current_object = game->escape_units_digit;
+	current_object->sprite_scale = game->escape_digit_scale;
+	if ((game->escape_seconds_bcd & 0xF0u) == 0u)
+		current_object->screen_x = current_object->projected_x;
 	else
-		OBJECT(current_object)->screen_x = ((uint16_t)(OBJECT(current_object)->sprite_scale * 0xCu) >> 8) + OBJECT(current_object)->projected_x;
-	seconds_bcd = escape_seconds_bcd;
-	OBJECT(current_object)->sprite_frame = escape_countdown_digits[seconds_bcd & 0xFu];
+		current_object->screen_x = ((current_object->sprite_scale * 12) >> 8) + current_object->projected_x;
+	current_object->sprite_frame = escape_countdown_digits[game->escape_seconds_bcd & 0xFu];
 	queue_sprite_on_top();
 }
 
-/* Spawns the escape alarm (allocate_object_outside_loop): an object with handler escape_alarm_flash,
-   started 0. */
-void start_escape_alarm_flash(uint32_t flash)
+/* Spawns the escape alarm, when an object is free. */
+void start_escape_alarm_flash(void)
 {
-	uint32_t free_count = 0;
+	struct object *alarm = allocate_object_outside_loop();
 
-	allocate_object_outside_loop(&free_count, &flash);
-	if (free_count != 0u)
+	if (alarm != NULL)
 	{
-		OBJECT(flash)->escape_alarm_flash.started = 0u;
-		OBJECT(flash)->handler = escape_alarm_flash_ADDRESS;
+		alarm->escape_alarm_flash.started = 0u;
+		alarm->handler = escape_alarm_flash;
 	}
 }

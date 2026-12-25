@@ -1,18 +1,13 @@
 /**
  *    Name:        support.h
- *    Description: what the decompiled game program uses besides memory: the processor status, the frame
- *                 loop and its interrupts, calls by address, and the V60's string and bit-string moves
- *                 and searches
+ *    Description: what the game's C uses besides its own state: the program's data by its links, values read by their
+ *                 parts, divisions as the original's
  *    Version:     0.1.0
  *    Created:     11-10-2026
- *    Modified:    20-10-2026
+ *    Modified:    24-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    Behavior follows MAME's V60 core (src/devices/cpu/v60, Farfetch'd, R. Belmont) where the program
- *    leans on the processor: its status word, interrupt entry and exit, MOVCU/MOVCFU/MOVCD,
- *    MOVBSD/MOVBSU and SCH0BSU/SCH1BSU. The condition flags are variables of the decompiled functions;
- *    'psw' keeps the rest.
  */
 #ifndef GAME_SUPPORT_H
 #define GAME_SUPPORT_H
@@ -20,20 +15,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
-#include "s32/bus.h"
-#include "s32/machine.h"
-#include "s32/program.h"
-#include "v60/arith.h"
+#include "game/assets.h"
+#include "game/data.h"
+#include "game/data_order.h"
+#include "game/host.h"
+#include "game/platform.h"
+#include "video/layer.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-/* Work RAM holds the game's variables, at the addresses the original program used, so its state compares
-   byte for byte with the original. A variable is an lvalue of its type at its address; ram.h (written
-   by tools/decompile.py) names them. The V60 is little endian and lets a halfword or word sit at any
-   address, like the targets this runs on; the build turns strict aliasing off for this code. */
 /* Functions that stop the game: the C compiler knows they do not come back */
 #if defined(_MSC_VER)
 #define GAME_NORETURN __declspec(noreturn)
@@ -41,196 +31,130 @@ extern "C" {
 #define GAME_NORETURN _Noreturn
 #endif
 
-/* a structure pointer that is not in work RAM: in the program ROM (a link left at 0 in an object a
-   scenario crafted), the bus reads the ROM there and drops writes, so it gets a copy of the ROM to read
-   and write; anywhere else the program stops */
-uint8_t *ram_outside(uint32_t address);
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-static inline uint8_t *ram(uint32_t address)
+/* The game's state (game.h, table.c) */
+struct game;
+extern struct game *game;
+
+/* A link of the program's data (game/data.h) as the place it leads to: NULL for 0. ..._if_any: NULL too for what is no
+   link; data_link_at reads the link at any address of the data */
+GAME_NORETURN void no_data_link(uint32_t link);
+
+static inline const void *data_link_if_any(uint32_t link)
 {
-	if ((address & 0xf00000) != 0x200000)
-		return ram_outside(address);
-	return &s32_board.work_ram[address & 0xffff];
+	return link - GAME_DATA_LINK < game_program_size ? game_program + (link - GAME_DATA_LINK) : NULL;
 }
 
-#define RAM8(address)   (*(uint8_t *)ram(address))
-#define RAM16(address)  (*(uint16_t *)ram(address))
-#define RAM32(address)  (*(uint32_t *)ram(address))
-#define RAM8S(address)  (*(int8_t *)ram(address))
-#define RAM16S(address) (*(int16_t *)ram(address))
-#define RAM32S(address) (*(int32_t *)ram(address))
-
-/* The program ROM, which the game's code also reads as data (tables): the user's ROM image, as the board
-   maps it (the first 2 MB, and the first 1 MB again from 0xF00000). A pointer the code sets to the ROM
-   can hold a work RAM address instead (a list the game was poked to read from RAM): the read goes there,
-   as the bus would send it */
-GAME_NORETURN void rom_outside(uint32_t address);
-
-static inline const uint8_t *rom(uint32_t address)
+static inline const void *data_link(uint32_t link)
 {
-	if ((address & 0xf00000) == 0xf00000)
-		return &s32_board.program[address & 0xfffff];
-	if ((address & 0xffffff) < 0x200000)
-		return &s32_board.program[address & 0x1fffff];
-	if ((address & 0xf00000) != 0x200000)
-		rom_outside(address);
-	return ram(address);
+	if (link != 0u && link - GAME_DATA_LINK >= game_program_size)
+		no_data_link(link);
+	return data_link_if_any(link);
 }
 
-#define ROM8(address)  (*(const uint8_t *)rom(address))
-#define ROM16(address) (*(const uint16_t *)rom(address))
-#define ROM32(address) (*(const uint32_t *)rom(address))
-#define ROM8S(address)  (*(const int8_t *)rom(address))
-#define ROM16S(address) (*(const int16_t *)rom(address))
-#define ROM32S(address) (*(const int32_t *)rom(address))
-
-/* The game links its objects by the low halfword of their addresses: the object 'link' names, in the
-   page of work RAM 'base' points into */
-#define LINKED(base, link) (((base) & 0xFFFF0000u) | (link))
-
-/* the board's memories (addresses the code computes into them) */
-#define WORK_RAM          0x200000u
-#define PLAYER_BLOCK(number) (0x208400u + ((number) - 1u) * 0x200u)    /* players 1-3: struct player */
-#define VIDEO_RAM         0x300000u
-#define TEXT_LAYER        0x31F000u    /* the text layer: 64 x 32 cells of a halfword (MAME segas32_v) */
-#define TEXT_CELL(column, row) (TEXT_LAYER + ((row) * 64u + (column)) * 2u)
-#define SPRITE_RAM        0x400000u
-#define SPRITE_CONTROL    0x500000u
-#define PALETTE_RAM       0x600000u
-#define MIXER_REGISTERS   0x610000u
-#define SOUND_RAM         0x700000u
-#define IO_PORTS          0xC00000u
-#define INTERRUPT_CONTROL 0xD00000u
-#define RANDOM_GENERATOR  0xD80000u
-
-/* A variable read with another width than its own, or a part of one */
-#define AS8(variable)  (*(uint8_t *)&(variable))
-#define AS16(variable) (*(uint16_t *)&(variable))
-#define AS32(variable) (*(uint32_t *)&(variable))
-#define AT8(variable, offset)  (*(uint8_t *)((uint8_t *)&(variable) + (offset)))
-#define AT16(variable, offset) (*(uint16_t *)((uint8_t *)&(variable) + (offset)))
-#define AT32(variable, offset) (*(uint32_t *)((uint8_t *)&(variable) + (offset)))
-
-/* Processor status word: interrupt enable (bit 18), stacks and levels; the flags (bits 0-3) are local
-   variables of the code, merged in when the program reads the whole word */
-extern uint32_t psw;
-
-#define PSW_INTERRUPTS (1u << 18)    /* maskable interrupts enabled */
-
-uint32_t psw_read(uint32_t z, uint32_t s, uint32_t ov, uint32_t cy);
-void psw_write(uint32_t value);
-uint32_t psw_update(uint32_t current, uint32_t value, uint32_t mask);   /* UPDPSW; gives the new word */
-
-/* The program turns the interrupts off around what they must not cut in on (the EEPROM, the protection) */
-static inline void interrupts_off(void)
+static inline const void *data_link_at(const void *at)
 {
-	psw_update(psw, 0, PSW_INTERRUPTS);
+	uint32_t link;
+
+	memcpy(&link, at, sizeof link);
+	return data_link(link);
 }
 
-static inline void interrupts_on(void)
+/* Reads of the program's data at another width than its values' (tools/data_order.py), on any host: the generator
+   writes them (tools/core, memory.PROGRAM_JOINS). On a little-endian one each is the plain read */
+
+/* two 16-bit values as one 32-bit value, the first its low half */
+static inline uint32_t program_halves32(const void *at)
 {
-	psw_update(psw, PSW_INTERRUPTS, PSW_INTERRUPTS);
+	const uint8_t *bytes = (const uint8_t *)at;
+	uint16_t low, high;
+
+	memcpy(&low, bytes, sizeof low);
+	memcpy(&high, bytes + 2, sizeof high);
+	return low | (uint32_t)high << 16;
 }
 
-/* Arithmetic the code does with values it computes, the way the game's processor does it:
-   - a division by 0 leaves the dividend as it was, and so does the one quotient that does not fit (the
-     lowest number divided by -1); by a constant the C divides with / and %;
-   - a shift or rotation by a computed count takes the count's low byte as signed: left when positive,
-     right when negative; 'bits' is the width of the value */
-static inline uint32_t divide_s8(uint32_t a, uint32_t b) { return v60_div_value8(a, b); }
-static inline uint32_t divide_s16(uint32_t a, uint32_t b) { return v60_div_value16(a, b); }
-static inline uint32_t divide_s32(uint32_t a, uint32_t b) { return v60_div_value32(a, b); }
-static inline uint32_t divide_u8(uint32_t a, uint32_t b) { return v60_divu_value8(a, b); }
-static inline uint32_t divide_u16(uint32_t a, uint32_t b) { return v60_divu_value16(a, b); }
-static inline uint32_t divide_u32(uint32_t a, uint32_t b) { return v60_divu_value32(a, b); }
-static inline uint32_t remainder_s8(uint32_t a, uint32_t b) { return v60_rem_value8(a, b); }
-static inline uint32_t remainder_s16(uint32_t a, uint32_t b) { return v60_rem_value16(a, b); }
-static inline uint32_t remainder_s32(uint32_t a, uint32_t b) { return v60_rem_value32(a, b); }
-static inline uint32_t remainder_u8(uint32_t a, uint32_t b) { return v60_remu_value8(a, b); }
-static inline uint32_t remainder_u16(uint32_t a, uint32_t b) { return v60_remu_value16(a, b); }
-static inline uint32_t remainder_u32(uint32_t a, uint32_t b) { return v60_remu_value32(a, b); }
-static inline uint32_t shift_by(uint32_t value, uint32_t count, int bits) { return v60_shl_value(value, count, bits); }
-static inline uint32_t shift_signed_by(uint32_t value, uint32_t count, int bits) { return v60_sha_value(value, count, bits); }
-static inline uint32_t rotate_by(uint32_t value, uint32_t count, int bits) { return v60_rot_value(value, count, bits); }
-static inline uint32_t rotate_with_carry_by(uint32_t value, uint32_t count, uint32_t carry, int bits)
+/* a byte of the program's data as the pack has it, whatever the width of the value it is of */
+static inline uint8_t program_byte_at(const void *at)
 {
-	return v60_rotc_value(value, count, carry, bits);
-}
-static inline uint32_t byte_swap32(uint32_t value) { return v60_byte_swap(value); }
+#if HOST_BIG_ENDIAN
+	const uintptr_t offset = (uintptr_t)at - (uintptr_t)game_program;
 
-/* LDPR: the privileged registers (the system base register says where the interrupt vectors are) */
-void load_privileged(uint32_t number, uint32_t value);
-
-/* The frame loop: while the program waits for a frame, the board runs its next event; then the
-   program takes the interrupts that event raised; when the wait is over, a frame is done */
-void frame_wait(uint32_t frames_to_wait);
-void take_interrupts(void);
-void frame_end(void);
-
-/* HALT: the V60 stops until an interrupt comes. MAME's core goes on with the next instruction at once,
-   and so does the game here (the program's only halts start int_default and int_vector_02, the handlers
-   of the interrupts it does not expect, where two checks for states that should not happen jump too:
-   build_sprite_list's and delete_object_and_children's) */
-static inline void halt(void)
-{
+	if (offset < game_program_size)
+		return game_data_byte((uint32_t)offset);
+#endif
+	return *(const uint8_t *)at;
 }
 
-/* Calls through addresses the program keeps in memory (object handlers, interrupt hooks) */
-typedef struct game_code_entry
+/* ---- the packed streams of the program's data (the unused picture and LZ unpackers): their bits by position, the
+   low bit of a byte first ---- */
+
+/* the 32 bits from bit 'position' on (the last position & 7 of them 0): the four bytes the position is in, the first
+   the lowest on any host */
+static inline uint32_t packed_bits(const uint8_t *stream, uint32_t position)
 {
-	uint32_t address;
-	void (*function)(void);
-} game_code_entry;
+	const uint8_t *bytes = stream + (position >> 3);
 
-extern const game_code_entry game_code[];      /* sorted by address; written by tools/decompile.py */
-extern const size_t game_code_count;
-void game_entry(void);                          /* the code at the reset vector */
+	return (program_byte_at(bytes) | (uint32_t)program_byte_at(bytes + 1) << 8
+	        | (uint32_t)program_byte_at(bytes + 2) << 16 | (uint32_t)program_byte_at(bytes + 3) << 24)
+	       >> (position & 7u);
+}
 
-void call_code(uint32_t address);
-GAME_NORETURN void unknown_code(uint32_t address);    /* a jump or call to an address no code was found at */
-/* the default of a switch on a jump table's index: the original checks nothing, and an index past the table
-   would jump to 'address', which no case handles */
-GAME_NORETURN void invalid_jump(uint32_t address);
-GAME_NORETURN void invalid_operand(uint32_t address); /* an instruction the V60 cannot run (code the game never calls) */
+/* how many 1 bits there are from 'position' on, 'limit' at most */
+static inline uint32_t packed_ones(const uint8_t *stream, uint32_t position, uint32_t limit)
+{
+	uint32_t count;
 
-/* With tools/decompile.py --trace, every function calls game_trace when it starts (the calls go to stderr)
-   and every block of code game_trace_block (the V60 addresses of the blocks that ran are written to
-   blocks_run.txt when the program ends) */
-void game_trace(uint32_t address);
-void game_trace_block(uint32_t address);
+	for (count = 0; count < limit; count++)
+		if (!((program_byte_at(stream + ((position + count) >> 3)) >> ((position + count) & 7u)) & 1u))
+			break;
+	return count;
+}
 
-/* MOVCU / MOVCFU / MOVCD: 'fill' is the fill value (R26); they leave in 'dest_end' and 'source_end'
-   (R27, R28) the addresses past the last element moved */
-void move_string(uint32_t source, uint32_t source_length, uint32_t dest, uint32_t dest_length, uint32_t element_size,
-                 uint32_t fill_rest, uint32_t downward, uint32_t fill, uint32_t *dest_end, uint32_t *source_end);
+/* a 16-bit value at any address, in the bytes' own order: no odd access */
+static inline uint16_t read_unaligned16(const void *at)
+{
+	uint16_t value;
 
-/* the string moves the game makes most, when nothing reads the end addresses: 'count' elements copied
-   from the first one up, or from the last one down (MOVCD), and 'count' elements set to 'value' */
-void move_bytes(uint32_t dest, uint32_t source, uint32_t count);
-void move_halfwords(uint32_t dest, uint32_t source, uint32_t count);
-void move_bytes_backward(uint32_t dest, uint32_t source, uint32_t count);
-void move_halfwords_backward(uint32_t dest, uint32_t source, uint32_t count);
-void set_bytes(uint32_t dest, uint32_t count, uint32_t value);
-void set_halfwords(uint32_t dest, uint32_t count, uint32_t value);
+	memcpy(&value, at, sizeof value);
+	return value;
+}
 
-/* MOVBSD / MOVBSU: bit strings, the offsets already split into byte address and bit */
-void move_bits_down(uint32_t source, uint32_t source_offset, uint32_t dest, uint32_t dest_offset, uint32_t length,
-                    uint32_t *dest_end, uint32_t *source_end);
-void move_bits_up(uint32_t source, uint32_t source_offset, uint32_t dest, uint32_t dest_offset, uint32_t length,
-                  uint32_t *dest_end, uint32_t *source_end);
 
-/* SCH0BSU / SCH1BSU: how many of the 'length' bits up from the bit string's start come before the first
-   one equal to 'bit' ('length' when none is); 'work' (R28) is left at the byte of the last bit looked at */
-uint32_t search_bits_up(uint32_t address, uint32_t offset, uint32_t length, uint32_t bit, uint32_t *work);
+/* A record of a table of the program's data a number of bytes into it that is not whole records */
+static inline const void *record_at(const void *table, uint32_t bytes)
+{
+	return (const uint8_t *)table + bytes;
+}
 
-/* DIVX / DIVUX into a register pair: the 64-bit dividend is high:low, the quotient goes to low and the
-   remainder to high */
-void divx_pair(uint32_t divisor, uint32_t *low, uint32_t *high);
-void divux_pair(uint32_t divisor, uint32_t *low, uint32_t *high);
+/* The original's divisions of values the code works out: a division by 0 leaves the dividend as it was, and so does the
+   one quotient that does not fit (the lowest number by -1) */
+static inline uint32_t divide_s16(uint32_t dividend, uint32_t divisor)
+{
+	const uint16_t a = (uint16_t)dividend, b = (uint16_t)divisor;
 
-/* A function of the game the board puts its own in place of, in every build (runtime/replaced.txt,
-   tools/decompile.py): the game's is original_NAME, the runtime's is NAME (runtime/src/game.c) */
-#define BOARD_ORIGINAL(name) original_##name
+	return b == 0u || (a == 0x8000u && b == 0xFFFFu) ? dividend : (uint16_t)((int16_t)a / (int16_t)b);
+}
+
+static inline uint32_t divide_s32(uint32_t dividend, uint32_t divisor)
+{
+	if (divisor == 0u || (dividend == 0x80000000u && divisor == 0xFFFFFFFFu))
+		return dividend;
+	return (uint32_t)((int32_t)dividend / (int32_t)divisor);
+}
+
+static inline uint32_t byte_swap32(uint32_t value)
+{
+	return value << 24 | (value & 0xFF00u) << 8 | ((value >> 8) & 0xFF00u) | value >> 24;
+}
+
+void game_entry(void);    /* the game's first function */
+
+/* two of the original's functions nothing calls, whose code its processor could not run: the game stops */
+GAME_NORETURN void broken_code(const char *function);
 
 /* A function of the game the console build (console/, SEGASONIC_CONSOLE) puts its own in place of: there the
    game's is original_NAME, which the console's can call; elsewhere it is the game's, as it was. The functions
@@ -243,6 +167,16 @@ void divux_pair(uint32_t divisor, uint32_t *low, uint32_t *high);
 
 #ifdef __cplusplus
 }
+#endif
+
+/* where the C never goes: past a switch whose every case returns, on an index the original's table does not
+   have, which it never gives (C23's unreachable()) */
+#ifndef unreachable
+#if defined(_MSC_VER)
+#define unreachable() __assume(0)
+#else
+#define unreachable() __builtin_unreachable()
+#endif
 #endif
 
 #endif

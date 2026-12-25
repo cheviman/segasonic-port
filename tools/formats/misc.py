@@ -1349,7 +1349,7 @@ MIXER_NAMES.update({
 MIXER_HEADER = ["init_mixer: 0x28 words to the mixer at 610000-61004F (priority and palette of the sprite groups",
                 "and the layers, then the blend controls and colour offsets); the last 0x10 also go to the mixer",
                 "shadow at 20F1C0, which every VBLANK copies to 610030. The table is cut where the code reads",
-                "single entries (mixer_default_nbg0, mixer_default_nbg3): each piece holds the entries from there."]
+                "single entries (mixer_default_ground_layer, mixer_default_far_layer): each piece holds the entries from there."]
 
 BOOT_NAMES = {0xD00000 + vector: f"irq_vectors (vector {vector})" for vector in range(5)}
 BOOT_NAMES.update({0xD00005: "irq_control_5", 0xD00006: "irq_mask", 0xD00007: "irq_acknowledge",

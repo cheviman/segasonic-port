@@ -29,7 +29,7 @@
 # Stage Select Mode (debug, game mode 8; it sets stage 3): trackball 1 to the left steps the stage down
 # 3, 2, 1, 0, then wraps to 0x11; to the right (the sum of the other sign is reset) 0x11 wraps to 0, then
 # up to 5; start 1 plays stage 5
-3300  poke 20F061 08
+3300  set game_mode = 0x8
 3320  roll 1 8 0
 3356  roll 1 -8 0
 3404  roll 1 0 0
@@ -65,7 +65,7 @@
 5261  roll 1 -5 5
 # Game mode 0x0B, the second entry of the stage 5 scene (run_stage_events only ever sets 0x0A): the same
 # handler goes on; the scene's next step writes 0x0A again
-5345  poke 20F061 0B
+5345  set game_mode = 0xB
 5409  roll 1 -12 -12
 5409  press button1
 5557  roll 1 -8 -8
@@ -92,53 +92,38 @@
 6944  roll 1 0 0
 6944  press button1
 # Stage 8 (game mode 3 from 7430). Game mode 9 for one frame, then 3 with the list heads reset
-7520  poke 20F061 09
-7521  poke 20F061 03
-7521  poke 20F07E FF
-7521  poke 20F07F FF
-7521  poke 20F080 FF
-7521  poke 20F081 FF
-7521  poke 20E5F0 FF
-7521  poke 20E5F1 FF
-7521  poke 20F090 FF
-7521  poke 20F091 FF
-7521  poke 20F092 FF
-7521  poke 20F093 FF
-7521  poke 20F0AE FF
-7521  poke 20F0AF FF
+7520  set game_mode = 0x9
+7521  set zone_list = 0x0
++0    set game_mode = 0x3
++0    set hitter_list = 0x0
++0    set touchable_list = 0x0
++0    set rider_list = 0x0
++0    set wall_list = 0x0
 # Player 1's grey_screen_request for 100 frames: the four tile layers go grey, then back
-7600  poke 20849F FF
-7700  poke 20849F 00
+7600  set players[0].grey_screen_request = 0xFF
+7700  set players[0].grey_screen_request = 0x0
 # Game mode 0x0F from scene step 0: the scroll stops, message boxes for 0x258 frames, game mode 3 again
 # (from frame 8521, when the zone list head is reset)
-7800  poke 20F0E2 00
-7800  poke 20F0E4 00
-7800  poke 20F0E5 00
-7800  poke 20F061 0F
-8521  poke 20E5F0 FF
-8521  poke 20E5F1 FF
+7800  set game_mode = 0xF
++0    set scene_step = 0x0
+8521  set zone_list = 0x0
 # per_player_view_mode for 60 frames (scroll position below A5F0): players and shadows are projected
 # with project_object_2
-8700  poke 20E5F2 FF
-8760  poke 20E5F2 00
+8700  set per_player_view_mode = 0xFF
+8760  set per_player_view_mode = 0x0
 # Stage 0x12 for one frame: check_player_reached_goal takes its table entry
-8800  poke 20F06E 12
-8801  poke 20F06E 08
+# (stage 0x12 has no map of its own: the tile sets it would ask for, past its table's end, are said to be loaded)
+8800  set stage = 0x12
++0    set loaded_tile_sets = 0x3C343A32
+8801  set stage = 0x8
++0    set loaded_tile_sets = 0x1E1A1D19
 # next_stage_slot_request with one frame of game mode 9: stage 8 becomes 9 (its floors and restart
 # points); player 1 then falls off the changed map and loses his vitality
-9000  poke 20E538 01
-9000  poke 20F061 09
-9001  poke 20F061 03
-9001  poke 20F07E FF
-9001  poke 20F07F FF
-9001  poke 20F080 FF
-9001  poke 20F081 FF
-9001  poke 20E5F0 FF
-9001  poke 20E5F1 FF
-9001  poke 20F090 FF
-9001  poke 20F091 FF
-9001  poke 20F092 FF
-9001  poke 20F093 FF
-9001  poke 20F0AE FF
-9001  poke 20F0AF FF
+9000  set next_stage_slot_request = 0x1
++0    set game_mode = 0x9
+9001  set zone_list = 0x0
++0    set game_mode = 0x3
++0    set hitter_list = 0x0
++0    set rider_list = 0x0
++0    set wall_list = 0x0
 9600  end

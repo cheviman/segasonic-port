@@ -22,87 +22,47 @@
 # stage 8's opening event (game mode 0xD), when joining players wait (entry status 0x82); its stall
 # counter (player block +1D8, 2087D8) is poked to 7199 at 5500, standing for two minutes of waiting
 # without scrolling (no wait lasts that long in the game). Vitality is otherwise refilled to 18.
-600  poke 20F41E 01
+600   set cabinet_config = 0x1
 2400  press coin1
 2420  press coin1
 2440  press coin1
 2500  press start1
 2520  press start2
 2540  press start3
-3900  poke 20F061 08
-4000  poke 20F06E 04
-4000  poke 20F06F 00
+3900  set game_mode = 0x8
+4000  set stage = 0x4
 4100  press start1
-4200  poke 204FDE 18
-4200  poke 204E9E 18
-4200  poke 204F3E 18
-4320  poke 204FDE 18
-4320  poke 204E9E 18
-4320  poke 204F3E 18
-4400  poke 208600 1B
-4400  poke 208603 00
-4400  poke 208800 1B
-4400  poke 208803 00
-4440  poke 204FDE 18
-4440  poke 204E9E 18
-4440  poke 204F3E 18
-4500  poke 208400 1A
-4500  poke 208403 00
-4502  poke 208400 00
-4550  poke 208400 03
-4550  poke 208403 00
-4552  poke 208400 00
-4560  poke 204FDE 18
-4560  poke 204E9E 18
-4560  poke 204F3E 18
-4600  poke 208400 2D
-4600  poke 208403 00
-4602  poke 208400 00
-4650  poke 208400 10
-4650  poke 208403 00
-4650  poke 208600 11
-4650  poke 208603 00
-4650  poke 208800 12
-4650  poke 208803 00
-4680  poke 204FDE 18
-4680  poke 204E9E 18
-4680  poke 204F3E 18
-4800  poke 204FDE 18
-4800  poke 204E9E 18
-4800  poke 204F3E 18
-4900  poke 20E5F2 FF
-4920  poke 204FDE 18
-4920  poke 204E9E 18
-4920  poke 204F3E 18
-4930  poke 20E5F2 00
-5000  poke 204F3E 08
+4200  set objects[125].health = 0x18
++0    set objects[126].health = 0x18
++0    set objects[127].health = 0x18
+4400  set players[1].state = 0x1B
++0    set players[2].state = 0x1B
+4500  set players[0].state = 0x1A
+4502  set players[0].state = 0x0
+4550  set players[0].state = 0x3
+4552  set players[0].state = 0x0
+4600  set players[0].state = 0x2D
+4602  set players[0].state = 0x0
+4650  set players[0].state = 0x10
++0    set players[1].state = 0x11
++0    set players[2].state = 0x12
+4900  set per_player_view_mode = 0xFF
+4920  set objects[125].health = 0x18
++0    set objects[126].health = 0x18
++0    set objects[127].health = 0x18
+4930  set per_player_view_mode = 0x0
+5000  set objects[126].health = 0x8
 5000  roll 2 20 -20
-5040  poke 204FDE 18
-5040  poke 204E9E 18
 5100  roll 2 0 0
-5160  poke 204FDE 18
-5160  poke 204E9E 18
-5200  poke 20F061 08
-5280  poke 204FDE 18
-5280  poke 204E9E 18
-5300  poke 20F06E 08
-5300  poke 20F06F 00
+5160  set objects[125].health = 0x18
++0    set objects[127].health = 0x18
+5200  set game_mode = 0x8
+5280  set objects[125].health = 0x18
++0    set objects[127].health = 0x18
+5300  set stage = 0x8
 5390  press coin1
 5400  press start1
-5400  poke 204FDE 18
-5400  poke 204E9E 18
 5430  press start2
 5450  press button2
-5500  poke 2087D8 1F
-5500  poke 2087D9 1C
-5520  poke 204FDE 18
-5520  poke 204E9E 18
-5640  poke 204FDE 18
-5640  poke 204E9E 18
-5760  poke 204FDE 18
-5760  poke 204E9E 18
-5880  poke 204FDE 18
-5880  poke 204E9E 18
-6000  poke 204FDE 18
-6000  poke 204E9E 18
+5500  set players[1].stall_frames = 0x1C1F
 6000  end

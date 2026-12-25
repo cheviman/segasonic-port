@@ -1,9 +1,9 @@
 /**
  *    Name:        console.h
  *    Description: what the console build tells the port
- *    Version:     0.1.0
+ *    Version:     0.2.0
  *    Created:     19-10-2026
- *    Modified:    07-11-2026
+ *    Modified:    25-12-2026
  *    Author:      Sebastian Toyos
  */
 #ifndef SEGASONIC_CONSOLE_H
@@ -93,30 +93,30 @@ bool console_controls_defaults(void);
    even in a stage, where it is otherwise the pause */
 bool console_start_prompted(int player);
 
-/* The console's changes to the sprite graphics, on the port's copy before the board draws any: Eggman's
-   English lines without their red box, white letters with a dark outline ('program': the program ROM, for
-   the frames' records) */
-void console_prepare_sprites(uint8_t *sprites, size_t size, const uint8_t *program);
+/* The console's changes to the sprite graphics, on the port's copy before any is drawn: Eggman's
+   English lines without their red box, white letters with a dark outline. After game_power_on (the frames'
+   records) */
+void console_prepare_sprites(uint8_t *sprites, size_t size);
 
 /* WIDE draws this frame wider: a stage is played (its tilemaps and objects go on past the sides); the
    other screens' pictures end at their 320 pixels, so they keep them, between black bars */
 bool console_wide_now(void);
 
-/* The board's frame drawn (the port's s32_board.frame_shown): s32_video_draw_frame, with WIDE's sides of a
+/* The frame drawn (the port calls it from game_hooks.frame_shown): picture_draw_frame, with WIDE's sides of a
    stage's map gone on where the board's camera never looks */
 void console_draw_frame(void);
 
 /* The window's icon, CONSOLE_ICON_SIZE x CONSOLE_ICON_SIZE pixels 0xAARRGGBB: Sonic's, Mighty's and Ray's
-   heads (the join chooser's), from the player's sprite graphics and program ROM; false when they are not
-   there */
+   heads (the join chooser's), from the player's sprite graphics and the game's data; false when they are
+   not there */
 #define CONSOLE_ICON_SIZE 64
-bool console_window_icon(uint32_t *pixels, const uint8_t *sprites, size_t size, const uint8_t *program);
+bool console_window_icon(uint32_t *pixels, const uint8_t *sprites, size_t size);
 
 /* OPTIONS' backdrop held still, for the port's screen where the picture is not: the page of Sonic heads the
    ranking and OPTIONS show (sonic_head_pattern_script, 32 x 16 cells of 16 x 16 pixels) in their colours
-   (nbg0_picture_palette), CONSOLE_BACKDROP_WIDTH x CONSOLE_BACKDROP_HEIGHT pixels 0x00RRGGBB as the video's
-   frames, pen 0 black; the page repeats across and down. After s32_init and s32_video_init (the program
-   ROM and the tiles) */
+   (ground_layer_picture_palette), CONSOLE_BACKDROP_WIDTH x CONSOLE_BACKDROP_HEIGHT pixels 0x00RRGGBB as the video's
+   frames, pen 0 black; the page repeats across and down. After game_power_on and picture_init (the
+   game's data and the tiles) */
 #define CONSOLE_BACKDROP_WIDTH  512
 #define CONSOLE_BACKDROP_HEIGHT 256
 void console_backdrop(uint32_t *pixels);
@@ -157,8 +157,8 @@ void console_pause_text(bool shown);
 #define CONSOLE_LAN_START   0x02u
 
 /* A LAN game's start (the host's START) or its end (the game over, the host gone, out of step, BACK): at the
-   frame's end the port leaves the program and resets the board as at power-on (s32_init, its own EEPROM, the
-   sound board), then calls console_lan_power_on, which puts the host's EEPROM over it for a game, and runs the
+   frame's end the port leaves the program and starts it again as at power-on (game_power_on, its own saved
+   settings, the sound), then calls console_lan_power_on, which puts the host's settings over them for a game, and runs the
    program from its start again */
 bool console_lan_reset_wanted(void);
 void console_lan_power_on(void);
@@ -180,6 +180,17 @@ void console_lan_waiting_text(bool shown);
 uint32_t console_lan_frame_number(void);
 uint64_t console_lan_state_hash(void);
 
+/* The checks' (tests/console): another beacon port (0: the game's) and the percent of datagrams lost, before the
+   network is opened; and what the network is at, as text */
+void console_lan_test(int beacon_port, int loss);
+void console_lan_describe(char *text, size_t size);
+
+/* The headless runs' (tests/console/lan_check.py): another beacon port, so that several checks run at once on one
+   computer (0: the game's), and the percent of its datagrams this device loses; before MULTIPLAYER is opened. And what
+   the network is at, in a line, for their log */
+void console_lan_test(int beacon_port, int loss);
+void console_lan_describe(char *text, size_t size);
+
 #define CONSOLE_PAUSE_ITEMS     2
 #define CONSOLE_PAUSE_CONTINUE  0
 #define CONSOLE_PAUSE_EXIT      1
@@ -189,7 +200,7 @@ uint64_t console_lan_state_hash(void);
 void console_pause_choice(int choice);
 
 /* The pause's EXIT leaves the game for the main menu, not the program (Sebas, 27-11-2026): at the frame's end the port
-   leaves the program and resets the board as at power-on (s32_init, its own EEPROM, the sound board), as for a LAN
+   leaves the program and starts it again as at power-on (game_power_on, its own saved settings, the sound), as for a LAN
    game's end, then calls this: the console as at power-on, and the title with its menu open on START GAME */
 void console_menu_power_on(void);
 

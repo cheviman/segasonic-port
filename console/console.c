@@ -2,9 +2,9 @@
  *    Name:        console.c
  *    Description: the console build's changes to the game: no licence screen, the attract mode's own order and
  *                 sound, no coins, PRESS START on the title and a menu over it
- *    Version:     0.1.0
+ *    Version:     0.2.0
  *    Created:     19-10-2026
- *    Modified:    07-11-2026
+ *    Modified:    25-12-2026
  *    Author:      Sebastian Toyos
  *
  *    The game's C (src/) stays as the decompilation wrote it. A function listed in console/replaced.txt is
@@ -17,7 +17,10 @@
 #include "game.h"
 #include "console.h"
 #include "console_lan.h"
-#include "s32/video.h"
+#include "jingle.h"
+#include "game/port.h"
+#include "video/native.h"
+#include "video/port_picture.h"
 
 #include <math.h>
 #include <string.h>
@@ -87,13 +90,19 @@ static uint32_t actions_held;     /* and held */
 
 static uint8_t text_attribute(void)
 {
-	return ROM8(credits_label_text_ADDRESS);    /* the credit line's colours */
+	return *(const uint8_t *)credits_label_text_data;    /* the credit line's colours */
+}
+
+/* A cell of the text layer as it is: attribute << 8 | character */
+static uint16_t text_word(uint32_t column, uint32_t row)
+{
+	return video_tile_memory_word(VIDEO_TEXT_FIRST_WORD + row * 64u + column);
 }
 
 static void write_text(uint32_t column, uint32_t row, const char *text, uint8_t attribute)
 {
 	for (; *text; text++, column++)
-		mem_write16(TEXT_CELL(column, row), (uint16_t)((attribute << 8) | (uint8_t)*text));
+		video_text_word(video_text_cell(column, row), (uint16_t)((attribute << 8) | (uint8_t)*text));
 }
 
 static void erase_line(uint32_t row)
@@ -101,7 +110,7 @@ static void erase_line(uint32_t row)
 	uint32_t column;
 
 	for (column = 0; column < 40u; column++)
-		mem_write16(TEXT_CELL(column, row), (uint16_t)((text_attribute() << 8) | ' '));
+		video_text_word(video_text_cell(column, row), (uint16_t)((text_attribute() << 8) | ' '));
 }
 
 static void write_centered(uint32_t row, const char *text, uint8_t attribute)
@@ -138,16 +147,13 @@ static bool lan_open;              /* a MULTIPLAYER page is on screen (system mo
 
 /* ---- the SEGA logo's jingle: two chords through the sound driver's own MIDI queue ---- */
 
-/* The sound driver plays its sequences by putting their MIDI messages in a queue in the sound RAM the main
-   CPU shares (E100-E1FF there, 0x700100 here), for its MIDI parts to play with the game's instruments: two
-   chords put there play like a song of the game's. MIDI channel B plays them: one of the effects' parts,
+/* The sound program plays its sequences by putting their MIDI messages in a queue (midi_queue) for its MIDI
+   parts to play with the game's instruments: two chords put there (console_midi_message, jingle.c) play like a
+   song of the game's. MIDI channel B plays them: one of the effects' parts,
    at full volume whatever music_volume says (fixed_volume) and with no transpose, with the program the
    port's settings name; its own program comes back after them. */
 #define JINGLE_CHANNEL     0x0Bu
 #define LAYER_CHANNEL      0x0Cu    /* the layer under it: an octave down, another instrument */
-#define MIDI_QUEUE         (SOUND_RAM + 0x100u)
-#define MIDI_QUEUE_WRITE   (SOUND_RAM + 0x758u)
-#define MIDI_QUEUE_COUNT   (SOUND_RAM + 0x759u)
 #define JINGLE_STEP        4u       /* sega_logo_step when the logo has come together */
 #define JINGLE_FIRST_FRAMES 36      /* "SE": 0.6 seconds, */
 #define JINGLE_END_FRAMES  108      /* "GA": 1.2 more */
@@ -161,21 +167,6 @@ static int jingle_frame = -1;     /* frames since the jingle began, -1: none */
 static int jingle_program = 13;   /* the instrument (the port's settings: sega_jingle_program) */
 static int jingle_layer = 2;      /* the layer's (sega_jingle_layer; -1: no layer) */
 
-static void midi_message(uint8_t status, uint8_t first, uint8_t second, int bytes)
-{
-	uint8_t write = mem_read8(MIDI_QUEUE_WRITE);
-	const uint8_t message[3] = { status, first, second };
-	int i;
-
-	for (i = 0; i < bytes; i++)
-	{
-		mem_write8(MIDI_QUEUE + write, message[i]);
-		write++;
-	}
-	mem_write8(MIDI_QUEUE_WRITE, write);
-	mem_write8(MIDI_QUEUE_COUNT, (uint8_t)(mem_read8(MIDI_QUEUE_COUNT) + 1u));
-}
-
 /* One voice of the jingle on 'channel', 'shift' semitones away: at this frame of it, its chords on or off */
 static void jingle_voice(uint8_t channel, int program, int shift)
 {
@@ -185,24 +176,24 @@ static void jingle_voice(uint8_t channel, int program, int shift)
 		return;
 	if (jingle_frame == 0)
 	{
-		midi_message(0xB0u | channel, 7u, 0x7Fu, 3);    /* CC 7, the volume: all of it */
-		midi_message(0xC0u | channel, (uint8_t)program, 0u, 2);
+		console_midi_message(0xB0u | channel, 7u, 0x7Fu, 3);    /* CC 7, the volume: all of it */
+		console_midi_message(0xC0u | channel, (uint8_t)program, 0u, 2);
 		for (note = 0; note < CHORD_NOTES; note++)
-			midi_message(0x90u | channel, (uint8_t)(chord_se[note] + shift), 0x7Fu, 3);
+			console_midi_message(0x90u | channel, (uint8_t)(chord_se[note] + shift), 0x7Fu, 3);
 	}
 	else if (jingle_frame == JINGLE_FIRST_FRAMES)
 	{
 		for (note = 0; note < CHORD_NOTES; note++)
 		{
-			midi_message(0x80u | channel, (uint8_t)(chord_se[note] + shift), 0u, 3);
-			midi_message(0x90u | channel, (uint8_t)(chord_ga[note] + shift), 0x7Fu, 3);
+			console_midi_message(0x80u | channel, (uint8_t)(chord_se[note] + shift), 0u, 3);
+			console_midi_message(0x90u | channel, (uint8_t)(chord_ga[note] + shift), 0x7Fu, 3);
 		}
 	}
 	else if (jingle_frame == JINGLE_END_FRAMES)
 	{
 		for (note = 0; note < CHORD_NOTES; note++)
-			midi_message(0x80u | channel, (uint8_t)(chord_ga[note] + shift), 0u, 3);
-		midi_message(0xC0u | channel, 0u, 0u, 2);    /* the part's own program again */
+			console_midi_message(0x80u | channel, (uint8_t)(chord_ga[note] + shift), 0u, 3);
+		console_midi_message(0xC0u | channel, 0u, 0u, 2);    /* the part's own program again */
 	}
 }
 
@@ -231,7 +222,7 @@ void console_jingle_program(int program, int layer)
 /* The title shows SegaSonic's emblem: its timer runs (title_emblem_animate), the SEGA logo is over */
 static bool title_logo_up(void)
 {
-	return title_scene_built != 0u && title_timer > 0;
+	return game->title_scene_built != 0u && game->title_timer > 0;
 }
 
 /* @cheviman over the title's (C) SEGA 1992, ending where it ends: a watermark (Sebas). The menu's lines erase
@@ -243,19 +234,17 @@ static void draw_signature(void)
 
 /* System mode 0 at power-on (and after the test mode): instead of the licence screen, the title; and no
    coins: the game's own free play (COIN/CREDIT SETTING 26), set over what apply_settings just read */
-void attract_warning(uint32_t *p_pixels, uint32_t *p_text)
+void attract_warning(void)
 {
-	(void)p_pixels;
-	(void)p_text;
-	free_play = 1u;
+	game->free_play = 1u;
 	/* the 3-player cabinet (the test mode's cabinet type): with the 2-player one the game looks player 3's
 	   start prompt up past start_prompt_positions_2p's two, and draws it in the middle of the stage */
-	setting_cabinet_type = 1u;
-	setting_cabinet_config = (uint8_t)(1u | ((uint32_t)setting_coin_chute_type << 1));
-	cabinet_config = setting_cabinet_config;
-	attract_step = 0u;
-	system_mode = attract_order[0];
-	system_mode_step = 0u;
+	game->setting_cabinet_type = 1u;
+	game->setting_cabinet_config = (uint8_t)(1u | ((uint32_t)game->setting_coin_chute_type << 1));
+	game->cabinet_config = game->setting_cabinet_config;
+	game->attract_step = 0u;
+	game->system_mode = attract_order[0];
+	game->system_mode_step = 0u;
 	if (console_lan_playing())
 		start_game();    /* (a LAN game: at once, as START GAME starts one, on every device alike) */
 	else if (console_lan_page_after())
@@ -267,7 +256,7 @@ void advance_attract_screen(void)
 {
 	uint32_t next_step = 0;
 
-	if (game_in_progress == 0u)
+	if (game->game_in_progress == 0u)
 	{
 		end_game_credits();    /* (game over, or the ending, goes on to the attract mode) */
 		console_lan_game_over();    /* (a LAN game's: over for every device alike) */
@@ -281,58 +270,51 @@ void advance_attract_screen(void)
 	if (menu_open)
 		return;    /* (the title stays under the menu) */
 
-	next_step = (uint8_t)(attract_step + 1u) & 7u;
-	system_mode_step = 0u;
-	system_mode = attract_order[next_step];
-	attract_step = next_step;
+	next_step = (uint8_t)(game->attract_step + 1u) & 7u;
+	game->system_mode_step = 0u;
+	game->system_mode = attract_order[next_step];
+	game->attract_step = next_step;
 }
 
 /* A sound: in the attract mode too, every one and the music, as at home (the arcade lets some effects
    through there, and only with ADVERTISE SOUND on) */
-void play_sound(uint8_t sound_id, uint32_t *p_write_index, uint32_t *p_write_index_address)
+void play_sound(uint8_t sound_id)
 {
-	uint32_t write_index = *p_write_index;
-	uint32_t write_index_address = *p_write_index_address;
-
-	queue_sound(sound_id, &write_index, &write_index_address);
-	*p_write_index = write_index;
-	*p_write_index_address = write_index_address;
+	queue_sound(sound_id);
 }
 
 /* System mode 3, the title: with music from its first frame, and PRESS START blinking once the logo is up */
-void attract_title(uint32_t *p_color, uint32_t *p_row_pairs_left, uint32_t *p_blocks_per_row, uint32_t *p_text)
+void attract_title(void)
 {
-	uint32_t write_index = 0, write_index_address = 0;
-
-	if (system_mode_step == 0u)
+	if (game->system_mode_step == 0u)
 	{
 		title_frames = 0;
 		title_music_started = false;
-		title_timer = 0;    /* (left from the last title until this one builds its emblem) */
+		game->title_timer = 0;    /* (left from the last title until this one builds its emblem) */
 		jingle_frame = -1;
 	}
-	if (system_mode == MODE_TITLE && !sega_logo_shown && sega_logo_step >= JINGLE_STEP && jingle_frame == -1)
+	if (game->system_mode == MODE_TITLE && !sega_logo_shown && game->sega_logo_step >= JINGLE_STEP && jingle_frame == -1)
 		jingle_frame = 0;    /* the SEGA logo is up: its jingle */
 	play_jingle();
-	if (menu_open && title_timer > TITLE_HOLD)
-		title_timer = TITLE_HOLD;    /* (at 0x258 the title frees its logo and ends: not under the menu) */
-	original_attract_title(p_color, p_row_pairs_left, p_blocks_per_row, p_text);
-	if (system_mode == MODE_TITLE && sega_logo_shown && sega_logo_step == 1u)
+	if (menu_open && game->title_timer > TITLE_HOLD)
+		game->title_timer = TITLE_HOLD;    /* (at 0x258 the title frees its logo and ends: not under the menu) */
+	original_attract_title();
+	if (game->system_mode == MODE_TITLE && sega_logo_shown && game->sega_logo_step == 1u)
 	{
 		/* the SEGA logo only once, at power-on: then on to its last step, which clears what it drew and
 		   lets the title build SegaSonic's emblem */
-		sega_logo_step = 6u;
-		sega_logo_timer = SEGA_LOGO_LAST;
+		game->sega_logo_step = 6u;
+		game->sega_logo_timer = SEGA_LOGO_LAST;
 	}
-	if (system_mode == MODE_TITLE && !title_logo_up())
+	if (game->system_mode == MODE_TITLE && !title_logo_up())
 		erase_line(COPYRIGHT_ROW);    /* the (C) SEGA 1992 line: on the title and its menu, not the SEGA logo */
-	if (system_mode != MODE_TITLE || !title_logo_up())
+	if (game->system_mode != MODE_TITLE || !title_logo_up())
 		return;
 	if (!title_music_started)
 	{
 		title_music_started = true;    /* (once: asked again, the song starts over every frame) */
 		/* the emblem: its music (the arcade's title has none; segasonic.ini's title_music, stage 3's at first) */
-		queue_sound((uint8_t)console_window_settings.title_music, &write_index, &write_index_address);
+		queue_sound((uint8_t)console_window_settings.title_music);
 	}
 	sega_logo_shown = true;
 	if (menu_after_title && !menu_open)
@@ -345,7 +327,7 @@ void attract_title(uint32_t *p_color, uint32_t *p_row_pairs_left, uint32_t *p_bl
 	if (menu_open)
 	{
 		run_menu();
-		if (system_mode == MODE_TITLE && menu_open)
+		if (game->system_mode == MODE_TITLE && menu_open)
 			draw_signature();    /* (not when the menu just left the title: a game, OPTIONS) */
 		return;
 	}
@@ -358,34 +340,28 @@ void attract_title(uint32_t *p_color, uint32_t *p_row_pairs_left, uint32_t *p_bl
 }
 
 /* The credit line: with free play (always, in the console) nothing; the game's otherwise */
-void draw_credit_count_now(uint32_t credit_block, uint32_t *p_credits, uint32_t *p_coins_per_credit, uint32_t *p_text,
-	uint32_t *p_text_position)
+void draw_credit_count_now(struct credit_block *credit_block, uint32_t *p_credits, uint32_t *p_coins_per_credit,
+	const uint8_t **p_text, video_text_place *p_text_position)
 {
-	if (free_play != 0u)
-	{
-		credit_text_position = *p_text_position;
-		return;
-	}
-	original_draw_credit_count_now(credit_block, p_credits, p_coins_per_credit, p_text, p_text_position);
+	if (game->free_play == 0u)
+		original_draw_credit_count_now(credit_block, p_credits, p_coins_per_credit, p_text, p_text_position);
 }
 
 /* A start prompt, every 16th frame: the console has no coins, so with fewer credits than a start takes
    (CONTINUES' spent) it shows none, not "Insert coin", and the count beside it says 0 (the "Push start
    button" it showed before is erased); none either for a player TIME ATTACK keeps out (not in its run) */
-void blink_start_prompt(uint32_t credit_block, uint32_t prompt_texts, uint32_t *p_blink_bit, uint32_t *p_text,
-	uint32_t *p_text_position)
+void blink_start_prompt(struct credit_block *credit_block, const uint16_t *prompt_texts, uint32_t *p_blink_bit,
+	const uint8_t **p_text, video_text_place *p_text_position)
 {
-	uint32_t text = 0;
-	const uint32_t player = OBJECT(current_object)->player;
+	const uint32_t player = current_object->player;
 	const bool kept_out = time_attack && clock_running && player < 3u && (time_attack_players & (1u << player)) == 0u;
 
-	if (kept_out || (free_play == 0u && CREDIT_BLOCK(credit_block)->credits < credits_per_start))
+	if (kept_out || (game->free_play == 0u && credit_block->credits < game->credits_per_start))
 	{
-		if ((frame_counter & 0xFu) != 0u)
+		if ((game->frame_counter & 0xFu) != 0u)
 			return;
-		text = prompt_texts + ROM16(prompt_texts);
-		erase_text_lines(&text, p_text_position);
-		*p_text = text;
+		*p_text = record_at(prompt_texts, prompt_texts[0]);
+		erase_text_lines(p_text, p_text_position);
 		return;
 	}
 	original_blink_start_prompt(credit_block, prompt_texts, p_blink_bit, p_text, p_text_position);
@@ -425,34 +401,25 @@ static void open_menu(void)
 /* A start button outside a game: on the title, the menu (the frame goes on with the title and the menu,
    which reads the button itself); on the ranking or a demo, back to the title. The game starts from the
    menu. */
-void run_frame_start_game(uint32_t credits, uint32_t blink_bit, uint32_t credits_needed, uint32_t count,
-	uint32_t message_text, uint32_t text_position, uint32_t *p_scale, uint32_t *p_cursor, uint32_t *p_height)
+void run_frame_start_game(void)
 {
-	uint32_t sprite_entry = 0, string_cursor = 0;
-
-	(void)credits;
-	(void)blink_bit;
-	(void)credits_needed;
-	(void)text_position;
-	if (system_mode == MODE_TITLE)
+	if (game->system_mode == MODE_TITLE)
 	{
 		if (title_logo_up() && !menu_open)
 			open_menu();
-		attract_title(p_scale, &count, p_height, &message_text);    /* the title, and the menu over it */
+		attract_title();    /* the title, and the menu over it */
 	}
-	else if (system_mode == MODE_OPTIONS)
+	else if (game->system_mode == MODE_OPTIONS)
 		system_mode_idle();    /* (OPTIONS reads the button itself) */
 	else
 	{
-		attract_step = 0u;
-		system_mode = MODE_TITLE;
-		system_mode_step = 0u;
+		game->attract_step = 0u;
+		game->system_mode = MODE_TITLE;
+		game->system_mode_step = 0u;
 	}
 	/* the rest of the frame, as the game's own does after starting a game */
 	run_objects();
-	build_sprite_list(p_scale, &count, p_height, &message_text, &sprite_entry);
-	draw_queued_strings((uint16_t)count, (uint16_t)message_text, sprite_entry, p_scale, &string_cursor, p_height);
-	*p_cursor = string_cursor;
+	draw_queued_strings(build_sprite_list());
 }
 
 /* A move of a cursor: -1, +1 or none, from player 1's trackball along one axis ('trackball', travelled up to
@@ -490,7 +457,7 @@ static int cursor_step(int *travel, int *wait, int16_t trackball, console_action
 /* A pick: player 1's start or button, or the actions accept and start */
 static bool picked(void)
 {
-	return (inputs_pressed & (PRESSED_START_1 | PRESSED_BUTTON_1)) != 0u
+	return (game->inputs_pressed & (PRESSED_START_1 | PRESSED_BUTTON_1)) != 0u
 		|| (actions & (ACTION_BIT(ACTION_ACCEPT) | ACTION_BIT(ACTION_START))) != 0u;
 }
 
@@ -502,10 +469,10 @@ static void start_game(void)
 	menu_open = false;
 	erase_menu();
 	give_game_credits();
-	system_mode = MODE_GAME;
-	game_mode = 0u;
-	system_mode_step = 0u;
-	game_in_progress = 0xFFu;
+	game->system_mode = MODE_GAME;
+	game->game_mode = 0u;
+	game->system_mode_step = 0u;
+	game->game_in_progress = 0xFFu;
 	game_sees_start = true;
 }
 
@@ -517,7 +484,7 @@ static void run_menu(void)
 	int step = 0;
 
 	menu_opening = false;
-	step = cursor_step(&menu_travel, &menu_wait, (int16_t)trackball_1_y, ACTION_UP, ACTION_DOWN);
+	step = cursor_step(&menu_travel, &menu_wait, game->trackballs[0].y, ACTION_UP, ACTION_DOWN);
 	menu_choice = (menu_choice + step + MENU_ITEMS) % MENU_ITEMS;
 	draw_menu();
 	if (opening || !picked())
@@ -652,11 +619,11 @@ static void option_value(int option, char *text)
 	{
 	case OPTION_DIFFICULTY:
 		strcpy(text, "< ");
-		strcat(text, difficulty_names[setting_difficulty & 3u]);
+		strcat(text, difficulty_names[game->setting_difficulty & 3u]);
 		strcat(text, " >");
 		return;
 	case OPTION_VITALITY:
-		value = setting_initial_vitality + 1;
+		value = game->setting_initial_vitality + 1;
 		break;
 	case OPTION_CONTINUES:
 		if (console_window_settings.continues < 0)
@@ -786,15 +753,15 @@ static void give_game_credits(void)
 	(void)console_lan_settings(&continues, &wide);    /* (a LAN game's: the host's) */
 	if (continues < 0)
 		return;
-	free_play = 0u;
-	p1_credits = (uint8_t)(credits_per_start + (uint32_t)continues);
+	game->free_play = 0u;
+	game->credit_blocks[0].credits = (uint8_t)(game->credits_per_start + (uint32_t)continues);
 }
 
 /* Out of a game: free play again (the console has no coins) and no credits left over */
 static void end_game_credits(void)
 {
-	free_play = 1u;
-	p1_credits = 0u;
+	game->free_play = 1u;
+	game->credit_blocks[0].credits = 0u;
 }
 
 static void change_option(int option, int step)
@@ -804,11 +771,11 @@ static void change_option(int option, int step)
 	switch (option)
 	{
 	case OPTION_DIFFICULTY:
-		setting_difficulty = (uint8_t)clamp(setting_difficulty + step, 0, 3);
+		game->setting_difficulty = (uint8_t)clamp(game->setting_difficulty + step, 0, 3);
 		game_settings_changed = true;
 		break;
 	case OPTION_VITALITY:
-		setting_initial_vitality = (uint8_t)clamp(setting_initial_vitality + step, 0, 3);
+		game->setting_initial_vitality = (uint8_t)clamp(game->setting_initial_vitality + step, 0, 3);
 		game_settings_changed = true;
 		break;
 	case OPTION_CONTINUES:
@@ -866,7 +833,7 @@ static void change_option(int option, int step)
 	}
 }
 
-static uint32_t options_backdrop;    /* the object that drifts the faces (ranking_display_hold) */
+static struct object *options_backdrop;    /* the object that drifts the faces (ranking_display_hold) */
 
 static void open_options(void)
 {
@@ -882,62 +849,62 @@ static void open_options(void)
 	option_travel = value_travel = 0;
 	option_wait = value_wait = MENU_PAUSE;
 	game_settings_changed = false;
-	system_mode = MODE_OPTIONS;
-	system_mode_step = 0u;
+	game->system_mode = MODE_OPTIONS;
+	game->system_mode_step = 0u;
 }
 
 /* The page's first frame: as the ranking sets itself up (attract_ranking, start_ranking_display), but with
-   no table: the NBG0 picture of Sonic faces, and the object that drifts it */
+   no table: the ground layer's picture of Sonic faces, and the object that drifts it */
 static void build_options_page(void)
 {
-	/* (what the calls hand back and nothing reads: a variable for each pointer, as the game's C has them,
-	   since a function reads and writes through its pointers: one variable for two would mix them up) */
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, display = 0, rows = 0, source = 0;
-	uint8_t mode = 0u;
+	struct object *display = NULL;
 
-	set_screen_mode(mode);
-	clear_text_layer(&ignored, &ignored_2, &ignored_3);
-	display = clear_page_0_and_scroll();
-	reset_objects(&ignored, &ignored_2);
-	current_screen = 2u;
-	display = allocate_object_or_start_list(display);
-	OBJECT(display)->parent = object_cursor;
-	OBJECT(display)->child = 0xFFFFu;
-	init_object(display);
-	show_nbg0_picture(&ignored, &rows, &source, &ignored_2);
-	OBJECT(display)->handler = ranking_display_hold_ADDRESS;
+	set_screen_mode(0u);
+	video_text_clear();
+	clear_first_page_and_scrolls();
+	reset_objects();
+	game->current_screen = MODE_RANKING;
+	display = allocate_object_or_start_list();
 	options_backdrop = display;
+	if (display != NULL)
+	{
+		display->parent = object_cursor;
+		display->child = NULL;
+		init_object(display);
+	}
+	show_ground_layer_picture();
+	if (display != NULL)
+		display->handler = ranking_display_hold;
 }
 
 /* Back to the title and its menu: the game's own settings (difficulty, vitality) worked out again and kept
    in the EEPROM as the test mode keeps them */
 static void close_options(void)
 {
-	uint32_t command = 0, words_left = 0;
-
 	erase_options();
 	options_open = false;
 	menu_after_title = true;
-	attract_step = 0u;
-	system_mode = MODE_TITLE;
-	system_mode_step = 0u;
+	game->attract_step = 0u;
+	game->system_mode = MODE_TITLE;
+	game->system_mode_step = 0u;
 	if (!game_settings_changed)
 		return;
 	apply_settings();
-	free_play = 1u;
-	eeprom_save_and_lock(&command, &words_left);
+	game->free_play = 1u;
+	eeprom_save();
 }
 
 /* System mode 1, OPTIONS: its page on the first frame, then its lines; the faces never stop drifting (the
    backdrop's hold timer stays at 0) */
 void system_mode_idle(void)
 {
-	if (system_mode_step == 0u)
+	if (game->system_mode_step == 0u)
 	{
-		system_mode_step = 1u;
+		game->system_mode_step = 1u;
 		build_options_page();
 	}
-	OBJECT(options_backdrop)->ranking_display.hold_timer = 0;
+	if (options_backdrop != NULL)
+		options_backdrop->ranking_display.hold_timer = 0;
 	if (lan_open)
 		run_lan();
 	else if (times_open)
@@ -1002,8 +969,8 @@ static void open_lan_pages(void)
 	lan_open = true;
 	name_then = -1;
 	show_lan_page(LAN_MAIN, LAN_HOST);
-	system_mode = MODE_OPTIONS;
-	system_mode_step = 0u;
+	game->system_mode = MODE_OPTIONS;
+	game->system_mode_step = 0u;
 }
 
 /* Back to the title and its menu, on MULTIPLAYER; out of any room */
@@ -1014,9 +981,9 @@ static void close_lan_pages(void)
 	lan_open = false;
 	menu_after_title = true;
 	menu_after_choice = MENU_MULTIPLAYER;
-	attract_step = 0u;
-	system_mode = MODE_TITLE;
-	system_mode_step = 0u;
+	game->attract_step = 0u;
+	game->system_mode = MODE_TITLE;
+	game->system_mode_step = 0u;
 }
 
 static const char *own_name(void)
@@ -1109,7 +1076,7 @@ static void main_page(int step)
 static void name_page(int step)
 {
 	const int letters = (int)sizeof(name_letters) - 1;
-	const int across = cursor_step(&lan_x_travel, &lan_x_wait, (int16_t)trackball_1_x, ACTION_LEFT, ACTION_RIGHT);
+	const int across = cursor_step(&lan_x_travel, &lan_x_wait, game->trackballs[0].x, ACTION_LEFT, ACTION_RIGHT);
 	char shown[2] = { 0, 0 };
 	int at;
 
@@ -1246,7 +1213,7 @@ static void room_page(int step)
 /* A frame of the MULTIPLAYER pages: the network's datagrams (and a game's start), then the page shown */
 static void run_lan(void)
 {
-	const int step = cursor_step(&lan_travel, &lan_wait, (int16_t)trackball_1_y, ACTION_UP, ACTION_DOWN);
+	const int step = cursor_step(&lan_travel, &lan_wait, game->trackballs[0].y, ACTION_UP, ACTION_DOWN);
 
 	lan_blink++;
 	console_lan_update();
@@ -1273,35 +1240,38 @@ static void run_lan(void)
 #define BACKDROP_COLUMNS  32u       /* a tilemap page: 32 x 16 cells */
 #define BACKDROP_CELLS    0x200u
 
-/* The faces' page: sonic_head_pattern_script as run_vram_script runs it, into 'cells' in place of video RAM's
-   page; the commands it has are these three, up to its end */
+/* The commands of a layer script (run_layer_script) that sonic_head_pattern_script has, up to its end */
+enum { SCRIPT_SET_CELL = 0x80, SCRIPT_COUNT_UP = 0x89, SCRIPT_CLEAR_PAGES = 0x98 };
+
+/* The faces' page: sonic_head_pattern_script as run_layer_script runs it, into 'cells' in place of the tile
+   memory's page */
 static void backdrop_cells(uint16_t *cells)
 {
-	uint32_t script = sonic_head_pattern_script_ADDRESS;
+	const uint8_t *script = sonic_head_pattern_script_data;
 	uint32_t cell = 0, count = 0;
 	uint16_t tile = 0;
 
 	for (;;)
 	{
-		const uint8_t code = VRAM_SCRIPT(script)[0];
+		const uint8_t code = *script++;
+		const union layer_script_data *data = LAYER_SCRIPT_DATA(script);
 
-		script++;
-		if (code == 0x98u)    /* clear_pages: the write position at the page, its cells 0 */
+		if (code == SCRIPT_CLEAR_PAGES)    /* the write position at the page, its cells 0 */
 		{
-			cell = VRAM_SCRIPT_PAGE_CLEAR(script)->cell & (BACKDROP_CELLS - 1u);
+			cell = data->clear.cell & (BACKDROP_CELLS - 1u);
 			memset(cells, 0, BACKDROP_CELLS * sizeof(cells[0]));
-			script += 3u;
+			script += sizeof data->clear;
 		}
-		else if (code == 0x80u)    /* address */
+		else if (code == SCRIPT_SET_CELL)
 		{
-			cell = VRAM_SCRIPT_ADDRESS(script)->cell & (BACKDROP_CELLS - 1u);
-			script += 2u;
+			cell = data->address.cell & (BACKDROP_CELLS - 1u);
+			script += sizeof data->address;
 		}
-		else if (code == 0x89u)    /* count_up: count cells of tile, tile + 1 and so on */
+		else if (code == SCRIPT_COUNT_UP)    /* count cells of tile, tile + 1 and so on */
 		{
-			count = VRAM_SCRIPT_CELL_RUN(script)->count;
-			tile = VRAM_SCRIPT_CELL_RUN(script)->cell;
-			script += 3u;
+			count = data->run.count;
+			tile = data->run.cell;
+			script += sizeof data->run;
 			for (; count != 0u && cell < BACKDROP_CELLS; count--)
 				cells[cell++] = tile++;
 		}
@@ -1318,11 +1288,11 @@ void console_backdrop(uint32_t *pixels)
 	int pen;
 
 	backdrop_cells(cells);
-	/* (the faces' cells all show the one palette; its colours in the alternate format, as palette RAM's from
-	   608000 holds them: the low bit of blue, green and red in bits 14-12, the rest 4:4:4) */
+	/* (the faces' cells all show the one palette; its colours in the palette's second format: the low bit of
+	   blue, green and red in bits 14-12, the rest 4:4:4) */
 	for (pen = 0; pen < 16; pen++)
 	{
-		const uint16_t value = ROM16(nbg0_picture_palette_ADDRESS + 2u * (uint32_t)pen);
+		const uint16_t value = ((const uint16_t *)ground_layer_picture_palette_data)[pen];
 		const uint32_t red = ((value >> 12) & 1u) | ((value << 1) & 0x1Eu);
 		const uint32_t green = ((value >> 13) & 1u) | ((value >> 3) & 0x1Eu);
 		const uint32_t blue = ((value >> 14) & 1u) | ((value >> 7) & 0x1Eu);
@@ -1336,7 +1306,7 @@ void console_backdrop(uint32_t *pixels)
 			const int column = (cell & 0x4000u) ? 15 - (int)(x & 15u) : (int)(x & 15u);
 			const int line = (cell & 0x8000u) ? 15 - (int)(y & 15u) : (int)(y & 15u);
 
-			pixels[y * CONSOLE_BACKDROP_WIDTH + x] = colors[s32_video_tile_pen(BACKDROP_BANK << 13 | (cell & 0x1FFFu), column, line)];
+			pixels[y * CONSOLE_BACKDROP_WIDTH + x] = colors[picture_tile_pen(BACKDROP_BANK << 13 | (cell & 0x1FFFu), column, line)];
 		}
 }
 
@@ -1434,11 +1404,11 @@ static void run_controls(void)
 		draw_controls();    /* (the port is waiting for the key) */
 		return;
 	}
-	step = cursor_step(&option_travel, &option_wait, (int16_t)trackball_1_y, ACTION_UP, ACTION_DOWN);
+	step = cursor_step(&option_travel, &option_wait, game->trackballs[0].y, ACTION_UP, ACTION_DOWN);
 	controls_choice = (controls_choice + step + CONTROLS_LINES) % CONTROLS_LINES;
 	if (controls_choice == CONTROLS_PLAYER)
 	{
-		step = cursor_step(&value_travel, &value_wait, (int16_t)trackball_1_x, ACTION_LEFT, ACTION_RIGHT);
+		step = cursor_step(&value_travel, &value_wait, game->trackballs[0].x, ACTION_LEFT, ACTION_RIGHT);
 		controls_player = (controls_player + step + CONTROLS_PLAYERS) % CONTROLS_PLAYERS;
 	}
 	draw_controls();
@@ -1508,6 +1478,7 @@ static const int trackball_lines[] = {
 #define HAND_LIT              0x8760u /* while the ball turns */
 #define HAND_RESTS            0x31    /* the game_mode_timer its update sees: short of its rub (0x32), */
 #define HAND_RUBS             0x40    /* or past it */
+#define HAND_DEPTH            238u    /* where the button hand is drawn */
 #define BUTTON_HAND_UP        0xFFu   /* the button hand's animation frame before its step: at rest, or pressing */
 #define BUTTON_HAND_DOWN      0x01u   /* (how_to_play_button_presses) */
 
@@ -1681,10 +1652,10 @@ static void open_trackball(void)
 	trackball_choice = 0;
 	option_travel = value_travel = 0;
 	option_wait = value_wait = MENU_PAUSE;
-	system_mode = MODE_GAME;
-	game_mode = 0u;
-	system_mode_step = 0u;
-	game_in_progress = 0xFFu;
+	game->system_mode = MODE_GAME;
+	game->game_mode = 0u;
+	game->system_mode_step = 0u;
+	game->game_in_progress = 0xFFu;
 	game_sees_start = true;
 }
 
@@ -1692,19 +1663,18 @@ static void open_trackball(void)
    title's song */
 static void close_trackball(void)
 {
-	uint32_t write_index = 0, write_index_address = 0;
 	int line;
 
 	erase_trackball();
 	trackball_open = false;
 	trackball_trying = false;
-	game_in_progress = 0u;
+	game->game_in_progress = 0u;
 	end_game_credits();
 	open_options();
 	for (line = 0; line < MAIN_OPTIONS; line++)
 		if (main_options[line] == OPTION_TRACKBALL)
 			option_choice = line;
-	queue_sound((uint8_t)console_window_settings.title_music, &write_index, &write_index_address);
+	queue_sound((uint8_t)console_window_settings.title_music);
 }
 
 /* TRACKBALL's frame, before the game's: no one joins; on the how to play's floor no scroll, and the lines.
@@ -1716,16 +1686,16 @@ static void run_trackball(void)
 	const bool was_trying = trackball_trying;
 	int step = 0, line = 0;
 
-	inputs_pressed &= ~PRESSED_STARTS_2_3;
-	if (game_mode != 1u)
+	game->inputs_pressed &= ~PRESSED_STARTS_2_3;
+	if (game->game_mode != 1u)
 		return;
-	scroll_mode = 0u;
-	scroll_speed = 0u;
+	game->scroll_mode = 0u;
+	game->scroll_speed = 0u;
 	/* (nor the how to play's walk, path 0x14: player_state_intro_turn asks for it once, the autopilot walks
 	   it whatever the trackball says) */
-	PLAYER(PLAYER_BLOCK(1))->scene_step_seen = 0xFFu;
-	PLAYER(PLAYER_BLOCK(1))->path_request = 0u;
-	PLAYER(PLAYER_BLOCK(1))->path = 0u;
+	game->players[0].scene_step_seen = 0xFFu;
+	game->players[0].path_request = 0u;
+	game->players[0].path = 0u;
 	if (trackball_trying)
 	{
 		if ((actions & (ACTION_BIT(ACTION_BACK) | ACTION_BIT(ACTION_START))) != 0u)
@@ -1736,10 +1706,10 @@ static void run_trackball(void)
 	}
 	else
 	{
-		step = cursor_step(&option_travel, &option_wait, (int16_t)trackball_1_y, ACTION_UP, ACTION_DOWN);
+		step = cursor_step(&option_travel, &option_wait, game->trackballs[0].y, ACTION_UP, ACTION_DOWN);
 		trackball_choice = (trackball_choice + step + TRACKBALL_LINES) % TRACKBALL_LINES;
 		line = trackball_lines[trackball_choice];
-		step = cursor_step(&value_travel, &value_wait, (int16_t)trackball_1_x, ACTION_LEFT, ACTION_RIGHT);
+		step = cursor_step(&value_travel, &value_wait, game->trackballs[0].x, ACTION_LEFT, ACTION_RIGHT);
 		if (step != 0)
 			change_trackball(line, step);
 		if ((actions & ACTION_BIT(ACTION_BACK)) != 0u || (picked() && line == TRACKBALL_BACK))
@@ -1755,46 +1725,44 @@ static void run_trackball(void)
 	draw_trackball();
 	if (was_trying && trackball_trying)
 		return;
-	trackball_1_x = 0;
-	trackball_1_y = 0;
-	inputs_pressed &= ~PRESSED_BUTTON_1;
+	game->trackballs[0].x = 0;
+	game->trackballs[0].y = 0;
+	game->inputs_pressed &= ~PRESSED_BUTTON_1;
 }
 
 /* The how to play's hand on the button: in TRACKBALL's game it presses the button while player 1 holds theirs
    (and opens no caption) */
 void how_to_play_button_hand_update(void)
 {
-	uint32_t depth = 0xEEu, ignored = 0;
-
-	if (!trackball_open || stage != 7u)
+	if (!trackball_open || game->stage != 7u)
 	{
 		original_how_to_play_button_hand_update();
 		return;
 	}
-	OBJECT(current_object)->animation_frame = trackball_trying && (input_ports_active & PRESSED_BUTTON_1) != 0u
+	current_object->animation_frame = trackball_trying && (game->input_ports_active & PRESSED_BUTTON_1) != 0u
 		? BUTTON_HAND_DOWN : BUTTON_HAND_UP;
 	animate_part_list_step();
-	queue_sprite_at_depth(&ignored, &depth);
+	queue_sprite_at_depth(HAND_DEPTH);
 }
 
 /* The how to play's hand on the trackball: in TRACKBALL's game it rubs the ball, lit, while player 1's
    trackball turns, and opens no caption; the scroll it starts stays stopped */
 void how_to_play_trackball_hand_update(void)
 {
-	const int16_t timer = (int16_t)game_mode_timer;
-	const bool turning = trackball_1_x != 0 || trackball_1_y != 0;
+	const int16_t timer = game->game_mode_timer;
+	const bool turning = game->trackballs[0].x != 0 || game->trackballs[0].y != 0;
 
-	if (!trackball_open || stage != 7u)
+	if (!trackball_open || game->stage != 7u)
 	{
 		original_how_to_play_trackball_hand_update();
 		return;
 	}
-	OBJECT(current_object)->sprite_palette = turning ? HAND_LIT : HAND_UNLIT;
-	game_mode_timer = turning ? HAND_RUBS : HAND_RESTS;
+	current_object->sprite_palette = turning ? HAND_LIT : HAND_UNLIT;
+	game->game_mode_timer = turning ? HAND_RUBS : HAND_RESTS;
 	original_how_to_play_trackball_hand_update();
-	game_mode_timer = timer;
-	scroll_mode = 0u;
-	scroll_speed = 0u;
+	game->game_mode_timer = timer;
+	game->scroll_mode = 0u;
+	game->scroll_speed = 0u;
 }
 
 /* The options: up and down choose a line, left and right change its value; VIDEO and CONTROLS (their
@@ -1810,10 +1778,10 @@ static void run_options(void)
 		run_controls();
 		return;
 	}
-	step = cursor_step(&option_travel, &option_wait, (int16_t)trackball_1_y, ACTION_UP, ACTION_DOWN);
+	step = cursor_step(&option_travel, &option_wait, game->trackballs[0].y, ACTION_UP, ACTION_DOWN);
 	option_choice = (option_choice + step + count) % count;
 	option = options[option_choice];
-	step = cursor_step(&value_travel, &value_wait, (int16_t)trackball_1_x, ACTION_LEFT, ACTION_RIGHT);
+	step = cursor_step(&value_travel, &value_wait, game->trackballs[0].x, ACTION_LEFT, ACTION_RIGHT);
 	if (step != 0)
 		change_option(option, step);
 	draw_options();
@@ -1827,9 +1795,7 @@ static void run_options(void)
 		open_trackball();
 	else if (option == OPTION_SOUND_TEST)
 	{
-		uint32_t write_index = 0, write_index_address = 0;
-
-		queue_sound(songs[song_choice].sound, &write_index, &write_index_address);    /* (it plays the song, */
+		queue_sound(songs[song_choice].sound);    /* (it plays the song, */
 		console_window_settings.title_music = songs[song_choice].sound;    /* the title's from now on) */
 		console_window_settings.changed = true;
 	}
@@ -1844,10 +1810,10 @@ static void run_options(void)
 		menu_after_title = false;
 		stage_select_pending = true;
 		stage_select_phase = 0;
-		system_mode = MODE_GAME;
-		game_mode = 0u;
-		system_mode_step = 0u;
-		game_in_progress = 0xFFu;
+		game->system_mode = MODE_GAME;
+		game->game_mode = 0u;
+		game->system_mode_step = 0u;
+		game->game_in_progress = 0xFFu;
 		game_sees_start = true;
 	}
 }
@@ -1856,11 +1822,6 @@ static void run_options(void)
 
 #define LEVELS            8          /* the opening (Eggman's trap: it has no marker), then the 7 markers' */
 #define MARKERS           7
-#define MAP_LAYOUT_SIZE   12u        /* map_marker_layouts: the markers, then their number badges */
-#define MAP_NAMES         0x096C6Fu  /* map_marker_blink records: a level's name beside its marker */
-#define MAP_NAME_SIZE     10u
-#define MAP_SPRITE_BLOCKS 0x209102u  /* the blocks the map's markers are queued from (draw_map_stage_markers) */
-#define MAP_SPRITE_BLOCK  0x30u
 #define MAP_BLINK         8u         /* the chosen level's number and name blink every 8 frames */
 #define MAP_EGGMAN        0x5760u    /* Eggman from behind (map_eggman_update): the opening's picture */
 #define MAP_EGGMAN_X      0xB7
@@ -1897,65 +1858,62 @@ static uint8_t map_blink;
    clean) */
 static void note_levels_cleared(void)
 {
-	const int level = stage < sizeof(stage_level) ? stage_level[stage] : -1;
+	const int level = game->stage < sizeof(stage_level) ? stage_level[game->stage] : -1;
 
-	if (system_mode != MODE_GAME || (int8_t)game_in_progress >= 0)
+	if (game->system_mode != MODE_GAME || (int8_t)game->game_in_progress >= 0)
 	{
 		level_in_play = -1;
 		return;
 	}
 	if (level < 0)
 		return;
-	if (level_in_play >= 0 && (level != level_in_play || stage == ENDING_LEVEL_STAGE) && !time_attack)
+	if (level_in_play >= 0 && (level != level_in_play || game->stage == ENDING_LEVEL_STAGE) && !time_attack)
 		levels_cleared |= (uint8_t)(1u << level_in_play);
-	level_in_play = stage == ENDING_LEVEL_STAGE ? -1 : level;
+	level_in_play = game->stage == ENDING_LEVEL_STAGE ? -1 : level;
 }
 
-/* The map's first frame, as the map screen loads it (map_intro_update, step 4): the island and Eggman's
-   head, then the fade in */
+/* The map's first frame, as the map screen loads it (load_island_map): the island and Eggman's head, then the
+   fade in */
 static void build_map(void)
 {
-	uint32_t dest = 0, ignored = 0, palette_list = tile_bank_0_palette_list_ADDRESS, script = 0;
-	uint8_t io_cnt_value = mem_read8(io_cnt);
-
-	mem_write8(io_cnt, io_cnt_value & ~2u);
-	display_off_frames = 2u;
-	nbg0_scroll_x_int = 0u;
-	nbg0_scroll_y_int = 0u;
-	mem_write16(video_layer_disable, mem_read16(video_layer_disable) | 0x2Fu);
-	mem_write16(backdrop_color, 0u);
-	mem_write32(video_control, mem_read32(video_control) & ~0x400u);
-	vblank_copies_pending = 0u;
-	vblank_copy_count = 0u;
-	load_palette_list(palette_list, &ignored, &dest);
-	script = map_monitor_script_ADDRESS;
-	run_vram_script(&ignored, &script, &dest);
-	script = map_eggman_head_script_ADDRESS;
-	nbg2_scroll_x = 0u;
-	nbg2_scroll_y = 0u;
-	run_vram_script(&ignored, &script, &dest);
-	nbg0_pages = 0x1010101u;
-	nbg2_pages = 0u;
-	fade_kind = 2;
-	fade_speed = 1u;
-	fade_step = 0u;
-	mixer_nbg0_blend |= 0x4000u;
-	mixer_nbg3_blend |= 0x4000u;
-	update_fade(ignored);
+	video_display_off();
+	game->display_off_frames = 2u;
+	game->ground_layer_scroll_x_int = 0u;
+	game->ground_layer_scroll_y_int = 0u;
+	video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_BITMAP);
+	video_backdrop_colour(0u);
+	video_mode_clear(VIDEO_MODE_TILE_BANK);
+	game->vblank_copies_pending = 0u;
+	game->vblank_copy_count = 0u;
+	load_palette_list(tile_bank_0_palette_list_data);
+	run_layer_script(map_monitor_script_data);
+	game->front_layer_scroll_x = 0u;
+	game->front_layer_scroll_y = 0u;
+	run_layer_script(map_eggman_head_script_data);
+	game->ground_layer_pages[0] = 0x101u;
+	game->ground_layer_pages[1] = 0x101u;
+	game->front_layer_pages[0] = 0u;
+	game->front_layer_pages[1] = 0u;
+	game->fade_kind = FADE_FROM_BLACK;
+	game->fade_speed = 1u;
+	game->fade_step = FADE_STEP_SET_UP;
+	game->mixer_ground_layer_blend |= 0x4000u;
+	game->mixer_far_layer_blend |= 0x4000u;
+	update_fade();
 }
 
 /* A sprite of the map from a block of its own */
-static void queue_map_sprite(uint32_t block, uint16_t flags, uint16_t layer, int16_t x, int16_t y, uint16_t frame,
+static void queue_map_sprite(struct object *block, uint16_t flags, uint16_t layer, int16_t x, int16_t y, uint16_t frame,
 	uint16_t palette)
 {
 	current_object = block;
-	OBJECT(block)->sprite_flags = flags;
-	OBJECT(block)->sprite_scale = 0x100u;
-	OBJECT(block)->sprite_layer = layer;
-	OBJECT(block)->screen_x = x;
-	OBJECT(block)->screen_y = y;
-	OBJECT(block)->sprite_frame = frame;
-	OBJECT(block)->sprite_palette = palette;
+	block->sprite_flags = flags;
+	block->sprite_scale = 0x100u;
+	block->sprite_layer = layer;
+	block->screen_x = x;
+	block->screen_y = y;
+	block->sprite_frame = frame;
+	block->sprite_palette = palette;
 	queue_sprite_in_layer();
 }
 
@@ -1971,16 +1929,17 @@ static const int16_t map_heads[LEVELS][2] = {
    level's number and name blink, or Eggman for the opening (it has neither) */
 static void draw_map(void)
 {
-	const uint32_t object = current_object;
-	uint32_t layout = map_marker_layouts_ADDRESS, block = MAP_SPRITE_BLOCKS;
+	static struct object name_block, head_block;    /* (the game's map_marker_blocks are the markers' and badges') */
+	struct object *const object = current_object;
+	struct object *block = game->map_marker_blocks;
+	const struct map_marker_layout *entry = map_marker_layouts_data;    /* the markers, then their number badges */
+	const struct map_marker_blink *names = map_marker_blink_sprites_data;    /* a level's name beside its marker */
 	int group, marker;
 
 	map_blink++;
 	for (group = 0; group < 2; group++)
-		for (marker = 0; marker < MARKERS; marker++, layout += MAP_LAYOUT_SIZE, block += MAP_SPRITE_BLOCK)
+		for (marker = 0; marker < MARKERS; marker++, entry++, block++)
 		{
-			const struct map_marker_layout *entry = MAP_MARKER_LAYOUT(layout);
-
 			if (group == 1 && marker + 1 == map_choice && (map_blink & MAP_BLINK) != 0u)
 				continue;
 			queue_map_sprite(block, 0xAu, entry->sprite_layer, entry->screen_x, entry->screen_y, entry->sprite_frame,
@@ -1991,20 +1950,27 @@ static void draw_map(void)
 		;
 	else if (map_choice > 0)
 	{
-		const struct map_marker_blink *name =
-			MAP_MARKER_BLINK(MAP_NAMES + (uint32_t)(map_choice - 1) * MAP_NAME_SIZE);
+		const struct map_marker_blink *name = &names[map_choice - 1];
 
-		queue_map_sprite(block, 0xAu, name->sprite_layer, name->screen_x, name->screen_y, name->sprite_frame,
+		queue_map_sprite(&name_block, 0xAu, name->sprite_layer, name->screen_x, name->screen_y, name->sprite_frame,
 			name->sprite_palette);
 	}
 	if (map_choice > 0)    /* (the player's head where the name's arrow points, as the map screen shows its icon) */
-		queue_map_sprite(block + MAP_SPRITE_BLOCK, 0xAu, 0u, map_heads[map_choice][0], map_heads[map_choice][1],
-			ROM16(ranking_portrait_frames[0]), ranking_portrait_palettes[0]);
+		queue_map_sprite(&head_block, 0xAu, 0u, map_heads[map_choice][0], map_heads[map_choice][1],
+			ranking_portrait_frame_list(CHARACTER_SONIC)[0], ranking_portrait_palettes[CHARACTER_SONIC]);
 	else if (time_attack)
-		queue_map_sprite(block, 0xAu, 0u, ALL_GAME_X, ALL_GAME_Y, ALL_GAME_FRAME, MAP_NAME_PALETTE);    /* (the whole game) */
+		queue_map_sprite(&name_block, 0xAu, 0u, ALL_GAME_X, ALL_GAME_Y, ALL_GAME_FRAME, MAP_NAME_PALETTE);    /* (the whole game) */
 	else
-		queue_map_sprite(block, 0x107u, 1u, MAP_EGGMAN_X, MAP_EGGMAN_Y, MAP_EGGMAN, MAP_EGGMAN_PALETTE);
+		queue_map_sprite(&name_block, 0x107u, 1u, MAP_EGGMAN_X, MAP_EGGMAN_Y, MAP_EGGMAN, MAP_EGGMAN_PALETTE);
 	current_object = object;
+}
+
+/* The players wait while the map is open: the arcade has none of them behind a map to choose on, and those out of play
+   have no floor there (they fell, and their name and rings came up over the map). reset_objects still runs them. */
+void run_objects(void)
+{
+	if (!map_open)
+		original_run_objects();
 }
 
 /* Where the map shows each choice, in the picture's pixels: the opening's (and TIME ATTACK's whole game)
@@ -2051,15 +2017,15 @@ static void leave_map(void)
 {
 	map_open = false;
 	stage_select_pending = false;
-	game_in_progress = 0u;
+	game->game_in_progress = 0u;
 	end_game_credits();
-	stage_init_flags &= ~0x8040u;
-	mixer_text_blend &= 0xBFFFu;
-	mixer_nbg0_blend &= 0xBFFFu;
-	mixer_nbg1_blend &= 0xBFFFu;
-	mixer_nbg2_blend &= 0xBFFFu;
-	mixer_nbg3_blend &= 0xBFFFu;
-	mixer_bitmap_blend &= 0xBFFFu;
+	game->stage_init_flags &= ~0x8040u;
+	game->mixer_text_blend &= 0xBFFFu;
+	game->mixer_ground_layer_blend &= 0xBFFFu;
+	game->mixer_middle_layer_blend &= 0xBFFFu;
+	game->mixer_front_layer_blend &= 0xBFFFu;
+	game->mixer_far_layer_blend &= 0xBFFFu;
+	game->mixer_bitmap_blend &= 0xBFFFu;
 	if (!time_attack)
 	{
 		open_options();
@@ -2068,23 +2034,21 @@ static void leave_map(void)
 	time_attack = false;    /* (TIME ATTACK's map: back to the title and its menu) */
 	menu_after_title = true;
 	menu_after_choice = MENU_TIME_ATTACK;
-	attract_step = 0u;
-	system_mode = MODE_TITLE;
-	system_mode_step = 0u;
+	game->attract_step = 0u;
+	game->system_mode = MODE_TITLE;
+	game->system_mode_step = 0u;
 }
 
 /* Game mode 8, STAGE SELECT: the island map (as the map screen fades it in), then left and right (or up and
    down) go through every level (the cursor starts on the last one this session reached), and a pick starts the chosen one's first stage as the original's
    stage select does (cleared_stages from stage_select_cleared_values, game mode 2, stage_start_kind 1) */
-void game_mode_stage_select(uint32_t *p_count, uint32_t *p_list_cursor)
+void game_mode_stage_select(void)
 {
 	int step = 0;
 
-	(void)p_count;
-	(void)p_list_cursor;
-	if ((stage_init_flags & 0x40u) == 0u)
+	if ((game->stage_init_flags & 0x40u) == 0u)
 	{
-		stage_init_flags |= 0x40u;
+		game->stage_init_flags |= 0x40u;
 		map_open = true;
 		map_step = 0;
 		map_choice = 0;    /* (the level after the last one cleared; TIME ATTACK's map from Eggman's place) */
@@ -2104,28 +2068,28 @@ void game_mode_stage_select(uint32_t *p_count, uint32_t *p_list_cursor)
 		map_step++;
 		return;
 	case 1:
-		/* (NBG0, the island and the console; not NBG2, Eggman's head, which the map screen slides in with a
-		   row scroll: one a game left drew it across the console) */
-		mem_write16(video_layer_disable, mem_read16(video_layer_disable) | 0xEu);
-		mem_write16(video_layer_disable, mem_read16(video_layer_disable) & ~1u);
+		/* (the ground layer, the island and the console; not the front one, Eggman's head, which the map screen
+		   slides in with a row scroll: one a game left drew it across the console) */
+		video_planes_hide(VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3);
+		video_planes_show(VIDEO_PLANE_0);
 		map_step++;
 		return;
 	case 2:
-		update_fade(0u);
+		update_fade();
 		draw_map();
-		if (color_offset_red != FADED_IN)
+		if (game->color_offset_red != FADED_IN)
 			return;
-		mixer_nbg0_blend &= 0xBFFFu;
-		mixer_nbg1_blend &= 0xBFFFu;
+		game->mixer_ground_layer_blend &= 0xBFFFu;
+		game->mixer_middle_layer_blend &= 0xBFFFu;
 		map_step++;
 		return;
 	default:
 		break;
 	}
-	step = cursor_step(&map_travel_x, &map_wait_x, (int16_t)trackball_1_x, ACTION_LEFT, ACTION_RIGHT);
+	step = cursor_step(&map_travel_x, &map_wait_x, game->trackballs[0].x, ACTION_LEFT, ACTION_RIGHT);
 	if (step != 0)
 		map_choice = map_choice_toward(step, 0);
-	step = cursor_step(&map_travel_y, &map_wait_y, (int16_t)trackball_1_y, ACTION_UP, ACTION_DOWN);
+	step = cursor_step(&map_travel_y, &map_wait_y, game->trackballs[0].y, ACTION_UP, ACTION_DOWN);
 	if (step != 0)
 		map_choice = map_choice_toward(0, step);
 	draw_map();
@@ -2135,15 +2099,14 @@ void game_mode_stage_select(uint32_t *p_count, uint32_t *p_list_cursor)
 	stage_select_stage = level_first_stage[map_choice];
 	if (time_attack)
 		time_attack_level = map_choice;
-	stage = 7u;    /* (player select's, as in a game the menu starts: the chosen stage's objects would run there) */
-	stage_init_flags &= ~0x40u;
-	game_mode = 0x1Bu;
+	game->stage = 7u;    /* (player select's, as in a game the menu starts: the chosen stage's objects would run there) */
+	game->stage_init_flags &= ~0x40u;
+	game->game_mode = 0x1Bu;
 	stage_select_phase = 2;
 }
 
 /* ---- WIDE: the stage's map at the sides, where the board's camera never looks ---- */
 
-#define VIDEO_REGISTERS    (VIDEO_RAM + 0x1FF00u)
 #define BOARD_WIDTH        320
 #define BOARD_HEIGHT       224
 #define CELL_PIXELS        16
@@ -2151,8 +2114,8 @@ void game_mode_stage_select(uint32_t *p_count, uint32_t *p_list_cursor)
 #define LAYER_CELLS_Y      32
 #define PAGE_CELLS_X       32
 #define PAGE_CELLS_Y       16
-#define MAP_LAYERS         4        /* NBG0 and NBG1 draw the stage's map; NBG2 and NBG3 its backgrounds, or
-                                       some of it (the ice stage's cliffs) */
+#define MAP_LAYERS         4        /* planes 0 and 1 draw the stage's map; 2 and 3 its backgrounds, or some of
+                                       it (the ice stage's cliffs) */
 #define NORMAL_ZOOM        0x200
 #define PERIOD_MOST        8        /* the widest repeat of a row's cells a side goes on with */
 #define NO_MIRROR          (-0x7FFF)
@@ -2179,33 +2142,27 @@ typedef struct
 	int map_x, map_y;      /* the map's there: the camera's */
 } map_layer;
 
-static uint16_t own_words[S32_VIDEO_CELLS];   /* the cells the frame draws its own way (s32_video_set_cells) */
-static uint8_t own_marks[S32_VIDEO_CELLS];
+static uint16_t own_words[PICTURE_CELLS];   /* the cells the frame draws its own way (picture_set_cells) */
+static uint8_t own_marks[PICTURE_CELLS];
 static uint32_t own_cells[FILLED_MOST];       /* which, to unmark after it */
 static int filled_count;
 
-static uint32_t cell_index(uint32_t cell)
+/* A cell's word as the game wrote it: 'cell' is its number in the tile memory (page << 9 | row << 5 | column) */
+static uint16_t game_word(uint32_t cell)
 {
-	return (cell - VIDEO_RAM) / 2u;
+	return video_tile_memory_word(cell);
 }
 
-/* A cell's word as the frame draws it: its own, else video RAM's */
+/* A cell's word as the frame draws it: its own, else the game's */
 static uint16_t shown_word(uint32_t cell)
 {
-	const uint32_t index = cell_index(cell);
-
-	return own_marks[index] ? own_words[index] : mem_read16(cell);
+	return own_marks[cell] ? own_words[cell] : game_word(cell);
 }
 
 /* A cell that draws nothing (the stages leave some blank with a tile of no pens) */
 static bool cell_blank(uint32_t cell)
 {
-	return s32_video_cell_blank(shown_word(cell));
-}
-
-static uint16_t video_register_word(uint32_t offset)
-{
-	return mem_read16(VIDEO_REGISTERS + offset);
+	return picture_cell_blank(shown_word(cell));
 }
 
 /* A cell of the layer by its unwrapped column and row */
@@ -2214,7 +2171,7 @@ static uint32_t layer_cell(const map_layer *layer, int column, int row)
 	const unsigned x = (unsigned)column & (LAYER_CELLS_X - 1u), y = (unsigned)row & (LAYER_CELLS_Y - 1u);
 	const unsigned page = (unsigned)layer->pages[(y / PAGE_CELLS_Y) * 2u + x / PAGE_CELLS_X];
 
-	return VIDEO_RAM + ((page * PAGE_CELLS_X * PAGE_CELLS_Y) + (y % PAGE_CELLS_Y) * PAGE_CELLS_X + x % PAGE_CELLS_X) * 2u;
+	return page * PAGE_CELLS_X * PAGE_CELLS_Y + (y % PAGE_CELLS_Y) * PAGE_CELLS_X + x % PAGE_CELLS_X;
 }
 
 /* Narrows [low, high] to the t with a + d t < k; false when none is left */
@@ -2239,29 +2196,33 @@ static bool run_shows(double ax, double ay, double dx, double dy, double high, i
 		&& narrow(ay, dy, y + CELL_PIXELS, &low, &high) && narrow(-ay, -dy, BOARD_HEIGHT - y, &low, &high);
 }
 
+/* The stage's list of a table of its sections (a value a section), which has first where each stage's is */
+static const uint16_t *stage_sections(const uint16_t *table)
+{
+	return record_at(table, table[game->stage]);
+}
+
 /* The board's picture shows some of the map's cell at x, y from somewhere on the stage's camera path: each
    section from its start (stage_section_limits_x/_y, from camera_origin_x/_y, as load_camera_start_section
    puts the camera) straight to the next's; the last (the next section's end, stage_section_ends, is
    SECTIONS_END) has no limit: its direction (stage_section_directions_x/_y) on and on */
 static bool cell_ever_shown(int x, int y)
 {
-	const uint32_t xs = stage_section_limits_x_ADDRESS + stage_section_limits_x[stage];
-	const uint32_t ys = stage_section_limits_y_ADDRESS + stage_section_limits_y[stage];
-	const uint32_t ends = stage_section_ends_ADDRESS + stage_section_ends[stage];
+	const uint16_t *xs = stage_sections(stage_section_limits_x);
+	const uint16_t *ys = stage_sections(stage_section_limits_y);
+	const uint16_t *ends = stage_sections(stage_section_ends);
 	uint32_t section;
 
 	for (section = 0; section < SECTIONS_MOST; section++)
 	{
-		const double ax = (uint16_t)(ROM16(xs + 2u * section) + camera_origin_x);
-		const double ay = (uint16_t)(ROM16(ys + 2u * section) + camera_origin_y);
+		const double ax = (uint16_t)(xs[section] + game->camera_origin_x);
+		const double ay = (uint16_t)(ys[section] + game->camera_origin_y);
 
-		if (ROM16(ends + 2u * section + 2u) == SECTIONS_END)
-			return run_shows(ax, ay,
-				(int16_t)ROM16(stage_section_directions_x_ADDRESS + stage_section_directions_x[stage] + 2u * section),
-				(int16_t)ROM16(stage_section_directions_y_ADDRESS + stage_section_directions_y[stage] + 2u * section),
-				HUGE_VAL, x, y);
-		if (run_shows(ax, ay, (uint16_t)(ROM16(xs + 2u * section + 2u) + camera_origin_x) - ax,
-				(uint16_t)(ROM16(ys + 2u * section + 2u) + camera_origin_y) - ay, 1.0, x, y))
+		if (ends[section + 1u] == SECTIONS_END)
+			return run_shows(ax, ay, (int16_t)stage_sections(stage_section_directions_x)[section],
+				(int16_t)stage_sections(stage_section_directions_y)[section], HUGE_VAL, x, y);
+		if (run_shows(ax, ay, (uint16_t)(xs[section + 1u] + game->camera_origin_x) - ax,
+				(uint16_t)(ys[section + 1u] + game->camera_origin_y) - ay, 1.0, x, y))
 			return true;
 	}
 	return false;
@@ -2272,7 +2233,7 @@ static bool cell_ever_shown(int x, int y)
    pages hold nothing else of the map, past them other blocks are in their place */
 static int loaded_left(const map_layer *layer)
 {
-	return (layer->map_x >= S32_VIDEO_WIDE_SIDE ? layer->map_x - S32_VIDEO_WIDE_SIDE : layer->map_x) & ~(BLOCK_PIXELS_X - 1);
+	return (layer->map_x >= PICTURE_WIDE_SIDE ? layer->map_x - PICTURE_WIDE_SIDE : layer->map_x) & ~(BLOCK_PIXELS_X - 1);
 }
 
 static int loaded_top(const map_layer *layer)
@@ -2295,7 +2256,7 @@ static bool cell_in_map(const map_layer *layer, int column)
 {
 	const int x = column * CELL_PIXELS - layer->base_x + layer->map_x;
 
-	return x >= 0 && x < (int)stage_block_map_width * BLOCK_PIXELS_X;
+	return x >= 0 && x < (int)game->stage_block_map_width * BLOCK_PIXELS_X;
 }
 
 /* A cell the board's picture never shows (nor this frame's) */
@@ -2358,7 +2319,7 @@ static bool cell_known(side_strips *strips, int column, int row)
 	if (state ? *state != CELL_HIDDEN : !cell_hidden(strips->layer, column, row))
 		return true;
 	return cell_in_map(strips->layer, column)
-		&& !s32_video_cell_blank(mem_read16(layer_cell(strips->layer, column, row)));    /* (the map's own there) */
+		&& !picture_cell_blank(game_word(layer_cell(strips->layer, column, row)));    /* (the map's own there) */
 }
 
 /* Two cells look alike: the same word, or both blank */
@@ -2414,12 +2375,12 @@ static bool repeat_word(side_strips *strips, int column, int row, int step, cons
 	const map_layer *layer = strips->layer;
 	const int inner = column - step;
 	const bool above_known = cell_known(strips, column, row - 1);
-	const uint16_t own = mem_read16(layer_cell(layer, column, row));
+	const uint16_t own = game_word(layer_cell(layer, column, row));
 	const uint16_t beside = shown_word(layer_cell(layer, inner, row));
 	int index;
 
 	*word = own;
-	if (cell_in_map(layer, column) && !s32_video_cell_blank(own) && !s32_video_cell_blank(beside)
+	if (cell_in_map(layer, column) && !picture_cell_blank(own) && !picture_cell_blank(beside)
 		&& same_tile_set(own, beside))
 		return true;    /* (what the map holds goes on with the cell beside it: the designer's own) */
 	if (!cell_in_map(layer, inner) && !cell_known(strips, inner, row))
@@ -2452,7 +2413,7 @@ static void read_window(side_strips *strips)
 	const int left = loaded_left(layer), top = loaded_top(layer);
 	const int column = (left + layer->base_x - layer->map_x) / CELL_PIXELS;
 	const int row = (top + layer->base_y - layer->map_y) / CELL_PIXELS;
-	const int end = ((int)stage_block_map_width * BLOCK_PIXELS_X - left) / CELL_PIXELS;
+	const int end = ((int)game->stage_block_map_width * BLOCK_PIXELS_X - left) / CELL_PIXELS;
 	int line, cell;
 
 	if (strips->window_read)
@@ -2462,7 +2423,7 @@ static void read_window(side_strips *strips)
 	strips->window_end = end < WINDOW_CELLS_X ? (end > 0 ? end : 0) : WINDOW_CELLS_X;
 	for (line = 0; line < WINDOW_CELLS_Y; line++)
 		for (cell = strips->window_first; cell < strips->window_end; cell++)
-			strips->window[line][cell] = mem_read16(layer_cell(layer, column + cell, row + line));
+			strips->window[line][cell] = game_word(layer_cell(layer, column + cell, row + line));
 }
 
 /* A cell past the map's width (the pages hold another end of it there): what the map draws next where it
@@ -2473,7 +2434,7 @@ static uint16_t beyond_word(side_strips *strips, int column, int row, int step)
 {
 	const map_layer *layer = strips->layer;
 	const int x = column * CELL_PIXELS - layer->base_x + layer->map_x;
-	const int beyond = (step < 0 ? -x : x - (int)stage_block_map_width * BLOCK_PIXELS_X) / CELL_PIXELS + (step > 0);
+	const int beyond = (step < 0 ? -x : x - (int)game->stage_block_map_width * BLOCK_PIXELS_X) / CELL_PIXELS + (step > 0);
 	uint16_t keys[STRIP_CELLS + 1];
 	uint16_t words[BEYOND_WORDS];
 	int counts[BEYOND_WORDS];
@@ -2499,7 +2460,7 @@ static uint16_t beyond_word(side_strips *strips, int column, int row, int step)
 						|| strips->window[line][other] != keys[index])
 						break;
 				}
-				if (index <= run || s32_video_cell_blank(strips->window[line][cell]))
+				if (index <= run || picture_cell_blank(strips->window[line][cell]))
 					continue;    /* (where the run ends in the map, it ends: past the map it goes on) */
 				for (index = 0; index < found && words[index] != strips->window[line][cell]; index++)
 					;
@@ -2526,7 +2487,7 @@ static uint16_t hidden_word(side_strips *strips, int column, int row, int step, 
 	const map_layer *layer = strips->layer;
 	const int inner = column - step;
 	const bool above_known = cell_known(strips, column, row - 1);
-	const uint16_t own = mem_read16(layer_cell(layer, column, row));
+	const uint16_t own = game_word(layer_cell(layer, column, row));
 	uint16_t word = 0;
 
 	if (repeat_word(strips, column, row, step, ranked, scores, &word))
@@ -2540,8 +2501,8 @@ static uint16_t hidden_word(side_strips *strips, int column, int row, int step, 
 	   straight across (the cell beside it drawing above and under too), the texture beside it mirrored,
 	   about the row's first cell so taken (flipped across: rocks at the map's edge, whose top goes on with
 	   no step); else nothing (a structure's corner ends there)) */
-	if (!s32_video_cell_blank(mem_read16(layer_cell(layer, column, row))))
-		return mem_read16(layer_cell(layer, column, row));
+	if (!picture_cell_blank(game_word(layer_cell(layer, column, row))))
+		return game_word(layer_cell(layer, column, row));
 	if (cell_blank(layer_cell(layer, inner, row)))
 		return shown_word(layer_cell(layer, inner, row));
 	if (cell_known(strips, inner, row - 1)
@@ -2610,55 +2571,53 @@ static void fill_sides(const map_layer *layer)
 					continue;    /* (the first pass: repeats alone, so a row can take from the rows under it) */
 				if (pass == 1)
 					word = hidden_word(&strips, column, strips.top_row + row, step, ranked, scores, &mirror);
-				if (s32_video_cell_blank(word) && !s32_video_cell_blank(mem_read16(address)) && cell_in_map(layer, column))
-					word = mem_read16(address);    /* (never a hole where the map draws: a background's) */
-				own_words[cell_index(address)] = word;
-				own_marks[cell_index(address)] = 1u;
-				own_cells[filled_count++] = cell_index(address);
+				if (picture_cell_blank(word) && !picture_cell_blank(game_word(address)) && cell_in_map(layer, column))
+					word = game_word(address);    /* (never a hole where the map draws: a background's) */
+				own_words[address] = word;
+				own_marks[address] = 1u;
+				own_cells[filled_count++] = address;
 				strips.state[row][side][cell] = CELL_DRAWN;
 			}
 		}
 }
 
-/* Tilemap 'number' is on (registers 0x02 and 0x8E; 0x00 bits 12-13 for NBG2-3) */
+/* Plane 'number' is on */
 static bool tilemap_on(int number)
 {
-	return (video_register_word(0x02u) & (1u << number)) == 0u && (video_register_word(0x8Eu) & (2u << number)) == 0u
-		&& (number < 2 || (video_register_word(0x00u) & (1u << (10 + number))) == 0u);
+	const struct video_settings *video = &video_state.settings;
+
+	return !video->layer[number].hidden && !video->layer[number].disabled && !(number == 2 && video->plane_2_off)
+		&& !(number == 3 && video->plane_3_off);
 }
 
-/* Tilemap 'number' shows the stage's map: on, unflipped, scrolling with the camera; NBG0 and NBG1
-   unzoomed, NBG2 and NBG3 (backgrounds, or parts of the map) with no line table and as the map layer
+/* Plane 'number' shows the stage's map: on, unflipped, scrolling with the camera; planes 0 and 1
+   unzoomed, 2 and 3 (backgrounds, or parts of the map) with no line table and as the map layer
    'map' does exactly */
 static bool map_layer_of(int number, map_layer *layer, const map_layer *map)
 {
-	const uint16_t control = video_register_word(0x00u);
-	const uint16_t upper = video_register_word(0x40u + 4u * (uint32_t)number);
-	const uint16_t lower = video_register_word(0x42u + 4u * (uint32_t)number);
-	const uint16_t line_control = video_register_word(0x04u);
-	const int scroll_x = video_register_word(0x12u + 8u * (uint32_t)number) & 0x3FF;
-	const int scroll_y = video_register_word(0x16u + 8u * (uint32_t)number) & 0x1FF;
-	const uint16_t center_x_word = video_register_word(0x30u + 4u * (uint32_t)number);
-	int center_x = (int)((center_x_word & 0x1FFu) ^ 0x100u) - 0x100;
-	int center_y = (int)((video_register_word(0x32u + 4u * (uint32_t)number) & 0x1FFu) ^ 0x100u) - 0x100;
-	int offset_x = 0, offset_y = 0;
+	const struct video_settings *video = &video_state.settings;
+	const struct video_plane *plane = &video->plane[number];
+	const int scroll_x = plane->scroll_x & 0x3FF;
+	const int scroll_y = plane->scroll_y & 0x1FF;
+	int center_x = (int)((plane->center_x & 0x1FFu) ^ 0x100u) - 0x100;
+	int center_y = (int)((plane->center_y & 0x1FFu) ^ 0x100u) - 0x100;
+	int offset_x = 0, offset_y = 0, page = 0;
 
-	if (!tilemap_on(number) || (control & (0x0200u | (1u << number))) != 0u)
+	if (!tilemap_on(number) || video->screen_flip || plane->flip)
 		return false;
-	if (number < 2 && ((video_register_word(0x50u + 4u * (uint32_t)number) & 0xFFFu) != NORMAL_ZOOM
-			|| ((control & 0x4000u) != 0u && (video_register_word(0x52u + 4u * (uint32_t)number) & 0xFFFu) != NORMAL_ZOOM)))
+	if (number < 2 && ((plane->zoom_x & 0xFFFu) != NORMAL_ZOOM
+			|| (video->zoom_y_apart && (plane->zoom_y & 0xFFFu) != NORMAL_ZOOM)))
 		return false;
 	if (number >= 2)
 	{
-		if ((line_control & ((1u << (number - 2)) | (1u << number) | (1u << (number + 2)))) != 0u || map == NULL)
+		if (video->lines.row_scroll[number - 2] || video->lines.row_select[number - 2]
+			|| video->lines.line_window[number - 2] || map == NULL)
 			return false;
-		center_x = center_x_word & 0x1FF;    /* (as draw_scrolled takes it: no sign, no y) */
+		center_x = plane->center_x & 0x1FF;    /* (as the picture takes it: no sign, no y) */
 		center_y = 0;
 	}
-	layer->pages[0] = upper & 0x7F;
-	layer->pages[1] = (upper >> 8) & 0x7F;
-	layer->pages[2] = lower & 0x7F;
-	layer->pages[3] = (lower >> 8) & 0x7F;
+	for (page = 0; page < 4; page++)
+		layer->pages[page] = plane->pages[page];
 	layer->base_x = ((scroll_x - center_x) & 0x3FF) + 1024;
 	layer->base_y = ((scroll_y - center_y) & 0x1FF) + 1024;
 	if (number >= 2)
@@ -2669,10 +2628,10 @@ static bool map_layer_of(int number, map_layer *layer, const map_layer *map)
 	}
 	/* (the stage's blocks go in the pages by their place in the map: a layer's pixel is the map's at the
 	   same place, wrapped; its scroll can trail the camera a little) */
-	offset_x = ((layer->base_x - (uint16_t)camera_x_pixels + 512) & 0x3FF) - 512;
-	offset_y = ((layer->base_y - (uint16_t)camera_y_pixels + 256) & 0x1FF) - 256;
-	layer->map_x = (uint16_t)camera_x_pixels + offset_x;
-	layer->map_y = (uint16_t)camera_y_pixels + offset_y;
+	offset_x = ((layer->base_x - (uint16_t)game->camera_x_pixels + 512) & 0x3FF) - 512;
+	offset_y = ((layer->base_y - (uint16_t)game->camera_y_pixels + 256) & 0x1FF) - 256;
+	layer->map_x = (uint16_t)game->camera_x_pixels + offset_x;
+	layer->map_y = (uint16_t)game->camera_y_pixels + offset_y;
 	return offset_x > -SCROLL_TRAIL && offset_x < SCROLL_TRAIL && offset_y > -SCROLL_TRAIL && offset_y < SCROLL_TRAIL;
 }
 
@@ -2682,9 +2641,9 @@ static bool map_layer_of(int number, map_layer *layer, const map_layer *map)
    pictures end at their sides */
 static bool stage_drawn(void)
 {
-	return stage != 6u && stage != 5u && game_mode != 4u && game_mode != 8u
-		&& ((system_mode == MODE_GAME && (int8_t)game_in_progress < 0) || system_mode == MODE_DEMO_1
-			|| system_mode == MODE_DEMO_2);
+	return game->stage != 6u && game->stage != 5u && game->game_mode != 4u && game->game_mode != 8u
+		&& ((game->system_mode == MODE_GAME && (int8_t)game->game_in_progress < 0) || game->system_mode == MODE_DEMO_1
+			|| game->system_mode == MODE_DEMO_2);
 }
 
 /* WIDE, as this game plays it: a LAN game's the host's (the game draws the same wider frame, whose tiles it loads
@@ -2703,50 +2662,38 @@ static bool wide_on(void)
    holds its sides as they go on, the tower whole */
 static bool stage_map_shown(void)
 {
-	return wide_on() && stage_drawn() && stage < 0x11u && stage != 7u && stage != 0u;
+	return wide_on() && stage_drawn() && game->stage < 0x11u && game->stage != 7u && game->stage != 0u;
 }
 
-#define VIDEO_PAGES        128
 #define PAGE_BYTES         0x400u
-#define BITMAP_OFF         0x0020u    /* register 0x02: the bitmap layer off */
 
-/* The bitmap layer on shows video RAM from its start, 512 pixels a row of 4 or 8 bits (register 0x00 bit
-   11), from row register 0x8A on: true when the rows on screen hold pages the tilemaps that are on or the
-   text layer read (its map and characters, register 0x5C), which it shows as dots and dashes. The
-   original leaves it so in some stages (the ice and tower ones: rows of dots where the stage is dark) */
+/* The bitmap layer on shows the tile memory from its start, 512 pixels a row of 4 or 8 bits, from its scroll's row
+   on: true when the rows on screen hold pages the planes that are on or the text layer read (its map and
+   characters), which it shows as dots and dashes. The original leaves it so in some stages (the ice and tower
+   ones: rows of dots where the stage is dark) */
 static bool bitmap_shows_pages(void)
 {
+	const struct video_settings *video = &video_state.settings;
+	const int y_scroll = video->bitmap.scroll_y & 0x1FF;
 	bool used[VIDEO_PAGES] = { false };
-	const uint16_t control = video_register_word(0x00u);
-	const uint16_t off = video_register_word(0x02u);
-	const uint16_t more_off = video_register_word(0x8Eu);
-	const uint16_t text = video_register_word(0x5Cu);
-	const bool bits8 = (control & 0x0800u) != 0u;
-	const int y_scroll = video_register_word(0x8Au) & 0x1FF;
 	int number, row, page;
 
-	if ((off & BITMAP_OFF) != 0u || (more_off & 0x0020u) != 0u)
+	if (video->layer[VIDEO_LAYER_BITMAP].hidden || video->layer[VIDEO_LAYER_BITMAP].disabled)
 		return false;
-	for (number = 0; number < 4; number++)
-	{
-		const uint16_t upper = video_register_word(0x40u + 4u * (uint32_t)number);
-		const uint16_t lower = video_register_word(0x42u + 4u * (uint32_t)number);
-
-		if ((off & (1u << number)) != 0u || (more_off & (2u << number)) != 0u
-			|| (number >= 2 && (control & (1u << (10 + number))) != 0u))
-			continue;
-		used[upper & 0x7F] = used[(upper >> 8) & 0x7F] = used[lower & 0x7F] = used[(lower >> 8) & 0x7F] = true;
-	}
-	if ((off & 0x0010u) == 0u && (more_off & 0x0001u) == 0u)
+	for (number = 0; number < VIDEO_PLANES; number++)
+		for (page = 0; page < 4 && tilemap_on(number); page++)
+			used[video->plane[number].pages[page] & 0x7F] = true;
+	if (!video->layer[VIDEO_LAYER_TEXT].hidden && !video->layer[VIDEO_LAYER_TEXT].disabled)
 	{
 		for (page = 0; page < 4; page++)
-			used[(((text >> 4) & 0x1F) * 4 + page) & 0x7F] = true;
+			used[(video->text.page * 4 + page) & 0x7F] = true;
 		for (page = 0; page < 16; page++)
-			used[((text & 7) * 16 + page) & 0x7F] = true;
+			used[(video->text.font_bank * 16 + page) & 0x7F] = true;
 	}
 	for (row = 0; row < BOARD_HEIGHT; row++)
 	{
-		const uint32_t start = bits8 ? 512u * (uint32_t)((row + y_scroll) & 0xFF) : 256u * (uint32_t)((row + y_scroll) & 0x1FF);
+		const uint32_t start = video->bitmap_8bpp ? 512u * (uint32_t)((row + y_scroll) & 0xFF)
+			: 256u * (uint32_t)((row + y_scroll) & 0x1FF);
 
 		if (used[(start / PAGE_BYTES) & 0x7F])
 			return true;
@@ -2756,7 +2703,7 @@ static bool bitmap_shows_pages(void)
 
 /* The frame, with each side's cells of the map the board's camera never shows going on as the cells beside
    them: the stages are drawn as far as it looks, past it they end, or keep a piece of somewhere else. The
-   video draws them in place of video RAM's (s32_video_set_cells), which nothing writes: the bitmap, the
+   picture draws them in place of the game's (picture_set_cells), which nothing writes: the bitmap, the
    text layer and the backgrounds read it too, some stages where the map layers' pages are. In a stage, the
    bitmap is off while it is drawn when it would show those pages (bitmap_shows_pages) */
 void console_draw_frame(void)
@@ -2764,7 +2711,7 @@ void console_draw_frame(void)
 	map_layer layers[MAP_LAYERS];
 	bool on[MAP_LAYERS] = { false };
 	int number, index;
-	const uint16_t layers_off = video_register_word(0x02u);
+	bool *const bitmap_hidden = &video_state.settings.layer[VIDEO_LAYER_BITMAP].hidden;
 	bool hide_bitmap = false;
 
 	filled_count = 0;
@@ -2775,11 +2722,11 @@ void console_draw_frame(void)
 			fill_sides(&layers[number]);
 	hide_bitmap = stage_drawn() && bitmap_shows_pages();
 	if (hide_bitmap)
-		mem_write16(VIDEO_REGISTERS + 0x02u, (uint16_t)(layers_off | BITMAP_OFF));
-	s32_video_set_cells(own_words, own_marks);
-	s32_video_draw_frame();
+		*bitmap_hidden = true;
+	picture_set_cells(own_words, own_marks);
+	picture_draw_frame();
 	if (hide_bitmap)
-		mem_write16(VIDEO_REGISTERS + 0x02u, layers_off);    /* (as the game left it) */
+		*bitmap_hidden = false;    /* (as the game left it) */
 	for (index = 0; index < filled_count; index++)
 		own_marks[own_cells[index]] = 0u;
 	filled_count = 0;
@@ -2801,9 +2748,7 @@ void console_debug_section(int step)
 /* The section the camera is in: load_camera_start_section leaves section_limit_x_list two entries past it */
 static int current_section(void)
 {
-	const uint32_t first = stage_section_limits_x_ADDRESS + stage_section_limits_x[stage];
-
-	return (int)(section_limit_x_list - first) / 2 - 2;
+	return (int)(game->section_limit_x_list - (const int16_t *)stage_sections(stage_section_limits_x)) - 2;
 }
 
 /* F7 and F8 (the port): the camera at the start of the section before or after, as the scroll skip
@@ -2811,16 +2756,15 @@ static int current_section(void)
    scroll_skip_last_points[stage]); its number shown a moment */
 static void debug_sections(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
 	char text[24] = "SECTION ";
 	int section, last, at;
 
 	if (debug_section_step != 0 && console_in_game())
 	{
-		last = scroll_skip_last_points[stage];
+		last = scroll_skip_last_points[game->stage];
 		section = clamp(current_section() + debug_section_step, 0, last);
-		stage_start_section = (uint16_t)section;
-		move_camera_to_start_section(&ignored, &ignored_2, &ignored_3);
+		game->stage_start_section = (uint16_t)section;
+		move_camera_to_start_section();
 		at = 8;
 		if (section >= 10)
 			text[at++] = (char)('0' + section / 10);
@@ -2846,27 +2790,32 @@ static const uint8_t player_start_bits[3] = { 0x10u, 0x20u, 0x80u };
 /* In play, as player_select_character counts them: player_status with bit 7, 1 or 4 (choosing) */
 static bool player_in_play(int player)
 {
-	const uint8_t status = player_status[player];
+	const uint8_t status = game->player_statuses[player];
 
 	return (int8_t)status < 0 || status == 1u || status == 4u;
 }
 
 #define NO_CONTINUE_CELLS  8    /* hud_no_continue_text's lines: "   No   ", "Continue" */
-#define TEXT_ROW_BYTES     0x80u
+
+/* 'count' spaces from a text cell on */
+static void blank_cells(video_text_place place, int count)
+{
+	for (; count > 0; count--, video_text_right(&place))
+		video_text_word(place, (uint16_t)' ');
+}
 
 /* The "No Continue" the HUD prints once where a player's start prompt is, when the last stage closes
    joining (joining_closed, player_hud_update): erased */
 static void erase_no_continue(int player)
 {
-	const uint32_t position = 0x310000u | ((cabinet_config & 1u) != 0u ? start_prompt_positions_3p[player]
+	video_text_place line_start = video_text_named((game->cabinet_config & 1u) != 0u ? start_prompt_positions_3p[player]
 		: start_prompt_positions_2p[player]);
-	int line, cell;
+	int line;
 
-	if (joining_closed == 0u)
+	if (game->joining_closed == 0u)
 		return;
-	for (line = 0; line < 2; line++)
-		for (cell = 0; cell < NO_CONTINUE_CELLS; cell++)
-			mem_write16(position + (uint32_t)line * TEXT_ROW_BYTES + 2u * (uint32_t)cell, (uint16_t)' ');
+	for (line = 0; line < 2; line++, video_text_down(&line_start))
+		blank_cells(line_start, NO_CONTINUE_CELLS);
 }
 
 /* Each frame of a game: a player out of play has no ring count on screen (player select, with the 3-player
@@ -2876,23 +2825,22 @@ static void erase_no_continue(int player)
    (TIME ATTACK has no end of lives: the clock keeps running) */
 static void keep_idle_players_out(void)
 {
-	int player, cell;
+	int player;
 
-	if (system_mode != MODE_GAME && system_mode != MODE_DEMO_1 && system_mode != MODE_DEMO_2)
+	if (game->system_mode != MODE_GAME && game->system_mode != MODE_DEMO_1 && game->system_mode != MODE_DEMO_2)
 		return;
 	for (player = 0; player < 3; player++)
 	{
 		if (player_in_play(player))
 			continue;
-		for (cell = 0; cell < 4; cell++)
-			mem_write16((0x310000u | hud_ring_count_positions_3p[player]) + 2u * (uint32_t)cell, (uint16_t)' ');
+		blank_cells(video_text_named(hud_ring_count_positions_3p[player]), 4);
 		if (time_attack && clock_running && (time_attack_players & (1u << player)) == 0u)
 		{
-			inputs_pressed &= ~(uint32_t)player_start_bits[player];
+			game->inputs_pressed &= ~(uint32_t)player_start_bits[player];
 			erase_no_continue(player);
 		}
 		else if (time_attack && clock_running && start_prompt_frames[player] > 0)
-			inputs_pressed |= player_start_bits[player];    /* (out of the run's: it goes on at once) */
+			game->inputs_pressed |= player_start_bits[player];    /* (out of the run's: it goes on at once) */
 	}
 }
 
@@ -2982,10 +2930,10 @@ static void start_time_attack(void)
 	menu_after_title = false;
 	stage_select_pending = true;
 	stage_select_phase = 0;
-	system_mode = MODE_GAME;
-	game_mode = 0u;
-	system_mode_step = 0u;
-	game_in_progress = 0xFFu;
+	game->system_mode = MODE_GAME;
+	game->game_mode = 0u;
+	game->system_mode_step = 0u;
+	game->game_in_progress = 0xFFu;
 	game_sees_start = true;
 }
 
@@ -3024,15 +2972,15 @@ static void end_timed_game(void)
 {
 	time_attack = false;
 	times_pending = false;
-	game_in_progress = 0u;
+	game->game_in_progress = 0u;
 	end_game_credits();
-	stage_init_flags &= ~0x8040u;
-	mixer_text_blend &= 0xBFFFu;
-	mixer_nbg0_blend &= 0xBFFFu;
-	mixer_nbg1_blend &= 0xBFFFu;
-	mixer_nbg2_blend &= 0xBFFFu;
-	mixer_nbg3_blend &= 0xBFFFu;
-	mixer_bitmap_blend &= 0xBFFFu;
+	game->stage_init_flags &= ~0x8040u;
+	game->mixer_text_blend &= 0xBFFFu;
+	game->mixer_ground_layer_blend &= 0xBFFFu;
+	game->mixer_middle_layer_blend &= 0xBFFFu;
+	game->mixer_front_layer_blend &= 0xBFFFu;
+	game->mixer_far_layer_blend &= 0xBFFFu;
+	game->mixer_bitmap_blend &= 0xBFFFu;
 	open_times();
 }
 
@@ -3043,12 +2991,12 @@ static void end_timed_game(void)
    when its results begin. A game over ends the run with no time */
 static void time_attack_frame(void)
 {
-	const int level = stage < sizeof(stage_level) ? stage_level[stage] : -1;
+	const int level = game->stage < sizeof(stage_level) ? stage_level[game->stage] : -1;
 	const bool whole = time_attack_level == WHOLE_GAME;
 
 	if (!time_attack)
 		return;
-	if (system_mode != MODE_GAME || (int8_t)game_in_progress >= 0)
+	if (game->system_mode != MODE_GAME || (int8_t)game->game_in_progress >= 0)
 	{
 		time_attack = false;    /* (the game is over) */
 		clock_running = false;
@@ -3057,7 +3005,7 @@ static void time_attack_frame(void)
 	}
 	if (times_pending)
 	{
-		if (!whole && (game_mode == 0x1Du || game_mode == 4u || (level >= 0 && level != time_attack_level)))
+		if (!whole && (game->game_mode == 0x1Du || game->game_mode == 4u || (level >= 0 && level != time_attack_level)))
 			end_timed_game();
 		return;
 	}
@@ -3075,7 +3023,7 @@ static void time_attack_frame(void)
 		}
 		return;
 	}
-	if (stage == ENDING_STAGE || (!whole && (game_mode == 0x17u || (level >= 0 && level != time_attack_level))))
+	if (game->stage == ENDING_STAGE || (!whole && (game->game_mode == 0x17u || (level >= 0 && level != time_attack_level))))
 	{
 		stop_clock();
 		return;
@@ -3085,8 +3033,8 @@ static void time_attack_frame(void)
 		run_splits[run_level] = clock_frames;    /* (the level before is over) */
 		run_level = level;
 	}
-	if (stage == LAST_STAGE)
-		joining_closed = 0u;    /* (no end of lives: the last stage closes continues each frame, before its players run) */
+	if (game->stage == LAST_STAGE)
+		game->joining_closed = 0u;    /* (no end of lives: the last stage closes continues each frame, before its players run) */
 	clock_frames++;
 	draw_clock();
 }
@@ -3104,8 +3052,8 @@ static void open_times(void)
 	times_open = true;
 	times_blink = 0u;
 	option_wait = MENU_PAUSE;
-	system_mode = MODE_OPTIONS;
-	system_mode_step = 0u;
+	game->system_mode = MODE_OPTIONS;
+	game->system_mode_step = 0u;
 }
 
 /* A time, or dashes for none */
@@ -3176,9 +3124,9 @@ static void close_times(void)
 	new_record = false;
 	menu_after_title = true;
 	menu_after_choice = MENU_TIME_ATTACK;
-	attract_step = 0u;
-	system_mode = MODE_TITLE;
-	system_mode_step = 0u;
+	game->attract_step = 0u;
+	game->system_mode = MODE_TITLE;
+	game->system_mode_step = 0u;
 }
 
 /* BEST TIMES: a pick or back goes back to the title (after a moment, so the press that ended the level
@@ -3199,8 +3147,7 @@ static void run_times(void)
    arcade's start frame does (run_frame_start_game runs the game in the frame of the press): that is how the
    game takes player 1 in and lets him choose a character. TRACKBALL's game holds the how to play: its clock
    stopped short of its end, and no button ends it (the buttons are back for the players' objects after) */
-void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t next_scroll_position, uint32_t object,
-	uint32_t *p_speed_value, uint32_t *p_count, uint32_t *p_cycle, uint32_t *p_list_cursor)
+void run_game_mode(void)
 {
 	bool holding = false;
 	uint32_t pressed_now = 0;
@@ -3208,23 +3155,26 @@ void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t
 	if (game_sees_start)
 	{
 		game_sees_start = false;
-		inputs_pressed |= PRESSED_START_1;
+		game->inputs_pressed |= PRESSED_START_1;
 	}
 	/* STAGE SELECT: the map first (game mode 8, where player select would begin), then player select, then
 	   in the how to play's place the chosen stage, as the original's stage select starts one (cleared_stages
 	   from stage_select_cleared_values, game mode 2, stage_start_kind 1) */
-	if (stage_select_pending && stage_select_phase == 0 && game_mode == 0x1Bu)
+	if (stage_select_pending && stage_select_phase == 0 && game->game_mode == 0x1Bu)
 	{
-		game_mode = 8u;
+		game->game_mode = 8u;
 		stage_select_phase = 1;
 	}
-	else if (stage_select_pending && stage_select_phase == 2 && game_mode != 0x1Bu)
+	else if (stage_select_pending && stage_select_phase == 2 && game->game_mode != 0x1Bu)
 	{
 		stage_select_pending = false;
-		stage = stage_select_stage;
-		mem_write16(cleared_stages_ADDRESS, stage_select_cleared_values[stage]);
-		stage_start_kind = 1u;
-		game_mode = 2u;
+		game->stage = stage_select_stage;
+		/* (as the game's set_cleared_stages: the stage the count is at, and nothing of a stage set up yet) */
+		game->cleared_stages = stage_select_cleared_values[game->stage];
+		game->stage = read_unaligned16(record_at(stage_order_data, game->cleared_stages * 2u));
+		game->stage_init_flags = 0u;
+		game->stage_start_kind = 1u;
+		game->game_mode = 2u;
 	}
 	for (int player = 0; player < CONTROLS_PLAYERS; player++)
 		if (start_prompt_frames[player] > 0)
@@ -3236,16 +3186,15 @@ void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t
 		if (!trackball_open)
 			return;    /* (BACK: OPTIONS from the next frame) */
 	}
-	holding = trackball_open && game_mode == 1u;
-	pressed_now = inputs_pressed;
+	holding = trackball_open && game->game_mode == 1u;
+	pressed_now = game->inputs_pressed;
 	if (holding)
-		inputs_pressed &= ~PRESSED_BUTTONS;
-	original_run_game_mode(pressed, position, speed, next_scroll_position, object, p_speed_value, p_count, p_cycle,
-		p_list_cursor);
+		game->inputs_pressed &= ~PRESSED_BUTTONS;
+	original_run_game_mode();
 	if (holding)
 	{
-		inputs_pressed = pressed_now;
-		game_mode_timer = TRACKBALL_TIMER;
+		game->inputs_pressed = pressed_now;
+		game->game_mode_timer = TRACKBALL_TIMER;
 	}
 	note_levels_cleared();
 	wide_how_to_play();
@@ -3255,7 +3204,6 @@ void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t
 
 /* ---- WIDE in the game ---- */
 
-#define BLOCK_WIDTH          0x200u    /* stage_block_maps' blocks: 512 x 256 pixels */
 #define PANEL_FRAME          0x71F0u   /* the how to play's control panel strip (how_to_play_panel_start) */
 #define PANEL_PALETTE        0x8780u
 #define PANEL_FLAGS          0x100Au
@@ -3265,16 +3213,11 @@ void run_game_mode(uint32_t pressed, uint32_t position, uint32_t speed, uint16_t
 /* The camera's tile sets come from the 2 x 2 blocks from the one the screen's left edge is in, which
    covers its 320 pixels however it lies on them; WIDE shows S32_VIDEO_WIDE_SIDE more at each side, so
    the blocks start from the wide left edge (2 blocks of 512 still cover the 320 and both sides) */
-uint32_t set_nbg0_scroll_from_camera(uint32_t scroll_x)
+void set_ground_layer_scroll_from_camera(void)
 {
-	uint16_t block_column = 0;
-
-	scroll_x = original_set_nbg0_scroll_from_camera(scroll_x);
-	if (!console_wide_now() || (uint16_t)camera_x_pixels < S32_VIDEO_WIDE_SIDE)
-		return scroll_x;
-	block_column = (uint16_t)(((uint16_t)camera_x_pixels - S32_VIDEO_WIDE_SIDE) & ~(BLOCK_WIDTH - 1u));
-	tile_block_column = ((uint32_t)block_column << 7) | (block_column >> 9);
-	return scroll_x;
+	original_set_ground_layer_scroll_from_camera();
+	if (console_wide_now() && game->camera_x_pixels >= PICTURE_WIDE_SIDE)
+		game->tile_block_column = (uint16_t)((game->camera_x_pixels - PICTURE_WIDE_SIDE) / BLOCK_PIXELS_X);
 }
 
 static bool panel_sides_shown;
@@ -3284,10 +3227,10 @@ static bool panel_sides_shown;
    (how_to_play_panel_show) */
 static void wide_how_to_play(void)
 {
-	uint32_t free_count = 0, panel = 0;
+	struct object *panel = NULL;
 	int side;
 
-	if (stage != 7u || game_mode != 1u)
+	if (game->stage != 7u || game->game_mode != 1u)
 	{
 		panel_sides_shown = false;
 		return;
@@ -3297,15 +3240,15 @@ static void wide_how_to_play(void)
 	panel_sides_shown = true;
 	for (side = -1; side <= 1; side += 2)
 	{
-		allocate_object_outside_loop(&free_count, &panel);
-		if ((uint8_t)free_count == 0u)
+		panel = allocate_object_outside_loop();
+		if (panel == NULL)
 			return;
-		OBJECT(panel)->sprite_flags = PANEL_FLAGS;
-		OBJECT(panel)->sprite_frame = PANEL_FRAME;
-		OBJECT(panel)->sprite_palette = PANEL_PALETTE;
-		OBJECT(panel)->screen_x = (int16_t)(side * PANEL_WIDTH);
-		OBJECT(panel)->screen_y = PANEL_Y;
-		OBJECT(panel)->handler = how_to_play_panel_show_ADDRESS;
+		panel->sprite_flags = PANEL_FLAGS;
+		panel->sprite_frame = PANEL_FRAME;
+		panel->sprite_palette = PANEL_PALETTE;
+		panel->screen_x = (int16_t)(side * PANEL_WIDTH);
+		panel->screen_y = PANEL_Y;
+		panel->handler = how_to_play_panel_show;
 	}
 }
 
@@ -3345,35 +3288,34 @@ static const english_box english_boxes[] = {
 	{ 0x1B, 0x9F50u, 304u, 32u },    /* (drop dead, Mighty!!) */
 };
 
-#define PALETTE_RAM          0x600000u
 #define SPRITE_PALETTE_BASE  0xC00u    /* the sprite groups' (mixer registers 0x00-0x1E: 0x3n, 0x30 << 6) */
 /* The how to play's English boxes outline their letters with a pen that is white in their palettes: while
    one is up, its 'pen' takes 'from_pen''s colour in its palette (dark, as the Japanese ones' outline) */
 static uint32_t palette_pen(uint16_t palette, uint32_t pen)
 {
-	return PALETTE_RAM + (SPRITE_PALETTE_BASE + (palette & 0x7FF0u) + pen) * 2u;
+	return SPRITE_PALETTE_BASE + (palette & 0x7FF0u) + pen;
 }
 
 /* A message box as the game sets it up, then its English box in the Japanese one's place: its own frame and
    size (and the scale its frame's record gives, as place_message_box takes it), the same palette unless it
    names one */
-void place_message_box(uint16_t screen_x, uint16_t screen_y, uint32_t kind, uint16_t frames, uint32_t box)
+void place_message_box(uint16_t screen_x, uint16_t screen_y, uint16_t kind, uint16_t frames, struct object *box)
 {
 	size_t entry;
 
 	original_place_message_box(screen_x, screen_y, kind, frames, box);
 	for (entry = 0; entry < sizeof(english_boxes) / sizeof(english_boxes[0]); entry++)
-		if (english_boxes[entry].kind == (uint16_t)kind)
+		if (english_boxes[entry].kind == kind)
 		{
-			OBJECT(box)->sprite_frame = english_boxes[entry].frame;
-			OBJECT(box)->speed_x_int = english_boxes[entry].width;
-			OBJECT(box)->sprite_height = english_boxes[entry].height;
-			OBJECT(box)->sprite_scale = mem_read16(((sprite_frames & ~0xFFFFu) | english_boxes[entry].frame) + 6u);
+			box->sprite_frame = english_boxes[entry].frame;
+			box->message_box.full_width = (int16_t)english_boxes[entry].width;
+			box->sprite_height = english_boxes[entry].height;
+			box->sprite_scale = sprite_frame_record_by_tile(english_boxes[entry].frame)->address;
 			if (english_boxes[entry].palette != 0u)
-				OBJECT(box)->sprite_palette = english_boxes[entry].palette;
+				box->sprite_palette = english_boxes[entry].palette;
 			if (english_boxes[entry].pen != english_boxes[entry].from_pen)
-				mem_write16(palette_pen(OBJECT(box)->sprite_palette, english_boxes[entry].pen),
-					mem_read16(palette_pen(OBJECT(box)->sprite_palette, english_boxes[entry].from_pen)));
+				video_colour_put(video_colour_of(0u, palette_pen(box->sprite_palette, english_boxes[entry].pen)),
+					video_colour_at(palette_pen(box->sprite_palette, english_boxes[entry].from_pen)));
 			return;
 		}
 }
@@ -3396,12 +3338,6 @@ static uint8_t *pen_byte(uint8_t *sprites, uint32_t word, int words, int x, int 
 	return &sprites[((size_t)word + (size_t)y * (size_t)words + (size_t)(x >> 3)) * 4u + (size_t)((x & 7) >> 1)];
 }
 
-/* A halfword of the program ROM (the V60's byte order) */
-static uint32_t program_word(const uint8_t *program, uint32_t address)
-{
-	return (uint32_t)program[address] | (uint32_t)program[address + 1u] << 8;
-}
-
 typedef struct
 {
 	uint32_t word;     /* where its pens start in the sprite graphics (32-bit words) */
@@ -3409,18 +3345,17 @@ typedef struct
 	uint8_t pens[LINE_MOST_HEIGHT][LINE_MOST_WIDTH];
 } line_frame;
 
-/* A frame's record (the V60's byte order) and its pens; false when it is not a 4-bit frame that fits */
-static bool read_line_frame(const uint8_t *sprites, size_t size, const uint8_t *program, uint16_t frame,
-	line_frame *line)
+/* A frame's record and its pens; false when it is not a 4-bit frame that fits */
+static bool read_line_frame(const uint8_t *sprites, size_t size, uint16_t frame, line_frame *line)
 {
-	const uint32_t record = sprite_frame_records_ADDRESS + frame;
-	const uint32_t bank_bits = program_word(program, record + 4u);
+	const struct sprite_frame_record *record = sprite_frame_record_by_tile(frame);
+	const uint32_t bank_bits = record->bank_bits;
 	int x, y;
 
-	line->width = (int)program_word(program, record);
-	line->height = (int)(program_word(program, record + 2u) & 0xFFu);
+	line->width = record->width;
+	line->height = record->height & 0xFF;
 	line->word = ((bank_bits & 0x0800u) >> 11 | (bank_bits & 0x4000u) >> 13) << 20
-		| (program_word(program, record + 2u) & 0xF000u) << 4 | program_word(program, record + 6u);
+		| (record->height & 0xF000u) << 4 | record->address;
 	if (line->width > LINE_MOST_WIDTH || line->height > LINE_MOST_HEIGHT
 		|| ((size_t)line->word + (size_t)line->height * (size_t)(line->width >> 3)) * 4u > size)
 		return false;
@@ -3523,16 +3458,16 @@ static int paste_letter(line_frame *to, int x, int to_top, const line_frame *fro
 
 /* "Huh!" for kind 0x12, which has no English line: h from "This is only the beginning.", u from
    "I'll get you.", ! from "Doggonit!", and an H of the u's strokes and the e's bar, centred on its frame */
-static void make_huh(uint8_t *sprites, size_t size, const uint8_t *program)
+static void make_huh(uint8_t *sprites, size_t size)
 {
 	static line_frame huh, this_line, you_line, doggonit_line;
 	int this_top = 0, you_top = 0, doggonit_top = 0, top, x, y, width;
 	int h_first, h_after, u_first, u_after, mark_first, mark_after;
 
-	if (!read_line_frame(sprites, size, program, HUH_FRAME, &huh)
-		|| !read_line_frame(sprites, size, program, 0x9F28u, &this_line)
-		|| !read_line_frame(sprites, size, program, 0x9F50u, &you_line)
-		|| !read_line_frame(sprites, size, program, ENGLISH_DOGGONIT, &doggonit_line)
+	if (!read_line_frame(sprites, size, HUH_FRAME, &huh)
+		|| !read_line_frame(sprites, size, 0x9F28u, &this_line)
+		|| !read_line_frame(sprites, size, 0x9F50u, &you_line)
+		|| !read_line_frame(sprites, size, ENGLISH_DOGGONIT, &doggonit_line)
 		|| !find_letter(&this_line, 1, &h_first, &h_after)        /* T h */
 		|| !find_letter(&you_line, 9, &u_first, &u_after)         /* I ' l l g e t y o u */
 		|| !find_letter(&doggonit_line, 8, &mark_first, &mark_after))    /* D o g g o n i t ! */
@@ -3580,7 +3515,7 @@ static void write_pens(uint8_t *sprites, const line_frame *line)
 /* "ALL GAME" for TIME ATTACK's first place on the map, in the unused ROBOTNIK'S TOWER label's frame:
    A and L from VOLCANIC VAULT (9F98), G, M and E from EGGMAN'S TOWER (9FC8), their columns as those
    labels have them, then the labels' underline under them */
-static void make_all_game(uint8_t *sprites, size_t size, const uint8_t *program)
+static void make_all_game(uint8_t *sprites, size_t size)
 {
 	static line_frame label, volcanic, eggman;
 	static const struct
@@ -3595,9 +3530,9 @@ static void make_all_game(uint8_t *sprites, size_t size, const uint8_t *program)
 	size_t i;
 	int x = 0, y, column;
 
-	if (!read_line_frame(sprites, size, program, ALL_GAME_FRAME, &label)
-		|| !read_line_frame(sprites, size, program, 0x9F98u, &volcanic)
-		|| !read_line_frame(sprites, size, program, 0x9FC8u, &eggman))
+	if (!read_line_frame(sprites, size, ALL_GAME_FRAME, &label)
+		|| !read_line_frame(sprites, size, 0x9F98u, &volcanic)
+		|| !read_line_frame(sprites, size, 0x9FC8u, &eggman))
 		return;
 	for (y = 0; y < label.height; y++)
 		for (column = 0; column < label.width; column++)
@@ -3621,17 +3556,17 @@ static void make_all_game(uint8_t *sprites, size_t size, const uint8_t *program)
 	write_pens(sprites, &label);
 }
 
-void console_prepare_sprites(uint8_t *sprites, size_t size, const uint8_t *program)
+void console_prepare_sprites(uint8_t *sprites, size_t size)
 {
 	static line_frame line;
 	uint16_t frame;
 
-	make_all_game(sprites, size, program);
-	make_huh(sprites, size, program);    /* (first: it cuts its letters from the lines as they are) */
+	make_all_game(sprites, size);
+	make_huh(sprites, size);    /* (first: it cuts its letters from the lines as they are) */
 	for (frame = ENGLISH_LINES_FIRST; frame <= ENGLISH_LINES_LAST; frame += 8u)
-		if (read_line_frame(sprites, size, program, frame, &line))
+		if (read_line_frame(sprites, size, frame, &line))
 			write_unboxed(sprites, &line);
-	if (read_line_frame(sprites, size, program, ENGLISH_DOGGONIT, &line))
+	if (read_line_frame(sprites, size, ENGLISH_DOGGONIT, &line))
 		write_unboxed(sprites, &line);
 }
 
@@ -3641,19 +3576,37 @@ void console_prepare_sprites(uint8_t *sprites, size_t size, const uint8_t *progr
 static const struct
 {
 	uint16_t frame;      /* join_chooser_portraits' head (32 x 32, its end code drawn: an opaque frame) */
-	uint32_t palette;    /* its colours in the program ROM (sprite_palettes.json) */
+	uint32_t palette;    /* its colours: which of the sprites' palettes */
 	int x, y;            /* where in the icon */
 } icon_heads[] = {
-	{ 0x90C8u, 0x10738Eu, 0, 0 },                  /* Sonic */
-	{ 0x90D0u, 0x1073AEu, HEAD_SIZE, 0 },          /* Mighty */
-	{ 0x90D8u, 0x1073CEu, HEAD_SIZE / 2, HEAD_SIZE },    /* Ray */
+	{ 0x90C8u, 240u, 0, 0 },                  /* Sonic */
+	{ 0x90D0u, 241u, HEAD_SIZE, 0 },          /* Mighty */
+	{ 0x90D8u, 242u, HEAD_SIZE / 2, HEAD_SIZE },    /* Ray */
 };
 
-/* A palette entry of the program ROM (the palette window's alternate format: the low bit of blue, green
-   and red in bits 14-12) as 0xAARRGGBB, opaque */
-static uint32_t rom_color(const uint8_t *program, uint32_t address)
+#define SPRITE_PALETTES_AT   0x9800u    /* where default_palette_list puts the sprites' palettes */
+#define PALETTES_REPEATED    4u         /* a palette_list_entry's copy_mode with the palettes after it */
+
+/* The sprites' palettes in the program's data, 16 colours each: default_palette_list's entry says where */
+static const uint16_t *sprite_palettes(void)
 {
-	const uint32_t value = program_word(program, address);
+	const struct palette_load_list *list = record_at(default_palette_list_data, 0u);
+	const struct palette_list_entry *entry = record_at(default_palette_list_data, sizeof *list);
+	uint32_t i;
+
+	for (i = 0; i < list->entry_count; i++)
+	{
+		if (entry->palette_offset == SPRITE_PALETTES_AT)
+			return data_link(entry->source);
+		entry = record_at(entry, sizeof *entry
+			+ (entry->copy_mode == PALETTES_REPEATED ? sizeof(struct palette_repeat_source) : 0u));
+	}
+	return NULL;
+}
+
+/* A colour of the palettes' second format (the low bit of blue, green and red in bits 14-12) as 0xAARRGGBB, opaque */
+static uint32_t opaque_color(uint32_t value)
+{
 	const uint32_t red = ((value >> 12) & 1u) | ((value << 1) & 0x1Eu);
 	const uint32_t green = ((value >> 13) & 1u) | ((value >> 3) & 0x1Eu);
 	const uint32_t blue = ((value >> 14) & 1u) | ((value >> 7) & 0x1Eu);
@@ -3661,23 +3614,24 @@ static uint32_t rom_color(const uint8_t *program, uint32_t address)
 	return 0xFF000000u | (red * 255u / 31u) << 16 | (green * 255u / 31u) << 8 | blue * 255u / 31u;
 }
 
-bool console_window_icon(uint32_t *pixels, const uint8_t *sprites, size_t size, const uint8_t *program)
+bool console_window_icon(uint32_t *pixels, const uint8_t *sprites, size_t size)
 {
 	static line_frame head;
+	const uint16_t *palettes = sprite_palettes();
 	size_t i;
 	int x, y;
 
 	memset(pixels, 0, CONSOLE_ICON_SIZE * CONSOLE_ICON_SIZE * sizeof(pixels[0]));
 	for (i = 0; i < sizeof(icon_heads) / sizeof(icon_heads[0]); i++)
 	{
-		if (!read_line_frame(sprites, size, program, icon_heads[i].frame, &head)
+		if (palettes == NULL || !read_line_frame(sprites, size, icon_heads[i].frame, &head)
 			|| head.width != HEAD_SIZE || head.height != HEAD_SIZE)
 			return false;
 		for (y = 0; y < HEAD_SIZE; y++)
 			for (x = 0; x < HEAD_SIZE; x++)
 				if (head.pens[y][x] != 0u)    /* (pen 0 see-through) */
 					pixels[(icon_heads[i].y + y) * CONSOLE_ICON_SIZE + icon_heads[i].x + x] =
-						rom_color(program, icon_heads[i].palette + head.pens[y][x] * 2u);
+						opaque_color(palettes[icon_heads[i].palette * 16u + head.pens[y][x]]);
 	}
 	return true;
 }
@@ -3686,13 +3640,13 @@ bool console_window_icon(uint32_t *pixels, const uint8_t *sprites, size_t size, 
 
 /* A player's start prompt (to join, or a continue's count): drawn this frame or the last, it says that
    player's start is the board's start (console_start_prompted), not the pause */
-uint32_t draw_player_start_prompt(void)
+void draw_player_start_prompt(void)
 {
-	const uint32_t player = OBJECT(current_object)->player;
+	const uint32_t player = current_object->player;
 
 	if (player < CONTROLS_PLAYERS)
 		start_prompt_frames[player] = 2;
-	return original_draw_player_start_prompt();
+	original_draw_player_start_prompt();
 }
 
 /* ---- player select ---- */
@@ -3707,26 +3661,26 @@ static bool chooser_rolling[CHOOSERS];
    touch of left or right turns one character, and holding it goes on as the game does */
 void character_chooser_wait(void)
 {
-	uint32_t kind = OBJECT(current_object)->kind;
+	const uint32_t kind = current_object->character_chooser.player_number;
 	int16_t trackball_x = 0;
 
 	if (trackball_open)
 	{
 		character_chooser_confirm();    /* (TRACKBALL's game: player 1's first character, Sonic, at once */
-		character_select_timer = 1;     /* and on to the how to play: game_mode_character_select) */
+		game->character_select_timer = 1;     /* and on to the how to play: game_mode_character_select) */
 		return;
 	}
 	if (kind < CHOOSERS)
 	{
-		trackball_x = (int16_t)RAM16(GAME_VARIABLES + chooser_trackball_offsets[kind]);
+		trackball_x = game->trackballs[kind].x;
 		if (trackball_x != 0 && !chooser_rolling[kind])
 		{
 			if (trackball_x < 0)
-				OBJECT(current_object)->character_chooser.left_count =
-					(uint16_t)((OBJECT(current_object)->character_chooser.left_count & 0xFF00u) | TURN_NOW);
+				current_object->character_chooser.left_count =
+					(uint16_t)((current_object->character_chooser.left_count & 0xFF00u) | TURN_NOW);
 			else
-				OBJECT(current_object)->character_chooser.right_count =
-					(uint16_t)((OBJECT(current_object)->character_chooser.right_count & 0xFF00u) | TURN_NOW);
+				current_object->character_chooser.right_count =
+					(uint16_t)((current_object->character_chooser.right_count & 0xFF00u) | TURN_NOW);
 		}
 		chooser_rolling[kind] = trackball_x != 0;
 	}
@@ -3736,30 +3690,31 @@ void character_chooser_wait(void)
 static bool join_chooser_rolling[CHOOSERS];
 
 /* A joining player's chooser in a stage (a continue, or a player who joins): it turns as player select's
-   does, once every 32 frames the trackball keeps moving (spawn_arg_1 counts right, spawn_arg_2 left, a
-   turn at each carry); the first frame of a move turns at once here too */
-void join_character_chooser_update(uint32_t text_x)
+   does, once every 32 frames the trackball keeps moving (right_count and left_count, a turn at each carry); the first frame of a move turns at once here too */
+void join_character_chooser_update(void)
 {
-	const uint32_t player = OBJECT(object_cursor)->player;
-	uint32_t block = 0;
+	const uint32_t player = object_cursor->player;
+	struct object *block = NULL;
 	int16_t trackball_x = 0;
 
-	if (player < CHOOSERS && (players_in_join_chooser & (1u << player)) != 0u)
+	if (player < CHOOSERS && (game->players_in_join_chooser & (1u << player)) != 0u)
 	{
-		block = join_chooser_blocks[player];
-		trackball_x = (int16_t)RAM16(GAME_VARIABLES + chooser_trackball_offsets[OBJECT(block)->kind]);
+		block = &game->join_choosers[player].chooser;
+		trackball_x = game->trackballs[block->join_character_chooser.player_number].x;
 		if (trackball_x != 0 && !join_chooser_rolling[player])
 		{
 			if (trackball_x < 0)
-				OBJECT(block)->spawn_arg_2 = (uint16_t)((OBJECT(block)->spawn_arg_2 & 0xFF00u) | TURN_NOW);
+				block->join_character_chooser.left_count =
+					(uint16_t)((block->join_character_chooser.left_count & 0xFF00u) | TURN_NOW);
 			else
-				OBJECT(block)->spawn_arg_1 = (uint16_t)((OBJECT(block)->spawn_arg_1 & 0xFF00u) | TURN_NOW);
+				block->join_character_chooser.right_count =
+					(uint16_t)((block->join_character_chooser.right_count & 0xFF00u) | TURN_NOW);
 		}
 		join_chooser_rolling[player] = trackball_x != 0;
 		if (time_attack && clock_running)
-			OBJECT(block)->join_character_chooser.countdown = 0u;    /* (TIME ATTACK: the one shown, at once) */
+			block->join_character_chooser.countdown = 0u;    /* (TIME ATTACK: the one shown, at once) */
 	}
-	original_join_character_chooser_update(text_x);
+	original_join_character_chooser_update();
 }
 
 /* ---- the test mode (the cabinet's test switch, F2 in the window) ---- */
@@ -3767,37 +3722,37 @@ void join_character_chooser_update(uint32_t text_x)
 #define SWITCH_SERVICE     0x1u     /* inputs_pressed and input_ports_active: the cabinet's service switch, */
 #define SWITCH_TEST        0x2u     /* and its test switch */
 #define TEST_MENU_LAST     0xAu     /* test_menu's items, 0 to EXIT; */
-#define TEST_MENU_SEAT     9u       /* OUTPUT TEST is one only with moving_seat_dip */
+#define TEST_MENU_SEAT     9u       /* OUTPUT TEST is one only with the moving seat's DIP switch */
 
 /* A frame of the test mode: the actions as the cabinet's switches, as 9 and F2 are in the window. Down is
    service (the menu's cursor down; in a test, its next option), accept test (picks, changes, leaves); up
    moves the menu's cursor up, which the cabinet has no switch for, and in a test is service as down */
-void run_test_mode(uint32_t pressed, uint16_t count, uint32_t *p_color, uint32_t *p_blocks_per_row)
+void run_test_mode(void)
 {
-	const bool in_menu = (test_screen == 0u || test_screen == 12u) && test_screen_ready != 0u;
+	const bool in_menu = (game->test_screen == 0u || game->test_screen == 12u) && game->test_screen_ready != 0u;
 	const uint32_t service = in_menu ? ACTION_BIT(ACTION_DOWN) : ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN);
 
 	if (in_menu && (actions & ACTION_BIT(ACTION_UP)) != 0u)
 	{
-		const int8_t blink = test_cursor_blink;
+		const int8_t blink = game->test_cursor_blink;
 
 		/* (the arrow off its line before the cursor leaves it, as service has it: test_menu erases it where
 		   the cursor is, by then the new line; the blink's count as it was) */
-		erase_test_cursor(test_menu_cursor_positions_ADDRESS);
-		test_cursor_blink = blink;
-		test_cursor = (uint8_t)(test_cursor == 0u ? TEST_MENU_LAST : test_cursor - 1u);
-		if (mem_read8(moving_seat_dip) == 0u && test_cursor == TEST_MENU_SEAT)
-			test_cursor--;
+		erase_test_cursor(test_menu_cursor_positions_data);
+		game->test_cursor_blink = blink;
+		game->test_cursor = (uint8_t)(game->test_cursor == 0u ? TEST_MENU_LAST : game->test_cursor - 1u);
+		if (platform_saved_moving_seat() == 0u && game->test_cursor == TEST_MENU_SEAT)
+			game->test_cursor--;
 	}
 	if ((actions & service) != 0u)
-		inputs_pressed |= SWITCH_SERVICE;
+		game->inputs_pressed |= SWITCH_SERVICE;
 	if ((actions_held & service) != 0u)
-		input_ports_active |= SWITCH_SERVICE;
+		game->input_ports_active |= SWITCH_SERVICE;
 	if ((actions & ACTION_BIT(ACTION_ACCEPT)) != 0u)
-		inputs_pressed |= SWITCH_TEST;
+		game->inputs_pressed |= SWITCH_TEST;
 	if ((actions_held & ACTION_BIT(ACTION_ACCEPT)) != 0u)
-		input_ports_active |= SWITCH_TEST;
-	original_run_test_mode(pressed, count, p_color, p_blocks_per_row);
+		game->input_ports_active |= SWITCH_TEST;
+	original_run_test_mode();
 }
 
 /* ---- for the port ---- */
@@ -3818,7 +3773,7 @@ void console_actions(uint32_t pressed, uint32_t held)
 
 void console_back(void)
 {
-	if ((int8_t)test_mode < 0)
+	if ((int8_t)game->test_mode < 0)
 		return;    /* (the test mode's screen: the title's menu under it is not closed, nor its lines erased) */
 	if (map_open)
 	{
@@ -3851,7 +3806,7 @@ void console_back(void)
 
 int console_controls_row(int action)
 {
-	if (!options_open || !controls_open || system_mode != MODE_OPTIONS || action < 0 || action >= ACTIONS)
+	if (!options_open || !controls_open || game->system_mode != MODE_OPTIONS || action < 0 || action >= ACTIONS)
 		return -1;
 	return (int)controls_row(action + 1);
 }
@@ -3891,22 +3846,22 @@ bool console_wide_now(void)
 	   faces) */
 	return wide_on()
 		&& (stage_drawn()
-			|| (system_mode == MODE_GAME && (int8_t)game_in_progress < 0 && (game_mode == 1u || game_mode == 0x1Bu))
-			|| system_mode == MODE_TITLE || system_mode == MODE_RANKING || system_mode == MODE_OPTIONS);
+			|| (game->system_mode == MODE_GAME && (int8_t)game->game_in_progress < 0 && (game->game_mode == 1u || game->game_mode == 0x1Bu))
+			|| game->system_mode == MODE_TITLE || game->system_mode == MODE_RANKING || game->system_mode == MODE_OPTIONS);
 }
 
 bool console_in_game(void)
 {
-	if (system_mode != MODE_GAME || (int8_t)game_in_progress >= 0)
+	if (game->system_mode != MODE_GAME || (int8_t)game->game_in_progress >= 0)
 		return false;
 	/* a stage being played (game_mode_play_stage: modes 3, 5 and 6; the screen wipe that opens one, 0x11) or
 	   one of its events, the scenes the game plays in it (modes 9 to 0x0D, 0x0F, 0x10, 0x12 to 0x16, 0x18 to
 	   0x1A, 0x1C, 0x1F); not the intro, player select, the how to play, the map, the continue, the stage
 	   clear or its results, where start is start */
-	return game_mode == 3u || game_mode == 5u || game_mode == 6u || game_mode == 0x11u
-		|| (game_mode >= 0x09u && game_mode <= 0x0Du) || game_mode == 0x0Fu || game_mode == 0x10u
-		|| (game_mode >= 0x12u && game_mode <= 0x16u) || (game_mode >= 0x18u && game_mode <= 0x1Au)
-		|| game_mode == 0x1Cu || game_mode == 0x1Fu;
+	return game->game_mode == 3u || game->game_mode == 5u || game->game_mode == 6u || game->game_mode == 0x11u
+		|| (game->game_mode >= 0x09u && game->game_mode <= 0x0Du) || game->game_mode == 0x0Fu || game->game_mode == 0x10u
+		|| (game->game_mode >= 0x12u && game->game_mode <= 0x16u) || (game->game_mode >= 0x18u && game->game_mode <= 0x1Au)
+		|| game->game_mode == 0x1Cu || game->game_mode == 0x1Fu;
 }
 
 void console_pause_text(bool shown)
@@ -3917,23 +3872,23 @@ void console_pause_text(bool shown)
 	if (shown)
 	{
 		for (column = 0; column < 40u; column++)
-			pause_saved[column] = mem_read16(TEXT_CELL(column, PAUSE_ROW));
+			pause_saved[column] = text_word(column, PAUSE_ROW);
 		write_centered(PAUSE_ROW, "PAUSE", MENU_CHOSEN);
 		for (item = 0; item < CONSOLE_PAUSE_ITEMS; item++)
 		{
 			const uint32_t row = CONSOLE_PAUSE_MENU_ROW + 2u * (uint32_t)item;
 
 			for (column = 0; column < 40u; column++)
-				pause_menu_saved[item][column] = mem_read16(TEXT_CELL(column, row));
+				pause_menu_saved[item][column] = text_word(column, row);
 			write_centered(row, pause_items[item], item == pause_choice ? MENU_CHOSEN : MENU_TEXT);
 		}
 		return;
 	}
 	for (column = 0; column < 40u; column++)
-		mem_write16(TEXT_CELL(column, PAUSE_ROW), pause_saved[column]);
+		video_text_word(video_text_cell(column, PAUSE_ROW), pause_saved[column]);
 	for (item = 0; item < CONSOLE_PAUSE_ITEMS; item++)
 		for (column = 0; column < 40u; column++)
-			mem_write16(TEXT_CELL(column, CONSOLE_PAUSE_MENU_ROW + 2u * (uint32_t)item),
+			video_text_word(video_text_cell(column, CONSOLE_PAUSE_MENU_ROW + 2u * (uint32_t)item),
 				pause_menu_saved[item][column]);
 }
 
@@ -3965,11 +3920,11 @@ void console_lan_waiting_text(bool shown)
 	if (!shown)
 	{
 		for (column = 0; column < 40u; column++)
-			mem_write16(TEXT_CELL(column, PAUSE_ROW), waiting_saved[column]);
+			video_text_word(video_text_cell(column, PAUSE_ROW), waiting_saved[column]);
 		return;
 	}
 	for (column = 0; column < 40u; column++)
-		waiting_saved[column] = mem_read16(TEXT_CELL(column, PAUSE_ROW));
+		waiting_saved[column] = text_word(column, PAUSE_ROW);
 	strcpy(text, "WAITING FOR ");
 	strncat(text, name ? name : "THE OTHERS", sizeof(text) - strlen(text) - 1u);
 	write_centered(PAUSE_ROW, text, MENU_CHOSEN);
@@ -3997,7 +3952,7 @@ void console_power_on(void)
 	stage_select_pending = false;
 	stage_select_phase = 0;
 	stage_select_stage = 0u;
-	options_backdrop = 0u;
+	options_backdrop = NULL;
 	controls_open = controls_defaults_asked = false;
 	controls_choice = controls_player = 0;
 	controls_waiting = -1;

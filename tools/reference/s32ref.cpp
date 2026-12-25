@@ -41,7 +41,7 @@
 #include "game/data.h"
 #include "game/extract.h"
 #include "s32/machine.h"
-#include "s32/script.h"
+#include "script.h"
 #include "s32sound.h"
 #include "s32video.h"
 
@@ -74,7 +74,35 @@ std::vector<uint8_t> g_executed(1 << 21);    // one bit per address of the 24-bi
 std::vector<uint8_t> g_called(1 << 21);      // addresses reached by jsr, bsr or call
 bool g_call_pending = false;                 // the previous instruction was a call
 bool g_verbose = false;
-s32_script *g_script = nullptr;              // --script: controls applied when each VBLANK starts
+test_script *g_script = nullptr;              // --script: controls applied when each VBLANK starts
+
+// the scripts' actions on the board: by address
+void script_poke(uint32_t address, uint8_t value, uint32_t start, bool is_long)
+{
+	// (a byte of a halfword or a long: the whole with that byte changed)
+	const unsigned shift = 8u * (address - start);
+
+	if (start == ~0u)
+		s32_write8(address, value);
+	else if (is_long)
+		s32_write32(start, (s32_read32(start) & ~(0xffu << shift)) | uint32_t(value) << shift);
+	else
+		s32_write16(start, uint16_t((s32_read16(start) & ~(0xffu << shift)) | uint32_t(value) << shift));
+}
+
+void script_mode(uint8_t value)
+{
+	s32_write8(0x31ff01, value);
+}
+
+// (what a port keeps in a file has the settings' EEPROM first, then the battery RAM from 701F00)
+void script_saved(uint32_t place, uint8_t value)
+{
+	if (place >= 0x80)
+		s32_write8(0x701f00 + place - 0x80, value);
+}
+
+const script_actions g_script_actions = { nullptr, nullptr, script_mode, script_saved, script_poke };
 
 // Frames and what is recorded at the end of each
 uint64_t g_frames_wanted = 600;
@@ -559,14 +587,14 @@ int main(int argc, char **argv)
 	if (!script_path.empty())
 	{
 		char error[256];
-		g_script = s32_script_load(script_path.c_str(), error, sizeof(error));
+		g_script = test_script_load(script_path.c_str(), error, sizeof(error));
 		if (!g_script)
 		{
 			std::cerr << error << '\n';
 			return 1;
 		}
-		if (!frames_given && s32_script_frames(g_script))
-			g_frames_wanted = s32_script_frames(g_script);
+		if (!frames_given && test_script_frames(g_script))
+			g_frames_wanted = test_script_frames(g_script);
 	}
 
 	g_record_transfers = !transfers_path.empty();
@@ -616,10 +644,10 @@ int main(int argc, char **argv)
 	}
 
 	s32_board.irq_changed = on_irq_changed;
-	s32_board.controls_update = [] { s32_script_apply(g_script, s32_board.frame); };
+	s32_board.controls_update = [] { test_script_apply(g_script, s32_board.frame, &s32_board.input, &g_script_actions); };
 	s32_board.log = on_log;
 	s32_board.frame_timing = frame_timing;
-	s32_init(game_program);
+	s32_init(game_rom_program);
 
 	machine_config config;
 	v60_device cpu(config, "maincpu", nullptr, S32_CPU_CLOCK);
@@ -696,6 +724,6 @@ int main(int argc, char **argv)
 		write_profile(profile_path);
 	if (!transfers_path.empty())
 		write_transfers(transfers_path);
-	s32_script_free(g_script);
+	test_script_free(g_script);
 	return status;
 }

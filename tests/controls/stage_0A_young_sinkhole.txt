@@ -11,19 +11,15 @@
 # the next frame.)
 1800  press coin1
 1860  press start1
-3180  poke 20F061 08
-3280  poke 20F06E 0A
-3280  poke 20F06F 00
+3180  set game_mode = 0x8
+3280  set stage = 0xA
 3380  press start1
 3480  roll 1 12 12
 3480  press button1
-3480  poke 204FDE 18
+3480  set objects[127].health = 0x18
 3525  press button1
 3570  press button1
-3600  poke 204FDE 18
 3600  roll 1 14 4
-3720  poke 204FDE 18
-3840  poke 204FDE 18
-3857  poke 20E900 00
-3858  poke 20E900 68
+3857  set free_object_count = 0x0
+3858  set free_object_count = 0x68
 3950  end

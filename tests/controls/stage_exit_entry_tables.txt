@@ -17,9 +17,8 @@
 # next stage of the order (7, 6, 5, 8, 9).
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 05
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0x5
 3500  press start1
 3600  roll 1 -12 -12
 3600  press button1
@@ -54,19 +53,27 @@
 5557  roll 1 -8 -8
 5557  press button1
 5600  roll 1 0 0
-5600  poke 20F061 17
-7200  poke 20F061 08
-7300  poke 20F06E 07
-7300  poke 20F06F 00
+5600  set game_mode = 0x17
+7200  set game_mode = 0x8
+7300  set stage = 0x7
 7400  press start1
-7599  poke 208400 2A
-7600  poke 20F061 17
-9199  poke 208400 2A
-9200  poke 20F061 17
-10799  poke 208400 2A
-10800  poke 20F061 17
-12450  poke 204FDE 18
-12499  poke 208400 2A
-12500  poke 20F061 17
-14300  poke 208400 2A
-14310  end
+7599  set players[0].state = 0x2A
+7600  set game_mode = 0x17
+# 8304: stage 7's map has no trail, and the original draws its dot with what the last object there left: the same here
+8304  set objects[106].map_screen.base_x = 0x20
++0    set objects[106].map_screen.base_y = 0x38
++0    set objects[106].map_screen.step_x = 0x7F100020
++0    set objects[106].map_screen.step_y = 0xFFFB0020
++0    set objects[106].map_screen.offset_x = 0xFFCFFFE0
++0    set objects[106].map_screen.offset_y = 0x7EB50000
++0    set objects[106].map_screen.trail_done = 0x32
++0    set objects[106].map_screen.segment_timer = 0x5000
+9199  set players[0].state = 0x2A
+9200  set game_mode = 0x17
+10799 set players[0].state = 0x2A
+10800 set game_mode = 0x17
+12450 set objects[127].health = 0x18
+12499 set players[0].state = 0x2A
+12500 set game_mode = 0x17
+14300 set players[0].state = 0x2A
+14310 end

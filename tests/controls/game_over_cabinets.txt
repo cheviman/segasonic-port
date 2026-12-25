@@ -25,45 +25,44 @@
 # player 3; 2P: coin 2 -> player 1, coin 1 -> player 2; common chutes: every coin -> the common block.
 #
 # Game 1: individual chutes, 3P. Player 1 plays, every player gets a credit, player 1 loses
-600   poke 20F41E 03
+600   set cabinet_config = 0x3
 1800  press coin3
 1900  press start1
 1960  press coin1
 1980  press coin2
 2000  press coin3
 2200  roll 1 8 0
-4000  poke 204FDE 00
+4000  set objects[127].health = 0x0
 4300  roll 1 0 0
 # Status 0 at the start of frame 5047: game mode 5 takes the game over; GAME OVER sees the credits of
 # players 3, 2 and 1 without their start buttons, then times out (attract, demos with three players)
-5047  poke 20F061 05
+5047  set game_mode = 0x5
 # Game 2: individual chutes, 2P, moving seat. Player 1 (his credit left from game 1) is pushed by stage
 # 5's spiked press (hurt states light his seat), gets a credit (coin 2), loses
-5200  poke 20F41E 02
-5200  poke 20F624 01
+5200  set cabinet_config = 0x2
++0    set setting_moving_seat = 0x1
 5300  press start1
 5360  press coin2
 5600  roll 1 8 0
-8000  poke 204FDE 00
-8995  poke 20F061 06
+8000  set objects[127].health = 0x0
+8995  set game_mode = 0x6
 # Game 3: common chutes, 3P. Player 1 starts (his credit from game 2), one more credit, loses; game
 # mode 0x0B takes the game over (game_mode_event_0A's own test)
-9200  poke 20F41E 01
+9200  set cabinet_config = 0x1
 9300  press start1
 9360  press coin1
 9600  roll 1 8 0
-11400 poke 204FDE 00
-12447 poke 20F061 0B
+11400 set objects[127].health = 0x0
+12447 set game_mode = 0xB
 # CONTINUE ? (game mode 0xE) while GAME OVER shows: 20 frames with each cabinet setting (common,
 # individual 2P, individual 3P: credits of players 3, 2 and 1 without their starts), then start 1
 # resumes game mode 0x0B (the stage 5 scene goes on) and player 1 joins with his credit
-12460 poke 20E5AE 00
-12460 poke 20E5AF 09
-12460 poke 20F061 0E
-12480 poke 20F41E 02
-12500 poke 20F41E 03
+12460 set game_mode_timer = 0x900
++0    set game_mode = 0xE
+12480 set cabinet_config = 0x2
+12500 set cabinet_config = 0x3
 12530 press start1
 # Back to a two-player cabinet (common chutes): player 1 has joined during the scene, so he waits for
 # the next stage (player_status 0x82, his HUD message blinks at the 2P position), then stage 8 starts
-12540 poke 20F41E 00
+12540 set cabinet_config = 0x0
 14500 end

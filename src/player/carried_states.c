@@ -3,2879 +3,2292 @@
  *    Description: the player's states while the stage carries or holds them: thrown, carried off, trapped, riding, the final stage, tripped, swept away, climbing an object, pulled, held still, stuck on an object, caught, sinking, knocked off
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-10-2026
+ *    Modified:    23-12-2026
  *    Author:      Sebastian Toyos
  *
- *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
- *    tools/decompile.py, with the names of symbols.txt.
+ *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
  */
 #include "game.h"
 
-/* State 0x19 (game mode 0x0D), by scene_step: at each new step 0, 1 or 3 the player is lifted 0xA0 +
-   0x20 * kind and falls hurt (state 0xD, substate 2); at step 2 it is thrown (speed_z -0xE0000, speed_y
-   0x80000) with a cry. Between steps it stands on its floor, or stays hurt. */
-void player_state_scene_thrown(uint32_t depth, uint32_t cursor)
-{
-	uint8_t sound_id = 0;
-	uint32_t hurt_animations = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, step_record = 0;
+/* the substates of PLAYER_HURT these states start it at */
+enum { HURT_KNOCKED_BACK = 2, HURT_LYING = 3 };
 
-	switch (scene_step)
+enum { GRAVITY = 0x6000 };    /* added to speed_z each frame */
+
+#define BRIDGE_STOPPED 0x1u    /* the flags of the bridge's plank */
+
+const struct character_voice voice_yell = {
+	SOUND_SONIC_CRY, SOUND_RAY_SCREAM, SOUND_MIGHTY_SCREAM
+};
+const struct character_voice voice_struggle = {
+	SOUND_SONIC_STRUGGLE, SOUND_RAY_STRUGGLE, SOUND_MIGHTY_STRUGGLE
+};
+const struct character_voice voice_climb_step = {
+	SOUND_SONIC_ENTRY, SOUND_RAY_ENTRY, SOUND_MIGHTY_ENTRY
+};
+static const struct character_voice voice_pulled = {
+	SOUND_SONIC_CRY, SOUND_RAY_CRY, SOUND_MIGHTY_CRY
+};
+static const struct character_voice voice_tripped = {
+	SOUND_SONIC_OVER_EDGE, SOUND_RAY_OVER_EDGE, SOUND_MIGHTY_OVER_EDGE
+};
+static const struct character_voice voice_scream = {
+	SOUND_SONIC_SCREAM, SOUND_RAY_SCREAM, SOUND_MIGHTY_SCREAM
+};
+static const struct character_voice voice_skid = {
+	SOUND_SONIC_VOICE_48, SOUND_RAY_VOICE_6D, SOUND_MIGHTY_VOICE_49
+};
+static const struct character_voice voice_dropped = {
+	SOUND_SONIC_DROP, SOUND_RAY_DROP, SOUND_MIGHTY_OVER_EDGE
+};
+static const struct character_voice voice_caught = {
+	SOUND_SONIC_TEETER, SOUND_RAY_TEETER, SOUND_MIGHTY_TEETER
+};
+static const struct character_voice voice_knocked_off = {
+	SOUND_SONIC_HURT, SOUND_RAY_HURT, SOUND_MIGHTY_HURT
+};
+
+/* Of three values by the player's character */
+uint16_t character_value(uint16_t sonic, uint16_t ray, uint16_t mighty)
+{
+	if (current_object->kind == CHARACTER_SONIC)
+		return sonic;
+	return current_object->kind == CHARACTER_RAY ? ray : mighty;
+}
+
+/* The same for three tables of the program's data */
+const void *character_table(const void *sonic, const void *ray, const void *mighty)
+{
+	if (current_object->kind == CHARACTER_SONIC)
+		return sonic;
+	return current_object->kind == CHARACTER_RAY ? ray : mighty;
+}
+
+/* Plays the voice of the current object's character. */
+void play_character_voice(const struct character_voice *voice)
+{
+	play_sound(character_value(voice->sonic, voice->ray, voice->mighty));
+}
+
+/* The animation for the way the player faces, from the table of them; returns that table's entry */
+uint16_t set_animation_for_facing(const uint16_t *animations)
+{
+	const uint16_t offset = animations[current_player->facing];
+
+	current_object->animation = record_at(animations, offset);
+	return offset;
+}
+
+/* Restarts the animation at 'speed' frames a step; frame 0xFF shows the first step at once */
+void restart_animation(int8_t speed, uint8_t frame)
+{
+	current_object->animation_frame = frame;
+	current_object->animation_speed = speed;
+	current_object->animation_timer = 0;
+}
+
+/* The current object starts an animation at a speed and a frame. */
+void start_animation(const void *animation, int8_t speed, uint8_t frame)
+{
+	current_object->animation = animation;
+	restart_animation(speed, frame);
+}
+
+/* The character's own colours, not attacking, free to turn */
+void use_normal_look(void)
+{
+	current_object->sprite_palette = current_object->player_view.palette_list->normal_palette;
+	current_object->flags &= ~(FLAG_ATTACKING | FLAG_HOLD_HEADING);
+}
+
+/* Takes 8 of the player's health: with more than that it comes back (player_respawn), else it is dying.
+   True when it is dying. */
+bool lose_8_health(void)
+{
+	if (current_object->health > 8)
+	{
+		current_object->health -= 8;
+		current_object->handler = player_respawn;
+		return false;
+	}
+	current_object->health = 0;
+	current_player->state = PLAYER_DYING;
+	current_player->substate = 0u;
+	return true;
+}
+
+/* A frame of free flight, keeping the previous place */
+void fly_a_frame(int32_t gravity)
+{
+	current_player->previous_z = current_object->z;
+	current_object->speed_z += gravity;
+	current_object->z += current_object->speed_z;
+	current_player->previous_x = current_object->x;
+	current_player->previous_y = current_object->y;
+	current_object->x += current_object->speed_x;
+	current_object->y += current_object->speed_y;
+}
+
+/* The character's hurt animation for its facing; its number of frames comes back. */
+static uint16_t set_hurt_animation(void)
+{
+	return set_animation_for_facing(character_table(sonic_hurt_animations_data, ray_hurt_animations_data, mighty_hurt_animations_data));
+}
+
+/* The character's running animation for its facing. */
+static void set_running_animation(void)
+{
+	set_animation_for_facing(character_table(sonic_running_animations_data, ray_running_animations_data, mighty_running_animations_data));
+}
+
+/* A hurt animation's steps: flags and a sprite frame a step, after its first number */
+static const struct flagged_step *hurt_steps(void)
+{
+	return record_at(current_object->animation, 2u);
+}
+
+/* Shows the step animation_frame is at: its flips and its frame */
+static void show_hurt_step(void)
+{
+	const struct flagged_step *step = &hurt_steps()[current_object->animation_frame];
+
+	current_object->sprite_flags &= ~SPRITE_FLIPS;
+	current_object->sprite_flags |= step->flags;
+	current_object->sprite_frame = step->frame;
+}
+
+/* Turns to the hurt animation at step 'frame' */
+static void start_hurt_animation(uint8_t frame)
+{
+	set_hurt_animation();
+	current_object->animation_frame = frame;
+	show_hurt_step();
+}
+
+/* Moves a coordinate towards a target by 1/2^shift of the way */
+static void approach(int32_t *coordinate, int32_t target, unsigned shift)
+{
+	*coordinate += (int32_t)((uint32_t)target - *coordinate) >> shift;
+}
+
+/* Speeds up downwards and moves in z */
+static void fall(int32_t gravity)
+{
+	current_object->speed_z += gravity;
+	current_object->z += current_object->speed_z;
+}
+
+/* The screen y of the height 'z' over or under an object */
+static int32_t screen_y_at(const struct object *object, int32_t z)
+{
+	return ((int32_t)((uint32_t)object->projected_y + z) >> 16) - game->view_y;
+}
+
+/* The square of the trackball's speed (the length of its motion), at most 1280 */
+uint32_t squared_trackball_speed(void)
+{
+	const uint32_t x = current_player->trackball_x;
+	const uint32_t y = current_player->trackball_y;
+	uint32_t speed = square_root(x * x + y * y);
+
+	speed *= speed;
+	if ((int32_t)speed > 0x5000000)
+		speed = 0x5000000u;
+	return speed;
+}
+
+/* The speed the player's trackball asks for, the square of its length. */
+static void set_speed_from_trackball_length(void)
+{
+	read_player_trackball();
+	current_object->speed = squared_trackball_speed();
+}
+
+/* The block of the floor under the player */
+static const struct floor_block *current_floor_block(void)
+{
+	return floor_block_at_offset(current_object->floor_block);
+}
+
+/* At a new scene_step the player is hurt again, for free and lying */
+static void start_scene_hurt(void)
+{
+	current_player->scene_step_seen = game->scene_step;
+	current_player->state = PLAYER_HURT;
+	current_player->substate = HURT_KNOCKED_BACK;
+	current_object->player_view.hurt_flash_period = 0xFFu;
+	current_object->flags |= FLAG_UNHARMED;
+}
+
+/* The yell, and what queueing it left, which goes on as the health limit (bug kept): the sound queue's
+   next place; in attract mode with sound, that or the sound's low bits; without sound, 'limit' still. */
+static uint32_t play_yell_giving_limit(uint32_t limit)
+{
+	const uint8_t sound = character_value(voice_yell.sonic, voice_yell.ray, voice_yell.mighty);
+
+	play_sound(sound);
+	if (game->game_in_progress != 0u)
+		return game->sound_queue_write;
+	if (game->setting_advertise_sound == 0u)
+		return limit;
+	return (attract_sound_mask[sound >> 5] & (1u << (sound & 31u))) != 0u ? game->sound_queue_write : sound & 31u;
+}
+
+/* PLAYER_SCENE_THROWN, by scene_step: at each new step 0, 1 or 3 the player is lifted 160 (32 more for Ray, 64
+   for Mighty) and falls hurt; at step 2 it is thrown up and back with a cry. Between steps it stands on its
+   floor, or stays hurt. Bug kept: the health limit passed to player_state_hurt at a new step is a number of
+   the hurt animations' table, or what queueing the cry left. */
+void player_state_scene_thrown(uint32_t health_limit)
+{
+	switch (game->scene_step)
 	{
 	case 0:
 	case 1:
 	case 3:
-		if (scene_step == PLAYER(current_player)->scene_step_seen)
+		if (game->scene_step == current_player->scene_step_seen)
 		{
-			if (PLAYER(current_player)->previous_state == 0xDu)
+			if (current_player->previous_state == PLAYER_HURT)
 			{
-				player_state_hurt(depth, cursor);
+				player_state_hurt(health_limit);
 				return;
 			}
-			find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-			OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-			project_object(&ignored, &ignored_2);
+			find_floor();
+			current_object->z = current_object->floor_z;
+			project_object();
 			add_to_rider_list();
 			player_animate_standing();
 			return;
 		}
-		PLAYER(current_player)->scene_step_seen = scene_step;
-		PLAYER(current_player)->state = 0xDu;
-		PLAYER(current_player)->substate = 2u;
-		OBJECT(current_object)->player_view.hurt_flash_period = 0xFFu;
-		OBJECT(current_object)->flags |= 0x1000000u;
-		OBJECT(current_object)->z_int -= 0xA0u;
-		OBJECT(current_object)->z_int -= (uint32_t)OBJECT(current_object)->kind << 5;
-		OBJECT(current_object)->speed_z = 0;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		hurt_animations = sonic_hurt_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			hurt_animations = ray_hurt_animations_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				hurt_animations = mighty_hurt_animations_ADDRESS;
-		}
-		depth = PLAYER_FACING_ANIMATION_OFFSETS(hurt_animations)[PLAYER(current_player)->facing];
-		OBJECT(current_object)->animation = hurt_animations + depth;
-		OBJECT(current_object)->animation_frame = 0u;
-		step_record = OBJECT(current_object)->animation;
-		OBJECT(current_object)->sprite_flags &= ~0xC0u;
-		step_record += 2u;
-		OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-		OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-		player_state_hurt(depth, cursor);
+		start_scene_hurt();
+		current_object->z_int -= 160;
+		current_object->z_int -= current_object->kind << 5;
+		current_object->speed_z = 0;
+		current_object->speed_x = 0;
+		current_object->speed_y = 0;
+		health_limit = set_hurt_animation();
+		current_object->animation_frame = 0u;
+		show_hurt_step();
+		player_state_hurt(health_limit);
 		return;
 	case 2:
-		if (scene_step == PLAYER(current_player)->scene_step_seen)
+		if (game->scene_step == current_player->scene_step_seen)
 		{
-			player_state_hurt(depth, cursor);
+			player_state_hurt(health_limit);
 			return;
 		}
-		PLAYER(current_player)->scene_step_seen = scene_step;
-		PLAYER(current_player)->state = 0xDu;
-		PLAYER(current_player)->substate = 2u;
-		OBJECT(current_object)->player_view.hurt_flash_period = 0xFFu;
-		OBJECT(current_object)->flags |= 0x1000000u;
-		OBJECT(current_object)->speed_z = -0xE0000;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0x80000;
-		OBJECT(current_object)->direction = 0x200u;
-		face_movement_direction(0u);
-		hurt_animations = sonic_hurt_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			hurt_animations = ray_hurt_animations_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				hurt_animations = mighty_hurt_animations_ADDRESS;
-		}
-		depth = PLAYER_FACING_ANIMATION_OFFSETS(hurt_animations)[PLAYER(current_player)->facing];
-		OBJECT(current_object)->animation = hurt_animations + depth;
-		OBJECT(current_object)->animation_frame = 0u;
-		step_record = OBJECT(current_object)->animation;
-		OBJECT(current_object)->sprite_flags &= ~0xC0u;
-		step_record += 2u;
-		OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-		OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-		sound_id = 0x36u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_id = 0x37u;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_id = 0x77u;
-		}
-		play_sound(sound_id, &depth, &ignored_3);
-		player_state_hurt(depth, cursor);
+		start_scene_hurt();
+		current_object->speed_z = -0xE0000;
+		current_object->speed_x = 0;
+		current_object->speed_y = 0x80000;
+		current_object->direction = 512u;
+		face_movement_direction();
+		health_limit = set_hurt_animation();
+		current_object->animation_frame = 0u;
+		show_hurt_step();
+		player_state_hurt(play_yell_giving_limit(health_limit));
 		return;
-	default:
-		invalid_jump(0x7C18u + scene_step * 3u);
 	}
 }
 
-/* State 0x31 (stage 8): runs as previous_state while it has a floor; off the edge it falls, pulled
-   toward scene_object, to z 0x9D0 and lands hurt. Step 4 sets burning_boulder_released and stands until
-   seesaw_launched throws it up off the screen; it flies to its player_carriers object and at z 0x530 is
-   trapped (state 0x32). */
-void player_state_carried_off(uint32_t depth, uint32_t cursor)
+/* player_state_carried_off's sequence_step */
+enum
 {
-	uint8_t sound_id = 0, sound_number = 0;
-	uint32_t at_last_step = 0, hurt_animations = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0, near_edge_fall_animation = 0, object = 0, seesaw_launch_animation = 0;
+	CARRIED_START = 0,
+	CARRIED_ON_FLOOR,
+	CARRIED_PULLED_DOWN,
+	CARRIED_LAND,
+	CARRIED_WAIT_FOR_SEESAW,
+	CARRIED_LAUNCHED,
+	CARRIED_FLY_TO_CARRIER,
+	CARRIED_RESTART
+};
 
-	switch (PLAYER(current_player)->sequence_step)
+/* Falls off the edge toward scene_object */
+static void carried_off_pulled_down(void)
+{
+	if (current_object->animation_speed >= 0 && animate_and_move() != 0u)
+		current_object->animation_speed = -1;
+	if (current_object->z_int < 2496 && game->scene_object != NULL)
 	{
-	case 0:
-	case 7:
-		PLAYER(current_player)->sequence_step++;
-		OBJECT(current_object)->speed_z = 0;
-		OBJECT(current_object)->speed = 0x5000000;
-		OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_view.palette_list)->normal_palette;
-		OBJECT(current_object)->flags &= ~0x40u;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		PLAYER(current_player)->path_request = 0x2Fu;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		OBJECT(current_object)->flags &= ~4u;
-		OBJECT(current_object)->flags &= ~0x8000000u;
-		PLAYER(current_player)->control_lock = 0u;
-		PLAYER(current_player)->invulnerable_timer = 0;
-		PLAYER(current_player)->previous_state = 0x13u;
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	case 1:
-		if (OBJECT(current_object)->player_view.floor_block_high >= 0)
-		{
-			PLAYER(current_player)->state = PLAYER(current_player)->previous_state;
-			player_move(depth, cursor);
-			return;
-		}
-		PLAYER(current_player)->sequence_step++;
-		near_edge_fall_animation = sonic_near_edge_fall_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			near_edge_fall_animation = ray_near_edge_fall_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				near_edge_fall_animation = mighty_near_edge_fall_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = near_edge_fall_animation;
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->animation_speed = 3u;
-		OBJECT(current_object)->animation_timer = 0;
-		sound_number = 0x36u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_number = 0x37u;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_number = 0x77u;
-		}
-		play_sound(sound_number, &ignored, &ignored_2);
-	case 2:
-		if ((int8_t)OBJECT(current_object)->animation_speed >= 0)
-		{
-			at_last_step = animate_and_move(0u);
-			if ((uint8_t)at_last_step != 0u)
-				OBJECT(current_object)->animation_speed = 0xFFu;
-		}
-		if (OBJECT(current_object)->z_int >= 0x9C0)
-		{
-			OBJECT(current_object)->z += 0x40000u;
-			if (OBJECT(current_object)->z_int >= 0x9D0)
-				PLAYER(current_player)->sequence_step++;
-			find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-			project_object(&ignored_3, &ignored);
-			ignored = queue_sprite(ignored);
-			return;
-		}
-		object = LINKED(current_object, scene_object);
-		if ((uint16_t)object != 0xFFFFu)
-		{
-			OBJECT(current_object)->x += (int32_t)((uint32_t)OBJECT(object)->x - OBJECT(current_object)->x) >> 4;
-			OBJECT(current_object)->y += (int32_t)(OBJECT(object)->y + ((uint32_t)OBJECT(current_object)->player << 21) - OBJECT(current_object)->y) >> 4;
-			OBJECT(current_object)->z += (int32_t)((uint32_t)OBJECT(object)->z - OBJECT(current_object)->z) >> 3;
-			if (OBJECT(current_object)->z_int >= 0x9D0)
-				PLAYER(current_player)->sequence_step++;
-			find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-			project_object(&ignored_3, &ignored);
-			ignored = queue_sprite(ignored);
-			return;
-		}
-		OBJECT(current_object)->z += 0x40000u;
-		if (OBJECT(current_object)->z_int >= 0x9D0)
-			PLAYER(current_player)->sequence_step++;
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite(ignored);
+		const struct object *target = game->scene_object;
+
+		approach(&current_object->x, target->x, 4);
+		approach(&current_object->y, target->y + ((uint32_t)current_object->player << 21), 4);
+		approach(&current_object->z, target->z, 3);
+	}
+	else
+		current_object->z += 0x40000;
+	if (current_object->z_int >= 2512)
+		current_player->sequence_step++;
+	find_floor();
+	project_object();
+	queue_sprite();
+}
+
+/* Flies up off the screen */
+static void carried_off_launched(void)
+{
+	current_object->z -= 0xC0000;
+	animate();
+	project_object();
+	if (current_object->screen_y < 0)
+		current_player->sequence_step++;
+	queue_sprite();
+}
+
+/* Lies or stands on its floor until the seesaw launches it, which flies it at once */
+static void carried_off_wait_for_seesaw(uint32_t health_limit)
+{
+	if (current_player->previous_state == PLAYER_HURT)
+	{
+		current_player->state = PLAYER_HURT;
+		player_state_hurt(health_limit);
 		return;
-	case 3:
-		PLAYER(current_player)->sequence_step++;
-		PLAYER(current_player)->state = 0xDu;
-		PLAYER(current_player)->previous_state = PLAYER(current_player)->state;
-		PLAYER(current_player)->substate = 3u;
-		OBJECT(current_object)->player_view.hurt_flash_period = 0xFFu;
-		OBJECT(current_object)->flags |= 0x1000000u;
-		OBJECT(current_object)->flags &= ~4u;
-		OBJECT(current_object)->flags &= ~0x8000000u;
-		PLAYER(current_player)->state_timer = 2;
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		PLAYER(current_player)->path_request = 0u;
-		PLAYER(current_player)->path = 0u;
-		hurt_animations = sonic_hurt_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
+	}
+	game->burning_boulder_released = 0xFFu;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	current_object->z_fraction -= 0x10u;
+	project_object();
+	health_limit = (uint16_t)current_object->sprite_offset_y;
+	check_player_stalled();
+	if (current_player->state == PLAYER_HURT)
+	{
+		player_state_hurt(health_limit);
+		return;
+	}
+	if (game->seesaw_launched == 0u)
+	{
+		player_animate_standing();
+		return;
+	}
+	current_player->sequence_step++;
+	start_animation(character_table(sonic_seesaw_launch_animation_data, ray_seesaw_launch_animation_data, mighty_seesaw_launch_animation_data), 3, 0xFFu);
+	play_character_voice(&voice_yell);
+	carried_off_launched();
+}
+
+/* Flies to its carrier and is trapped there */
+static void carried_off_fly_to_carrier(void)
+{
+	const struct object *carrier = game->player_carriers[current_object->player];
+
+	approach(&current_object->x, carrier->x, 4);
+	approach(&current_object->y, carrier->y, 4);
+	approach(&current_object->z, carrier->z, 3);
+	animate();
+	project_object();
+	if (current_object->z_int <= 1328)
+	{
+		current_player->state = PLAYER_TRAPPED;
+		current_player->substate = 0u;
+	}
+	queue_sprite();
+}
+
+/* PLAYER_CARRIED_OFF (stage 8): runs on as previous_state while it has a floor; off the edge it falls, pulled
+   toward scene_object, and lands hurt. Lying, it sets burning_boulder_released and waits until the seesaw
+   throws it up off the screen; it flies to its carrier and is trapped there. */
+void player_state_carried_off(uint32_t health_limit)
+{
+	switch (current_player->sequence_step)
+	{
+	case CARRIED_START:
+	case CARRIED_RESTART:
+		current_player->sequence_step++;
+		current_object->speed_z = 0;
+		current_object->speed = 0x5000000;
+		use_normal_look();
+		current_player->path_request = 47u;
+		current_object->flags &= ~FLAG_TOUCHED;
+		current_object->flags &= ~FLAG_IN_ZONE;
+		current_player->control_lock = 0u;
+		current_player->invulnerable_timer = 0;
+		current_player->previous_state = PLAYER_RUNNING;
+		current_object->z = current_object->floor_z;
+		/* fall through */
+	case CARRIED_ON_FLOOR:
+		if (current_object->floor_block_high >= 0)
 		{
-			hurt_animations = ray_hurt_animations_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				hurt_animations = mighty_hurt_animations_ADDRESS;
-		}
-		OBJECT(current_object)->animation = hurt_animations + PLAYER_FACING_ANIMATION_OFFSETS(hurt_animations)[PLAYER(current_player)->facing];
-		OBJECT(current_object)->animation_frame = 2u;
-		depth = OBJECT(current_object)->animation_frame;
-		cursor = OBJECT(current_object)->animation + 2u + depth * 4u;
-		OBJECT(current_object)->sprite_flags &= ~0xC0u;
-		OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(cursor)->flags;
-		cursor += 2u;
-		OBJECT(current_object)->sprite_frame = FLAGGED_STEP(cursor - 0x2u)->frame;
-	case 4:
-		if (PLAYER(current_player)->previous_state == 0xDu)
-		{
-			PLAYER(current_player)->state = 0xDu;
-			player_state_hurt(depth, cursor);
+			current_player->state = current_player->previous_state;
+			player_move(health_limit);
 			return;
 		}
-		burning_boulder_released = 0xFFu;
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &cursor);
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		OBJECT(current_object)->z_fraction -= 0x10u;
-		project_object(&ignored_3, &depth);
-		check_player_stalled();
-		if (PLAYER(current_player)->state == 0xDu)
-		{
-			player_state_hurt(depth, cursor);
-			return;
-		}
-		if (seesaw_launched == 0u)
-		{
-			player_animate_standing();
-			return;
-		}
-		PLAYER(current_player)->sequence_step++;
-		seesaw_launch_animation = sonic_seesaw_launch_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			seesaw_launch_animation = ray_seesaw_launch_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				seesaw_launch_animation = mighty_seesaw_launch_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = seesaw_launch_animation;
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->animation_speed = 3u;
-		OBJECT(current_object)->animation_timer = 0;
-		sound_id = 0x36u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_id = 0x37u;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_id = 0x77u;
-		}
-		play_sound(sound_id, &ignored, &ignored_2);
-		OBJECT(current_object)->z -= 0xC0000u;
-		animate(&ignored, &ignored_6, &ignored_7);
-		project_object(&ignored_3, &ignored);
-		if (OBJECT(current_object)->screen_y < 0)
-			PLAYER(current_player)->sequence_step++;
-		ignored = queue_sprite(ignored);
+		current_player->sequence_step++;
+		start_animation(character_table(sonic_near_edge_fall_animation_data, ray_near_edge_fall_animation_data, mighty_near_edge_fall_animation_data), 3, 0xFFu);
+		play_character_voice(&voice_yell);
+		/* fall through */
+	case CARRIED_PULLED_DOWN:
+		carried_off_pulled_down();
 		return;
-	case 5:
-		OBJECT(current_object)->z -= 0xC0000u;
-		animate(&ignored, &ignored_6, &ignored_7);
-		project_object(&ignored_3, &ignored);
-		if (OBJECT(current_object)->screen_y < 0)
-			PLAYER(current_player)->sequence_step++;
-		ignored = queue_sprite(ignored);
+	case CARRIED_LAND:
+		current_player->sequence_step++;
+		current_player->state = PLAYER_HURT;
+		current_player->previous_state = PLAYER_HURT;
+		current_player->substate = HURT_LYING;
+		current_object->player_view.hurt_flash_period = 0xFFu;
+		current_object->flags |= FLAG_UNHARMED;
+		current_object->flags &= ~FLAG_TOUCHED;
+		current_object->flags &= ~FLAG_IN_ZONE;
+		current_player->state_timer = 2;
+		current_object->z = current_object->floor_z;
+		current_object->speed_x = 0;
+		current_object->speed_y = 0;
+		current_player->path_request = 0u;
+		current_player->path = 0u;
+		start_hurt_animation(2u);
+		/* bug kept: the step's number is the health limit */
+		health_limit = current_object->animation_frame;
+		/* fall through */
+	case CARRIED_WAIT_FOR_SEESAW:
+		carried_off_wait_for_seesaw(health_limit);
 		return;
-	case 6:
-		object = (current_object & ~0xFFFFu) | player_carriers[OBJECT(current_object)->player];
-		OBJECT(current_object)->x += (int32_t)((uint32_t)OBJECT(object)->x - OBJECT(current_object)->x) >> 4;
-		OBJECT(current_object)->y += (int32_t)((uint32_t)OBJECT(object)->y - OBJECT(current_object)->y) >> 4;
-		OBJECT(current_object)->z += (int32_t)((uint32_t)OBJECT(object)->z - OBJECT(current_object)->z) >> 3;
-		animate(&ignored, &ignored_6, &ignored_7);
-		project_object(&ignored_3, &ignored);
-		if (OBJECT(current_object)->z_int <= 0x530)
-		{
-			PLAYER(current_player)->state = 0x32u;
-			PLAYER(current_player)->substate = 0u;
-		}
-		ignored = queue_sprite(ignored);
+	case CARRIED_LAUNCHED:
+		carried_off_launched();
 		return;
-	default:
-		invalid_jump(0x7DB5u + PLAYER(current_player)->sequence_step * 3u);
+	case CARRIED_FLY_TO_CARRIER:
+		carried_off_fly_to_carrier();
+		return;
 	}
 }
 
-/* State 0x32: two trap objects (trap_flash_start, trap_start) and sound 0x21, the trapped animation,
-   then a sign (kind 0x14) and the struggle: trackball speed above 0x100 fills escape_progress (else it
-   drains), struggle frames by it; at 4 the player jumps out, bounces once and stands (state 0). Tumbling
-   (state 0x20) leaves at once. */
-void player_state_trapped(uint32_t depth, uint32_t cursor)
+/* player_state_trapped's substate */
+enum
 {
-	uint8_t sound_id = 0;
-	uint16_t kind = 0, x_int = 0, y_int = 0, z = 0;
-	uint32_t at_last_step = 0, character_frame = 0, free_count = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0, running_animations = 0, speed_int = 0, struggle_index = 0, trackball_speed = 0, trackball_y = 0, trap_struggle_animations = 0, trapped_animation = 0;
-	uint32_t escape_progress = 0;
+	TRAPPED_START = 0,
+	TRAPPED_CAUGHT,
+	TRAPPED_STRUGGLE,
+	TRAPPED_JUMP_OUT,
+	TRAPPED_JUMP_OUT_2,
+	TRAPPED_STAND,
+	TRAPPED_RESTART
+};
 
-	check_player_contacts(&depth, &cursor);
-	if (PLAYER(current_player)->state == 0x20u)
+/* The flash and then the trap around the player, with its sound */
+static void spawn_trap(void)
+{
+	struct object *flash = NULL, *trap = NULL;
+
+	flash = allocate_object();
+	if (flash == NULL)
+		return;
+	flash->sprite_flags = 0x1000u;
+	flash->sprite_frame = 0xB4F0u;
+	flash->sprite_palette = 0xD10u;
+	flash->flags = 0u;
+	flash->sprite_offset_x = 0;
+	flash->sprite_offset_y = 0;
+	flash->handler = trap_flash_start;
+	flash->x = current_object->x;
+	flash->y = current_object->y;
+	flash->z = current_object->z;
+	flash->animation_speed = 8;
+	trap = allocate_object();
+	if (trap == NULL)
+		return;
+	trap->sprite_flags = 0x1000u;
+	trap->sprite_frame = 0xB4F8u;
+	trap->sprite_palette = 0xD20u;
+	trap->flags = 0u;
+	trap->sprite_offset_x = 0;
+	trap->sprite_offset_y = 2;
+	trap->trap.player_block = current_object->player_view.block;
+	trap->x = current_object->x;
+	trap->y = current_object->y;
+	trap->z = current_object->z;
+	trap->handler = trap_start;
+	play_sound(SOUND_HIT);
+}
+
+/* The trackball fills escape_progress, which drains when it rolls slowly; at 4 the player jumps out */
+static void trapped_struggle(void)
+{
+	const uint32_t *struggle_animations = NULL;
+	int16_t struggle = 0;
+
+	set_speed_from_trackball_length();
+	if (current_object->speed_int > 256)
+		current_player->escape_progress += current_object->speed_int * 4u;
+	else if (current_player->escape_progress <= 0x2000)
+		current_player->escape_progress = 0;
+	else
+		current_player->escape_progress -= 0x2000;
+	struggle = current_player->escape_progress_int;
+	if (struggle >= 4)
+		struggle = 4;
+	struggle_animations = character_table(sonic_trap_struggle_animations_data, ray_trap_struggle_animations_data, mighty_trap_struggle_animations_data);
+	/* the original's bug: entry 4 is past the table's end; it is the next table's first and, for Mighty, not an
+	   animation at all, so it is stored and not followed */
+	current_object->animation = data_link_if_any(struggle_animations[struggle]);
+	animate();
+	project_object();
+	if (current_player->escape_progress_int < 4)
 	{
-		player_dispatch_state(depth, cursor);
-		return;
-	}
-	switch (PLAYER(current_player)->substate)
-	{
-	case 0:
-	case 6:
-		PLAYER(current_player)->substate++;
-		trapped_animation = sonic_trapped_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			trapped_animation = ray_trapped_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				trapped_animation = mighty_trapped_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = trapped_animation;
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->animation_timer = 0;
-		OBJECT(current_object)->animation_speed = 2u;
-		OBJECT(current_object)->sprite_flags &= 0xFFBFu;
-		allocate_object(&free_count, &cursor);
-		if (free_count != 0u)
-		{
-			OBJECT(cursor)->sprite_flags = 0x1000u;
-			OBJECT(cursor)->sprite_frame = 0xB4F0u;
-			OBJECT(cursor)->sprite_palette = 0xD10u;
-			OBJECT(cursor)->flags = 0u;
-			OBJECT(cursor)->sprite_offset_x = 0;
-			OBJECT(cursor)->sprite_offset_y = 0;
-			OBJECT(cursor)->handler = trap_flash_start_ADDRESS;
-			OBJECT(cursor)->x = OBJECT(current_object)->x;
-			OBJECT(cursor)->y = OBJECT(current_object)->y;
-			OBJECT(cursor)->z = OBJECT(current_object)->z;
-			OBJECT(cursor)->animation_speed = 8u;
-			allocate_object(&free_count, &cursor);
-			if (free_count != 0u)
-			{
-				OBJECT(cursor)->sprite_flags = 0x1000u;
-				OBJECT(cursor)->sprite_frame = 0xB4F8u;
-				OBJECT(cursor)->sprite_palette = 0xD20u;
-				OBJECT(cursor)->flags = 0u;
-				OBJECT(cursor)->sprite_offset_x = 0;
-				OBJECT(cursor)->sprite_offset_y = 2;
-				OBJECT(cursor)->trap.player_block = OBJECT(current_object)->player_view.block;
-				OBJECT(cursor)->x = OBJECT(current_object)->x;
-				OBJECT(cursor)->y = OBJECT(current_object)->y;
-				OBJECT(cursor)->z = OBJECT(current_object)->z;
-				OBJECT(cursor)->handler = trap_start_ADDRESS;
-				sound_id = 0x21u;
-				play_sound(sound_id, &ignored, &ignored_2);
-			}
-		}
-		return;
-	case 1:
-		animate(&ignored, &ignored_3, &at_last_step);
-		if ((uint8_t)at_last_step != 0u)
-		{
-			PLAYER(current_player)->substate++;
-			OBJECT(current_object)->animation_frame = 0xFFu;
-			OBJECT(current_object)->animation_timer = 0;
-			OBJECT(current_object)->animation_speed = 4u;
-			PLAYER(current_player)->escape_progress = 0;
-			x_int = (uint16_t)OBJECT(current_object)->x_int;
-			y_int = (uint16_t)OBJECT(current_object)->y_int;
-			kind = 0x14u;
-			z = (uint16_t)(OBJECT(current_object)->z_int - 0x20u);
-			spawn_sign_2(x_int, y_int, kind, z, cursor);
-		}
-		project_object(&ignored_4, &ignored);
-		ignored = queue_sprite(ignored);
-		return;
-	case 2:
-		read_player_trackball();
-		trackball_speed = PLAYER(current_player)->trackball_x;
-		trackball_y = PLAYER(current_player)->trackball_y;
-		trackball_speed = trackball_speed * trackball_speed + trackball_y * trackball_y;
-		square_root(&trackball_speed, &ignored);
-		trackball_speed &= 0xFFFFu;
-		trackball_speed = trackball_speed * trackball_speed;
-		if ((int32_t)trackball_speed > 0x5000000)
-			trackball_speed = 0x5000000u;
-		OBJECT(current_object)->speed = trackball_speed;
-		speed_int = (uint16_t)OBJECT(current_object)->speed_int;
-		if ((int16_t)speed_int > 0x100)
-			PLAYER(current_player)->escape_progress += speed_int * 4u;
-		else
-		{
-			escape_progress = PLAYER(current_player)->escape_progress;
-			PLAYER(current_player)->escape_progress = escape_progress - 0x2000u;
-			if ((int32_t)escape_progress <= 0x2000)
-				PLAYER(current_player)->escape_progress = 0;
-		}
-		trap_struggle_animations = sonic_trap_struggle_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			trap_struggle_animations = ray_trap_struggle_animations_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				trap_struggle_animations = mighty_trap_struggle_animations_ADDRESS;
-		}
-		struggle_index = (uint16_t)PLAYER(current_player)->escape_progress_int;
-		if ((int16_t)struggle_index >= 4)
-			struggle_index = 4u;
-		OBJECT(current_object)->animation = STRUGGLE_ANIMATION_POINTERS(trap_struggle_animations)[struggle_index];
-		animate(&ignored, &ignored_3, &ignored_5);
-		project_object(&ignored_4, &ignored);
-		if (PLAYER(current_player)->escape_progress_int < 4)
-		{
-			add_player_to_lists();
-			ignored = queue_sprite(ignored);
-			return;
-		}
-		PLAYER(current_player)->substate++;
-		character_frame = 0xB4E8u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			character_frame = 0xB580u;
-			if (OBJECT(current_object)->kind != 1u)
-				character_frame = 0xB468u;
-		}
-		OBJECT(current_object)->sprite_frame = character_frame;
-		OBJECT(current_object)->animation_timer = 0x10;
-		OBJECT(current_object)->animation_speed = 2u;
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->speed_z = -0x80000;
-		OBJECT(current_object)->speed_x = 0x20000;
-		OBJECT(current_object)->direction = 0x300u;
-		face_movement_direction(character_frame);
 		add_player_to_lists();
-		ignored = queue_sprite(ignored);
+		queue_sprite();
 		return;
-	case 3:
-	case 4:
-		OBJECT(current_object)->speed_z += 0x6000u;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-		running_animations = sonic_running_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
+	}
+	current_player->substate++;
+	current_object->sprite_frame = character_value(0xB4E8u, 0xB580u, 0xB468u);
+	current_object->animation_timer = 16;
+	current_object->animation_speed = 2;
+	current_object->animation_frame = 0xFFu;
+	current_object->speed_z = -0x80000;
+	current_object->speed_x = 0x20000;
+	current_object->direction = 768u;
+	face_movement_direction();
+	add_player_to_lists();
+	queue_sprite();
+}
+
+/* PLAYER_TRAPPED: the trap's flash, the trap and its sound, the trapped animation, then a sign over the player
+   and the struggle: a fast trackball fills escape_progress; at 4 the player jumps out, bounces once and
+   stands. Tumbling leaves at once. */
+void player_state_trapped(uint32_t health_limit)
+{
+	health_limit = check_player_contacts(health_limit);
+	if (current_player->state == PLAYER_TUMBLING)
+	{
+		player_dispatch_state_again(health_limit);
+		return;
+	}
+	switch (current_player->substate)
+	{
+	case TRAPPED_START:
+	case TRAPPED_RESTART:
+		current_player->substate++;
+		start_animation(character_table(sonic_trapped_animation_data, ray_trapped_animation_data, mighty_trapped_animation_data), 2, 0xFFu);
+		current_object->sprite_flags &= ~SPRITE_FLIP_X;
+		spawn_trap();
+		return;
+	case TRAPPED_CAUGHT:
+		if (animate().at_last_step)
 		{
-			running_animations = ray_running_animations_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				running_animations = mighty_running_animations_ADDRESS;
+			current_player->substate++;
+			restart_animation(4, 0xFFu);
+			current_player->escape_progress = 0;
+			spawn_listed_sign(current_object->x_int, current_object->y_int, SIGN_TRAPPED, current_object->z_int - 32);
 		}
-		OBJECT(current_object)->animation = running_animations + PLAYER_FACING_ANIMATION_OFFSETS(running_animations)[PLAYER(current_player)->facing];
-		animate_with_flags(&ignored, &ignored_5);
-		find_floor(&ignored_4, &ignored, &ignored_2, &ignored_6, &ignored_7);
-		if (OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
+		project_object();
+		queue_sprite();
+		return;
+	case TRAPPED_STRUGGLE:
+		trapped_struggle();
+		return;
+	case TRAPPED_JUMP_OUT:
+	case TRAPPED_JUMP_OUT_2:
+		current_object->speed_z += GRAVITY;
+		current_object->z += current_object->speed_z;
+		current_object->x += current_object->speed_x;
+		set_running_animation();
+		animate_flagged_steps();
+		find_floor();
+		if (current_object->floor_z_int <= current_object->z_int)
 		{
-			PLAYER(current_player)->substate++;
-			OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-			OBJECT(current_object)->speed_z = -0x40000;
+			current_player->substate++;
+			current_object->z = current_object->floor_z;
+			current_object->speed_z = -0x40000;
 		}
-		project_object(&ignored_4, &ignored);
-		ignored = queue_sprite_at_floor();
+		project_object();
+		queue_sprite_at_floor();
 		return;
-	case 5:
-		OBJECT(current_object)->speed = 0;
-		PLAYER(current_player)->state = 0u;
-		PLAYER(current_player)->substate = 0u;
-		project_object(&ignored_4, &ignored);
-		ignored = queue_sprite_at_base(ignored);
+	case TRAPPED_STAND:
+		current_object->speed = 0;
+		current_player->state = PLAYER_STANDING;
+		current_player->substate = 0u;
+		project_object();
+		queue_sprite_at_base();
 		return;
-	default:
-		invalid_jump(0x811Fu + PLAYER(current_player)->substate * 3u);
 	}
 }
 
 /* Projects the trap's flash, then trap_flash_update. */
 void trap_flash_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	project_object(&ignored, &ignored_2);
-	OBJECT(current_object)->handler = trap_flash_update_ADDRESS;
+	project_object();
+	current_object->handler = trap_flash_update;
 }
 
 /* The trap's flash: counts animation_speed down from 8 as a timer, drawn two frames out of four, then
    removed. */
 void trap_flash_update(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-	uint8_t animation_speed = 0;
-
-	update_screen_position(&ignored, &ignored_2);
-	animation_speed = OBJECT(current_object)->animation_speed;
-	OBJECT(current_object)->animation_speed = animation_speed - 1u;
-	if ((int8_t)animation_speed <= 1)
+	update_screen_position();
+	if (current_object->animation_speed-- <= 1)
 	{
 		delete_current_object();
 		return;
 	}
-	if ((OBJECT(current_object)->animation_speed & 2u) == 0u)
-		return;
-	ignored_2 = queue_sprite(ignored_2);
+	if ((current_object->animation_speed & 2u) != 0u)
+		queue_sprite();
 }
 
 /* Projects the trap, then trap_update. */
 void trap_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	project_object(&ignored, &ignored_2);
-	OBJECT(current_object)->handler = trap_update_ADDRESS;
+	project_object();
+	current_object->handler = trap_update;
 }
 
-/* The trap: sprite 0xB500 once its player's substate is 3 or more (broken free); removed off screen. */
+/* The trap: its open frame once its player has broken free; removed off screen. */
 void trap_update(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, off_screen = 0;
-
-	off_screen = is_off_screen();
-	if (off_screen != 0u)
+	if (is_off_screen())
 	{
 		delete_current_object();
 		return;
 	}
-	if ((int8_t)PLAYER(OBJECT(current_object)->trap.player_block)->substate >= 3)
-		OBJECT(current_object)->sprite_frame = 0xB500u;
-	update_screen_position(&ignored, &ignored_2);
-	ignored_2 = queue_sprite(ignored_2);
+	if ((int8_t)current_object->trap.player_block->substate >= TRAPPED_JUMP_OUT)
+		current_object->sprite_frame = 0xB500u;
+	update_screen_position();
+	queue_sprite();
 }
 
-/* State 0x35 (game mode 0x1C): the player hangs from its ride object (ridden_object; its platform plank
-   instead when it started at x 0xA60-0xAE0), 0x20 lower and 0x10 along x, in the character's hanging
-   frame; once that plank's flags bit 0 is set (the bridge has stopped) it starts climbing (start_climb). */
+/* PLAYER_RIDING: the player hangs from its ride object (or from its platform, a plank of the bridge) until the
+   bridge has stopped; then it starts climbing (start_climb). */
 void player_state_riding(void)
 {
-	uint16_t character_frame = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, object = 0, object_2 = 0;
+	const struct object *ride = NULL;
 
-	if (PLAYER(current_player)->substate == 0u)
+	if (current_player->substate == 0u)
 	{
-		PLAYER(current_player)->substate = 0xFFu;
-		if (OBJECT(current_object)->x_int <= 0xAE0 && OBJECT(current_object)->x_int >= 0xA60)
-			PLAYER(current_player)->ridden_object = 0u;
-		if (OBJECT(current_object)->y_int > 0xE74)
-		{
-			if (OBJECT(current_object)->y_int >= 0xEF2)
-				OBJECT(current_object)->y = 0xEF20000;
-		}
-		else
-			OBJECT(current_object)->y = 0xE740000;
-		if (OBJECT(current_object)->z_int < 0x530 || OBJECT(current_object)->z_int > 0x564)
-			OBJECT(current_object)->z = 0x5300000;
-		OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_view.palette_list)->normal_palette;
-		OBJECT(current_object)->flags &= ~0x40u;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		PLAYER(current_player)->control_lock = 0u;
-		OBJECT(current_object)->sprite_flags &= ~0xFu;
-		OBJECT(current_object)->sprite_flags |= 4u;
+		current_player->substate = 0xFFu;
+		if (current_object->x_int <= 2784 && current_object->x_int >= 2656)
+			current_player->ridden_object = NULL;
+		if (current_object->y_int <= 3700)
+			current_object->y = 0xE740000;
+		else if (current_object->y_int >= 3826)
+			current_object->y = 0xEF20000;
+		if (current_object->z_int < 1328 || current_object->z_int > 1380)
+			current_object->z = 0x5300000;
+		use_normal_look();
+		current_player->control_lock = 0u;
+		current_object->sprite_flags &= ~SPRITE_ANCHOR;
+		current_object->sprite_flags |= SPRITE_ANCHOR_FEET;
 	}
-	OBJECT(current_object)->flags &= ~8u;
-	OBJECT(current_object)->flags &= ~0x10u;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	if (PLAYER(current_player)->ridden_object != 0u)
-	{
-		object = (current_object & ~0xFFFFu) | PLAYER(current_player)->ridden_object;
-		OBJECT(current_object)->x = OBJECT(object)->x;
-		OBJECT(current_object)->z = OBJECT(object)->z;
-	}
+	current_object->flags &= ~FLAG_ON_PLATFORM;
+	current_object->flags &= ~FLAG_WAS_ON_PLATFORM;
+	find_floor();
+	if (current_player->ridden_object != NULL)
+		ride = current_player->ridden_object;
 	else
+		ride = current_object->platform;
+	current_object->x = ride->x;
+	current_object->z = ride->z;
+	current_object->z_int += 32;
+	current_object->x_int += 16;
+	project_object();
+	current_object->sprite_frame = character_value(0xB2B8u, 0xB288u, 0xB2E8u);
+	current_object->sprite_flags &= ~SPRITE_FLIP_X;
+	if ((object_or_first(current_object->platform)->flags & BRIDGE_STOPPED) == 0u)
 	{
-		object_2 = LINKED(current_object, OBJECT(current_object)->platform);
-		OBJECT(current_object)->x = OBJECT(object_2)->x;
-		OBJECT(current_object)->z = OBJECT(object_2)->z;
-	}
-	OBJECT(current_object)->z_int += 0x20u;
-	OBJECT(current_object)->x_int += 0x10u;
-	project_object(&ignored, &ignored_2);
-	character_frame = 0xB2B8u;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		character_frame = 0xB288u;
-		if (OBJECT(current_object)->kind != 1u)
-			character_frame = 0xB2E8u;
-	}
-	OBJECT(current_object)->sprite_frame = character_frame;
-	OBJECT(current_object)->sprite_flags &= 0xFFBFu;
-	if ((OBJECT(LINKED(current_object, OBJECT(current_object)->platform))->flags & 1u) == 0u)
-	{
-		ignored_2 = queue_sprite(ignored_2);
+		queue_sprite();
 		return;
 	}
-	if (OBJECT(current_object)->y_int < 0xE77)
-		OBJECT(current_object)->y = 0xE770000;
-	if (OBJECT(current_object)->y_int > 0xED5)
-		OBJECT(current_object)->y = 0xED50000;
-	OBJECT(current_object)->x_int -= 0x10u;
-	if (OBJECT(current_object)->x_int <= 0xC11)
-		OBJECT(current_object)->x_int = 0xC19;
+	if (current_object->y_int < 3703)
+		current_object->y = 0xE770000;
+	if (current_object->y_int > 3797)
+		current_object->y = 0xED50000;
+	current_object->x_int -= 16;
+	if (current_object->x_int <= 3089)
+		current_object->x_int = 3097;
 	start_climb();
-	ignored_2 = queue_sprite(ignored_2);
+	queue_sprite();
 }
 
-/* State 0x2B: once ending_finished is set the player gets 0xC8 rings and one more stages_reached, leaves
-   the game (in_game 0) and goes to the continue countdown (state 0x23, 9 seconds). */
+/* PLAYER_FINAL_STAGE: once the ending is over the player gets 200 rings and one more stage reached, leaves the
+   game and goes to the continue countdown (9 seconds). */
 void player_state_final_stage(void)
 {
-	if (ending_finished != 0u)
+	if (game->ending_finished != 0u)
 	{
-		PLAYER(current_player)->previous_z_low = 0u;
-		PLAYER(current_player)->in_game = 0;
-		PLAYER(current_player)->continue_seconds = 9;
-		PLAYER(current_player)->continue_frames = 0;
-		PLAYER(current_player)->state = 0x23u;
-		PLAYER(current_player)->rings += 0xC8u;
-		PLAYER(current_player)->stages_reached++;
+		current_player->previous_z &= ~0xFF;
+		current_player->in_game = 0;
+		current_player->continue_seconds = 9;
+		current_player->continue_frames = 0;
+		current_player->state = PLAYER_CONTINUE;
+		current_player->rings += 200u;
+		current_player->stages_reached++;
 	}
 }
 
-/* State 0x29: tripped, the player hops (speed_z -0x80000) flailing with a cry, still touching zones and
-   players; when the hop starts falling it goes hurt (state 0xD, substate 2) with the hurt animation. */
-void player_state_tripped(uint32_t cursor)
+/* PLAYER_TRIPPED: the player hops flailing with a cry, still touching zones and players; when the hop starts
+   falling it goes hurt. */
+void player_state_tripped(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t depth = 0, flail_animation = 0, hurt_animations = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, step_record = 0;
+	uint16_t health_limit = 0;
 
-	switch (PLAYER(current_player)->substate)
+	if (current_player->substate == 0u || current_player->substate == 2u)
 	{
-	case 0:
-	case 2:
-		PLAYER(current_player)->substate++;
-		OBJECT(current_object)->flags &= ~0x40u;
-		OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_view.palette_list)->normal_palette;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		PLAYER(current_player)->control_lock = 0u;
-		PLAYER(current_player)->state_timer = 0;
-		OBJECT(current_object)->speed = 0;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		OBJECT(current_object)->speed_z = -0x80000;
-		PLAYER(current_player)->ground_speed = 0;
-		PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-		PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-		flail_animation = flail_animation_sonic_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			flail_animation = flail_animation_ray_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				flail_animation = flail_animation_mighty_ADDRESS;
-		}
-		OBJECT(current_object)->animation = flail_animation;
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->animation_speed = 0u;
-		OBJECT(current_object)->animation_timer = 0;
-		sound_id = 0x47u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_id = 0x4Fu;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_id = 0x67u;
-		}
-		play_sound(sound_id, &ignored, &ignored_2);
-		break;
-	case 1:
-		break;
-	default:
-		invalid_jump(0x85F7u + PLAYER(current_player)->substate * 3u);
+		current_player->substate++;
+		use_normal_look();
+		current_player->control_lock = 0u;
+		current_player->state_timer = 0;
+		current_object->speed = 0;
+		current_object->speed_x = 0;
+		current_object->speed_y = 0;
+		current_object->speed_z = -0x80000;
+		current_player->ground_speed = 0;
+		current_player->previous_x = current_object->x;
+		current_player->previous_y = current_object->y;
+		start_animation(character_table(flail_animation_sonic_data, flail_animation_ray_data, flail_animation_mighty_data), 0, 0u);
+		play_character_voice(&voice_tripped);
 	}
-	OBJECT(current_object)->speed_z += 0x6000u;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	animate_with_flags(&ignored, &ignored_3);
-	if (OBJECT(current_object)->speed_z_int < 0)
+	fall(GRAVITY);
+	animate_flagged_steps();
+	if (current_object->speed_z_int >= 0)
 	{
-		project_object(&ignored_4, &depth);
-		check_zone_contact();
-		check_player_contacts(&depth, &cursor);
-		add_player_to_lists();
-		ignored = queue_sprite_at_floor();
-		return;
+		current_player->state = PLAYER_HURT;
+		current_player->substate = HURT_KNOCKED_BACK;
+		current_object->flags |= FLAG_UNHARMED;
+		start_hurt_animation(0u);
 	}
-	PLAYER(current_player)->state = 0xDu;
-	PLAYER(current_player)->substate = 2u;
-	OBJECT(current_object)->flags |= 0x1000000u;
-	hurt_animations = sonic_hurt_animations_ADDRESS;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		hurt_animations = ray_hurt_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 1u)
-			hurt_animations = mighty_hurt_animations_ADDRESS;
-	}
-	OBJECT(current_object)->animation = hurt_animations + PLAYER_FACING_ANIMATION_OFFSETS(hurt_animations)[PLAYER(current_player)->facing];
-	OBJECT(current_object)->animation_frame = 0u;
-	step_record = OBJECT(current_object)->animation;
-	OBJECT(current_object)->sprite_flags &= ~0xC0u;
-	step_record += 2u;
-	OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-	OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-	project_object(&ignored_4, &depth);
+	project_object();
+	health_limit = current_object->sprite_offset_y;
 	check_zone_contact();
-	check_player_contacts(&depth, &cursor);
+	check_player_contacts(health_limit);
 	add_player_to_lists();
-	ignored = queue_sprite_at_floor();
+	queue_sprite_at_floor();
 }
 
-/* State 0x28: caught in a swirl, the player circles chaser_object (turning toward it by swirl_turn_rate)
-   while rising ever faster (speed up to 0xA00, speed_z + 0x280 a frame), flailing, with a cry; above the
-   screen (-0x40) it loses 8 health: player_respawn, or dying (state 0x16). */
+/* PLAYER_SWEPT_AWAY: caught in a swirl, the player circles chaser_object (turning toward it by
+   swirl_turn_rate) while rising ever faster, flailing, with a cry; above the screen it loses 8 health. */
 void player_state_swept_away(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t chaser_dy = 0, dy = 0;
-	uint32_t away_angle = 0, chaser_angle = 0, flail_animation = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, object = 0;
-	uint8_t health = 0;
+	uint32_t angle = 0;
+	const struct object *chaser = NULL;
 
-	if (PLAYER(current_player)->substate == 0u)
+	if (current_player->substate == 0u)
 	{
-		PLAYER(current_player)->substate = 0xFFu;
-		PLAYER(current_player)->mishap_flag = 0xFFu;
-		PLAYER(current_player)->swirl_turn_rate = 0x220u;
-		OBJECT(current_object)->flags &= ~0x40u;
-		OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_view.palette_list)->normal_palette;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		OBJECT(current_object)->speed = 0x2000000;
-		OBJECT(current_object)->speed_z = 0;
-		object = LINKED(current_object, chaser_object);
-		away_angle = (uint16_t)(OBJECT(current_object)->x_int - OBJECT(object)->x_int);
-		chaser_dy = (uint16_t)(OBJECT(current_object)->y_int - OBJECT(object)->y_int);
-		angle_of_vector(chaser_dy, &away_angle, &ignored);
-		OBJECT(current_object)->direction = (away_angle - 0x100u) & 0x3FFu;
-		flail_animation = flail_animation_sonic_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			flail_animation = flail_animation_ray_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				flail_animation = flail_animation_mighty_ADDRESS;
-		}
-		OBJECT(current_object)->animation = flail_animation;
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->animation_speed = 3u;
-		OBJECT(current_object)->animation_timer = 0;
-		sound_id = 0x2Fu;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_id = 0x37u;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_id = 0x77u;
-		}
-		play_sound(sound_id, &ignored_2, &ignored_3);
+		current_player->substate = 0xFFu;
+		current_player->mishap_flag = 0xFFu;
+		current_player->swirl_turn_rate = 544u;
+		use_normal_look();
+		current_object->speed = 0x2000000;
+		current_object->speed_z = 0;
+		chaser = object_or_first(game->chaser_object);
+		angle = angle_of_vector(current_object->y_int - chaser->y_int, current_object->x_int - chaser->x_int);
+		current_object->direction = (angle - 256u) & 0x3FFu;
+		start_animation(character_table(flail_animation_sonic_data, flail_animation_ray_data, flail_animation_mighty_data), 3, 0u);
+		play_character_voice(&voice_scream);
 	}
-	object = LINKED(current_object, chaser_object);
-	chaser_angle = (uint16_t)(OBJECT(object)->x_int - OBJECT(current_object)->x_int);
-	dy = (uint16_t)(OBJECT(object)->y_int - OBJECT(current_object)->y_int);
-	angle_of_vector(dy, &chaser_angle, &ignored);
-	OBJECT(current_object)->direction -= divide_s16((uint16_t)(((OBJECT(current_object)->direction - chaser_angle) & 0x3FFu) << 4), PLAYER(current_player)->swirl_turn_rate);
-	OBJECT(current_object)->direction &= 0x3FFu;
-	OBJECT(current_object)->speed += 0x100000u;
-	if (OBJECT(current_object)->speed_int >= 0xA00)
-		OBJECT(current_object)->speed = 0xA000000;
-	OBJECT(current_object)->speed_z += 0x280u;
-	OBJECT(current_object)->z -= OBJECT(current_object)->speed_z;
+	chaser = object_or_first(game->chaser_object);
+	angle = angle_of_vector(chaser->y_int - current_object->y_int, chaser->x_int - current_object->x_int);
+	current_object->direction -= divide_s16(((current_object->direction - angle) & 0x3FFu) << 4, current_player->swirl_turn_rate);
+	current_object->direction &= 0x3FFu;
+	current_object->speed += 0x100000;
+	if (current_object->speed_int >= 2560)
+		current_object->speed = 0xA000000;
+	current_object->speed_z += 0x280;
+	current_object->z -= current_object->speed_z;
 	set_speed_from_direction();
-	OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-	project_object(&ignored_4, &ignored_2);
-	animate_with_flags(&ignored_2, &ignored_5);
-	if (OBJECT(current_object)->screen_y > -0x40)
+	current_object->x += current_object->speed_x;
+	current_object->y += current_object->speed_y;
+	project_object();
+	animate_flagged_steps();
+	if (current_object->screen_y > -64)
 	{
-		ignored_2 = queue_sprite(ignored_2);
+		queue_sprite();
 		return;
 	}
-	health = OBJECT(current_object)->health;
-	OBJECT(current_object)->health = health - 8u;
-	if ((int8_t)health > 8)
-		OBJECT(current_object)->handler = player_respawn_ADDRESS;
-	else
-	{
-		OBJECT(current_object)->health = 0;
-		PLAYER(current_player)->state = 0x16u;
-		PLAYER(current_player)->substate = 0u;
-		OBJECT(current_object)->screen_x = 0xA0;
-	}
-	ignored_2 = queue_sprite(ignored_2);
+	if (lose_8_health())
+		current_object->screen_x = 160;
+	queue_sprite();
 }
 
-/* State 0x27: climbs hand over hand along the touched object (begin, push, move by substate) until x_int
-   reaches climb_remaining, then stands. With handle_rod_drop_players set and x_int 0x450 or less it lets
-   go and falls (state 6; a cry at 8 health or less). Sorted by the object's parent's spawn_arg_1_low and
-   object_climb_steps. */
-void player_state_climbing_object(uint32_t cursor)
+/* Once x has reached climb_remaining the climb is over: the player stands */
+static void finish_climb_at_top(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t x_shift = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, near_edge_fall_animation = 0, object = 0;
+	if (current_player->climb_remaining > current_object->x_int)
+		return;
+	current_player->substate = 0u;
+	current_player->state = PLAYER_STANDING;
+	current_object->speed = 0;
+	current_player->animation_speed = 0;
+	current_object->sprite_flags &= ~SPRITE_ANCHOR;
+	current_object->sprite_flags |= SPRITE_ANCHOR_FEET;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 10;
+	current_object->flags &= ~FLAG_TOUCHED;
+}
 
-	switch (PLAYER(current_player)->substate)
+/* Queued over the climbed object, by the object it is part of and the holds the player has taken */
+static void queue_climbing_player(void)
+{
+	const struct object *climbed = object_or_first(current_object->touched_by)->parent;
+
+	current_player->draw_depth = (climbed->spawn_arg_1_low - current_player->object_climb_steps) * 4u + climbed->handle_rod.screen_y;
+	queue_sprite_at_depth((uint16_t)(current_player->draw_depth + 2u));
+}
+
+/* player_state_climbing_object's substate */
+enum { CLIMB_BEGIN = 0, CLIMB_PUSH, CLIMB_MOVE, CLIMB_RESTART };
+
+/* Lets go of the climbed object and falls from the screen place it was at */
+static void drop_from_climb(void)
+{
+	current_player->state = PLAYER_FALLING_OFF_EDGE;
+	current_player->substate = 1u;
+	current_player->ledge_side = 4;
+	current_object->floor_block_low = -1;
+	current_object->floor_block_high = -1;
+	current_object->floor_z = 0x8000000;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 10;
+	current_player->fall_draw_depth = screen_y_at(current_object, current_object->z);
+	start_animation(character_table(sonic_near_edge_fall_animation_data, ray_near_edge_fall_animation_data, mighty_near_edge_fall_animation_data), 3, 0xFFu);
+	current_object->sprite_flags &= ~SPRITE_ANCHOR;
+	current_object->sprite_flags |= SPRITE_ANCHOR_HANGING;
+	current_object->sprite_palette |= 0x8000u;
+	current_object->projected_y -= 0x200000;
+	current_object->sprite_layer = current_object->projected_y_int;
+/* Sonic is drawn further to the left than the others */
+	current_object->projected_x -= current_object->kind == CHARACTER_SONIC ? 24 : 20;
+	current_object->speed_z = 0;
+	if (current_object->health <= 8)
+		play_character_voice(&voice_scream);
+}
+
+/* PLAYER_CLIMBING_OBJECT: climbs hand over hand along the touched object (begin, push, move) until it reaches
+   climb_remaining, then stands. Where rods drop players, at x 1104 or less, it lets go and falls. */
+void player_state_climbing_object(void)
+{
+	switch (current_player->substate)
 	{
-	case 0:
+	case CLIMB_BEGIN:
+	case CLIMB_RESTART:
 		player_object_climb_begin();
 		break;
-	case 1:
-		player_object_climb_push(cursor);
+	case CLIMB_PUSH:
+		player_object_climb_push();
 		break;
-	case 2:
+	case CLIMB_MOVE:
 		player_object_climb_move();
 		break;
-	case 3:
-		player_object_climb_begin();
-		break;
-	default:
-		invalid_jump(0x8A0Au + PLAYER(current_player)->substate * 3u);
 	}
 	update_player_blink();
-	OBJECT(current_object)->projected_x = PLAYER(current_player)->screen_x_int;
-	project_object(&ignored, &ignored_2);
-	if (OBJECT(current_object)->x_int > 0x450 || handle_rod_drop_players == 0u)
-	{
-		if (PLAYER(current_player)->climb_remaining <= OBJECT(current_object)->x_int)
-		{
-			PLAYER(current_player)->substate = 0u;
-			PLAYER(current_player)->state = 0u;
-			OBJECT(current_object)->speed = 0;
-			PLAYER(current_player)->animation_speed = 0;
-			OBJECT(current_object)->sprite_flags &= ~0xFu;
-			OBJECT(current_object)->sprite_flags |= 4u;
-			OBJECT(current_object)->sprite_offset_x = 0;
-			OBJECT(current_object)->sprite_offset_y = 0xA;
-			OBJECT(current_object)->flags &= ~4u;
-		}
-		object = LINKED(current_object, OBJECT(current_object)->touched_by);
-		object = LINKED(object, OBJECT(object)->parent);
-		PLAYER(current_player)->draw_depth = (OBJECT(object)->spawn_arg_1_low - PLAYER(current_player)->object_climb_steps) * 4u + OBJECT(object)->hitbox_size_x;
-		depth = (uint16_t)(PLAYER(current_player)->draw_depth + 2u);
-		queue_sprite_at_depth(&ignored, &depth);
-		return;
-	}
-	PLAYER(current_player)->state = 6u;
-	PLAYER(current_player)->substate = 1u;
-	PLAYER(current_player)->ledge_side = 4;
-	OBJECT(current_object)->player_view.floor_block_low = -1;
-	OBJECT(current_object)->player_view.floor_block_high = -1;
-	OBJECT(current_object)->floor_z = 0x8000000;
-	OBJECT(current_object)->sprite_offset_x = 0;
-	OBJECT(current_object)->sprite_offset_y = 0xA;
-	PLAYER(current_player)->fall_draw_depth = ((int32_t)((uint32_t)OBJECT(current_object)->projected_y + OBJECT(current_object)->z) >> 16) - view_y;
-	near_edge_fall_animation = sonic_near_edge_fall_animation_ADDRESS;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		near_edge_fall_animation = ray_near_edge_fall_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 1u)
-			near_edge_fall_animation = mighty_near_edge_fall_animation_ADDRESS;
-	}
-	OBJECT(current_object)->animation = near_edge_fall_animation;
-	OBJECT(current_object)->animation_frame = 0xFFu;
-	OBJECT(current_object)->animation_speed = 3u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->sprite_flags &= ~0xFu;
-	OBJECT(current_object)->sprite_flags |= 0xAu;
-	OBJECT(current_object)->sprite_palette |= 0x8000u;
-	OBJECT(current_object)->projected_y -= 0x200000u;
-	OBJECT(current_object)->sprite_layer = OBJECT(current_object)->projected_y_int;
-	x_shift = 0x18u;
-	if ((int32_t)OBJECT(current_object)->animation >= (int32_t)sonic_far_edge_teeter_animation_ADDRESS)
-		x_shift = 0x14u;
-	OBJECT(current_object)->projected_x -= x_shift;
-	OBJECT(current_object)->speed_z = 0;
-	if (OBJECT(current_object)->health > 8)
-	{
-		if (PLAYER(current_player)->climb_remaining <= OBJECT(current_object)->x_int)
-		{
-			PLAYER(current_player)->substate = 0u;
-			PLAYER(current_player)->state = 0u;
-			OBJECT(current_object)->speed = 0;
-			PLAYER(current_player)->animation_speed = 0;
-			OBJECT(current_object)->sprite_flags &= ~0xFu;
-			OBJECT(current_object)->sprite_flags |= 4u;
-			OBJECT(current_object)->sprite_offset_x = 0;
-			OBJECT(current_object)->sprite_offset_y = 0xA;
-			OBJECT(current_object)->flags &= ~4u;
-		}
-		object = LINKED(current_object, OBJECT(current_object)->touched_by);
-		object = LINKED(object, OBJECT(object)->parent);
-		PLAYER(current_player)->draw_depth = (OBJECT(object)->spawn_arg_1_low - PLAYER(current_player)->object_climb_steps) * 4u + OBJECT(object)->hitbox_size_x;
-		depth = (uint16_t)(PLAYER(current_player)->draw_depth + 2u);
-		queue_sprite_at_depth(&ignored, &depth);
-		return;
-	}
-	sound_id = 0x2Fu;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		sound_id = 0x37u;
-		if (OBJECT(current_object)->kind != 1u)
-			sound_id = 0x77u;
-	}
-	play_sound(sound_id, &ignored_2, &ignored_3);
-	if (PLAYER(current_player)->climb_remaining <= OBJECT(current_object)->x_int)
-	{
-		PLAYER(current_player)->substate = 0u;
-		PLAYER(current_player)->state = 0u;
-		OBJECT(current_object)->speed = 0;
-		PLAYER(current_player)->animation_speed = 0;
-		OBJECT(current_object)->sprite_flags &= ~0xFu;
-		OBJECT(current_object)->sprite_flags |= 4u;
-		OBJECT(current_object)->sprite_offset_x = 0;
-		OBJECT(current_object)->sprite_offset_y = 0xA;
-		OBJECT(current_object)->flags &= ~4u;
-	}
-	object = LINKED(current_object, OBJECT(current_object)->touched_by);
-	object = LINKED(object, OBJECT(object)->parent);
-	PLAYER(current_player)->draw_depth = (OBJECT(object)->spawn_arg_1_low - PLAYER(current_player)->object_climb_steps) * 4u + OBJECT(object)->hitbox_size_x;
-	depth = (uint16_t)(PLAYER(current_player)->draw_depth + 2u);
-	queue_sprite_at_depth(&ignored, &depth);
+	current_object->projected_x = current_player->screen_x_int;
+	project_object();
+	if (current_object->x_int <= 1104 && game->handle_rod_drop_players != 0u)
+		drop_from_climb();
+	finish_climb_at_top();
+	queue_climbing_player();
 }
 
-/* Starts a climb along the touched object: at its x and y, z 0x78, no speed, object_climb_steps 1,
-   screen_x its projected x, and the character's climb animation (Ray: object_climb_animation_ray with
-   climb_hand -1, the others climb_hand 0). */
+/* Starts a climb along the touched object: at its place, without speed, with the character's climb animation
+   (Ray's alternates between two, as climb_hand says). */
 void player_object_climb_begin(void)
 {
-	uint32_t animation = 0, object = 0;
+	const struct object *climbed = NULL;
 
-	PLAYER(current_player)->substate++;
-	OBJECT(current_object)->sprite_flags &= ~0x4Fu;
-	OBJECT(current_object)->sprite_flags |= 0xAu;
-	OBJECT(current_object)->speed = 0;
-	PLAYER(current_player)->animation_speed = 0;
-	PLAYER(current_player)->step_accumulator = 0;
-	PLAYER(current_player)->object_climb_steps = 1u;
-	OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_object_climb.palette_list)->normal_palette;
-	OBJECT(current_object)->flags &= ~0x40u;
-	OBJECT(current_object)->flags &= ~0x2000u;
-	object = LINKED(current_object, OBJECT(current_object)->touched_by);
-	OBJECT(current_object)->x = OBJECT(object)->x;
-	OBJECT(current_object)->y = OBJECT(object)->y;
-	OBJECT(current_object)->z = 0x780000;
-	OBJECT(current_object)->sprite_offset_x = -0x10;
-	OBJECT(current_object)->sprite_offset_y = -0x26;
-	PLAYER(current_player)->screen_x = ((int32_t)((uint32_t)OBJECT(current_object)->x + OBJECT(current_object)->y) >> 8) * 0xB5u;
-	PLAYER(current_player)->step_accumulator_low = OBJECT(current_object)->x_int;
-	animation = object_climb_animation_sonic_ADDRESS;
-	if (OBJECT(current_object)->kind != 0u)
-		animation = object_climb_animation_mighty_ADDRESS;
-	OBJECT(current_object)->animation = animation;
-	PLAYER(current_player)->climb_hand = 0;
-	if (OBJECT(current_object)->kind == 1u)
+	current_player->substate++;
+	current_object->sprite_flags &= ~(SPRITE_FLIP_X | SPRITE_ANCHOR);
+	current_object->sprite_flags |= SPRITE_ANCHOR_HANGING;
+	current_object->speed = 0;
+	current_player->animation_speed = 0;
+	current_player->step_accumulator = 0;
+	current_player->object_climb_steps = 1u;
+	current_object->sprite_palette = current_object->player_view.palette_list->normal_palette;
+	current_object->flags &= ~(FLAG_ATTACKING | FLAG_HOLD_HEADING);
+	climbed = object_or_first(current_object->touched_by);
+	current_object->x = climbed->x;
+	current_object->y = climbed->y;
+	current_object->z = 0x780000;
+	current_object->sprite_offset_x = -16;
+	current_object->sprite_offset_y = -38;
+	current_player->screen_x = ((int32_t)((uint32_t)current_object->x + current_object->y) >> 8) * 181u;
+	current_player->climb_start_x = current_object->x_int;
+	current_object->animation = character_table(object_climb_animation_sonic_data, object_climb_animation_ray_data, object_climb_animation_mighty_data);
+	current_player->climb_hand = 0;
+	if (current_object->kind == CHARACTER_RAY)
 	{
-		OBJECT(current_object)->sprite_offset_x = -0x16;
-		OBJECT(current_object)->sprite_offset_y = -0x33;
-		OBJECT(current_object)->animation = object_climb_animation_ray_ADDRESS;
-		PLAYER(current_player)->climb_hand = -1;
+		current_object->sprite_offset_x = -22;
+		current_object->sprite_offset_y = -51;
+		current_player->climb_hand = -1;
 	}
-	OBJECT(current_object)->sprite_frame = FRAME_ANIMATION(OBJECT(current_object)->animation)->frames[0];
+	current_object->sprite_frame = current_object->animation->frames[0];
 }
 
-/* Climbing: the trackball's speed (set_climb_speed_from_trackball) aimed between 0x380 and 0x17F adds to
-   step_accumulator; at 0x400 a step (substate 2, object_climb_steps + 1, spawn_climb_hand, sound 0x64,
-   0x6B or 0x51 by character) if the next hold is on screen, else the push is lost. */
-void player_object_climb_push(uint32_t cursor)
+/* Whether the hold above, 18 along and 9 up, would be on screen */
+static bool next_hold_on_screen(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
+	const uint16_t x = current_player->screen_x_int + 18 - game->view_x;
+	const uint16_t y = screen_y_at(current_object, current_object->z - 0x90000);
 
-	set_climb_speed_from_trackball();
-	PLAYER(current_player)->target_heading = OBJECT(current_object)->direction;
-	if ((uint16_t)OBJECT(current_object)->speed_int != 0u && ((OBJECT(current_object)->direction - 0x380u) & 0x3FFu) < 0x200u)
-	{
-		PLAYER(current_player)->step_accumulator_int += OBJECT(current_object)->speed_int;
-		if (PLAYER(current_player)->step_accumulator_int >= 0x400)
-		{
-			PLAYER(current_player)->step_accumulator_int = 0;
-			if ((uint16_t)(PLAYER(current_player)->screen_x_int + 0x12u - view_x - 0x10u) >= 0x120u || (uint16_t)(((int32_t)((uint32_t)OBJECT(current_object)->projected_y + OBJECT(current_object)->z - 0x90000u) >> 16) - view_y - 0x10u) >= 0xC0u)
-				return;
-			PLAYER(current_player)->substate++;
-			PLAYER(current_player)->object_climb_steps++;
-			OBJECT(current_object)->animation_frame = 0u;
-			OBJECT(current_object)->animation_speed = 4u;
-			OBJECT(current_object)->animation_timer = 0;
-			spawn_climb_hand(cursor);
-			sound_id = 0x64u;
-			if (OBJECT(current_object)->kind != 0u)
-			{
-				sound_id = 0x6Bu;
-				if (OBJECT(current_object)->kind != 1u)
-					sound_id = 0x51u;
-			}
-			play_sound(sound_id, &ignored, &ignored_2);
-		}
-	}
+	return (uint16_t)(x - 16) < 288u && (uint16_t)(y - 16) < 192u;
 }
 
-/* When a climb step's animation ends: back to substate 1, climb_hand flips (Ray alternates
-   object_climb_animation_ray and object_climb_animation_ray_2) and the player moves one hold on:
-   screen_x + 0x12, projected_y - 9, x and y from unproject_point. */
+/* Climbing: the trackball pushed up the object adds to step_accumulator; at 1024 the player takes a step (a
+   hand left behind, the character's sound) if the next hold is on screen, else the push is lost. */
+void player_object_climb_push(void)
+{
+	set_climb_speed_from_trackball();
+	current_player->target_heading = current_object->direction;
+	if (current_object->speed_int == 0 || ((current_object->direction - 896u) & 0x3FFu) >= 512u)
+		return;
+	current_player->step_accumulator_int += current_object->speed_int;
+	if (current_player->step_accumulator_int < 1024)
+		return;
+	current_player->step_accumulator_int = 0;
+	if (!next_hold_on_screen())
+		return;
+	current_player->substate++;
+	current_player->object_climb_steps++;
+	restart_animation(4, 0u);
+	spawn_climb_hand();
+	play_character_voice(&voice_climb_step);
+}
+
+/* When a climb step's animation ends the player pushes again, the hand changes and the player moves one hold
+   up. */
 void player_object_climb_move(void)
 {
-	uint32_t negative = 0;
-	uint32_t at_last_step = 0, ignored = 0, ignored_2 = 0, world_x = 0, world_y = 0;
-	uint8_t next_hand = 0;
+	uint32_t world_x = 0, world_y = 0;
 
-	animate(&ignored, &ignored_2, &at_last_step);
-	if ((uint8_t)at_last_step == 0u)
+	if (!animate().at_last_step)
 		return;
-	PLAYER(current_player)->substate = 1u;
-	next_hand = 0u - PLAYER(current_player)->climb_hand;
-	negative = next_hand >> 7;
-	PLAYER(current_player)->climb_hand = next_hand;
-	if (next_hand == 0u)
+	current_player->substate = CLIMB_PUSH;
+	current_player->climb_hand = -current_player->climb_hand;
+	if (current_player->climb_hand < 0)
 	{
-		OBJECT(current_object)->sprite_frame = FRAME_ANIMATION(OBJECT(current_object)->animation)->frames[0];
-		PLAYER(current_player)->screen_x += 0x120000u;
-		OBJECT(current_object)->projected_y -= 0x90000u;
-		world_x = PLAYER(current_player)->screen_x;
-		world_y = OBJECT(current_object)->projected_y * 2u;
-		unproject_point(&world_x, &world_y);
-		OBJECT(current_object)->x = world_x;
-		OBJECT(current_object)->y = world_y;
-		return;
+		current_object->animation = object_climb_animation_ray_data;
+		current_object->sprite_offset_x = -22;
+		current_object->sprite_offset_y = -51;
 	}
-	if (negative)
+	else if (current_player->climb_hand > 0)
 	{
-		OBJECT(current_object)->animation = object_climb_animation_ray_ADDRESS;
-		OBJECT(current_object)->sprite_offset_x = -0x16;
-		OBJECT(current_object)->sprite_offset_y = -0x33;
-		OBJECT(current_object)->sprite_frame = FRAME_ANIMATION(OBJECT(current_object)->animation)->frames[0];
-		PLAYER(current_player)->screen_x += 0x120000u;
-		OBJECT(current_object)->projected_y -= 0x90000u;
-		world_x = PLAYER(current_player)->screen_x;
-		world_y = OBJECT(current_object)->projected_y * 2u;
-		unproject_point(&world_x, &world_y);
-		OBJECT(current_object)->x = world_x;
-		OBJECT(current_object)->y = world_y;
-		return;
+		current_object->animation = object_climb_animation_ray_2_data;
+		current_object->sprite_offset_x = -16;
+		current_object->sprite_offset_y = -42;
 	}
-	OBJECT(current_object)->animation = object_climb_animation_ray_2_ADDRESS;
-	OBJECT(current_object)->sprite_offset_x = -0x10;
-	OBJECT(current_object)->sprite_offset_y = -0x2A;
-	OBJECT(current_object)->sprite_frame = FRAME_ANIMATION(OBJECT(current_object)->animation)->frames[0];
-	PLAYER(current_player)->screen_x += 0x120000u;
-	OBJECT(current_object)->projected_y -= 0x90000u;
-	world_x = PLAYER(current_player)->screen_x;
-	world_y = OBJECT(current_object)->projected_y * 2u;
+	current_object->sprite_frame = current_object->animation->frames[0];
+	current_player->screen_x += 0x120000;
+	current_object->projected_y -= 0x90000;
+	world_x = current_player->screen_x;
+	world_y = current_object->projected_y * 2u;
 	unproject_point(&world_x, &world_y);
-	OBJECT(current_object)->x = world_x;
-	OBJECT(current_object)->y = world_y;
+	current_object->x = world_x;
+	current_object->y = world_y;
 }
 
-/* Leaves a hand on the climbed object at the player's projected position and z (sprite 0x8300 for Sonic
-   or 0x8258 with climb_hand 0, 0x82C8 below 0, 0x82C0 above), in the player's palette and offsets;
-   handler climb_hand_update. hand is only scratch. */
-void spawn_climb_hand(uint32_t hand)
+/* Leaves a hand on the climbed object where the player is, in the player's colours. */
+void spawn_climb_hand(void)
 {
-	uint16_t sprite_frame = 0;
-	uint32_t free_count = 0;
+	struct object *hand = allocate_object();
 
-	allocate_object(&free_count, &hand);
-	if (free_count == 0u)
+	if (hand == NULL)
 		return;
-	OBJECT(hand)->sprite_flags = 0x110Au;
-	OBJECT(hand)->sprite_palette = OBJECT(current_object)->sprite_palette;
-	OBJECT(hand)->sprite_offset_x = OBJECT(current_object)->sprite_offset_x;
-	OBJECT(hand)->sprite_offset_y = OBJECT(current_object)->sprite_offset_y;
-	OBJECT(hand)->flags = 0u;
-	OBJECT(hand)->parent = current_object;
-	if ((uint8_t)PLAYER(current_player)->climb_hand == 0u)
-	{
-		sprite_frame = 0x8300u;
-		if (OBJECT(current_object)->kind != 0u)
-			sprite_frame = 0x8258u;
-		OBJECT(hand)->sprite_frame = sprite_frame;
-		OBJECT(hand)->projected_x = OBJECT(current_object)->projected_x;
-		OBJECT(hand)->projected_y = OBJECT(current_object)->projected_y;
-		OBJECT(hand)->z = OBJECT(current_object)->z;
-		OBJECT(hand)->handler = climb_hand_update_ADDRESS;
-		return;
-	}
-	if (PLAYER(current_player)->climb_hand < 0)
-	{
-		sprite_frame = 0x82C8u;
-		OBJECT(hand)->sprite_frame = sprite_frame;
-		OBJECT(hand)->projected_x = OBJECT(current_object)->projected_x;
-		OBJECT(hand)->projected_y = OBJECT(current_object)->projected_y;
-		OBJECT(hand)->z = OBJECT(current_object)->z;
-		OBJECT(hand)->handler = climb_hand_update_ADDRESS;
-		return;
-	}
-	sprite_frame = 0x82C0u;
-	OBJECT(hand)->sprite_frame = sprite_frame;
-	OBJECT(hand)->projected_x = OBJECT(current_object)->projected_x;
-	OBJECT(hand)->projected_y = OBJECT(current_object)->projected_y;
-	OBJECT(hand)->z = OBJECT(current_object)->z;
-	OBJECT(hand)->handler = climb_hand_update_ADDRESS;
+	hand->sprite_flags = 0x110Au;
+	hand->sprite_palette = current_object->sprite_palette;
+	hand->sprite_offset_x = current_object->sprite_offset_x;
+	hand->sprite_offset_y = current_object->sprite_offset_y;
+	hand->flags = 0u;
+	hand->parent = current_object;
+	if (current_player->climb_hand == 0)
+		hand->sprite_frame = current_object->kind != CHARACTER_SONIC ? 0x8258u : 0x8300u;
+	else
+		hand->sprite_frame = current_player->climb_hand < 0 ? 0x82C8u : 0x82C0u;
+	hand->projected_x = current_object->projected_x;
+	hand->projected_y = current_object->projected_y;
+	hand->z = current_object->z;
+	hand->handler = climb_hand_update;
 }
 
-/* A hand left on the climbed object: drawn just over its player (the player's draw_depth + 5) until the
-   player leaves state 0x27 or its step animation starts step 4; then removed. */
+/* A hand left on the climbed object: drawn just over its player until the player stops climbing or its step
+   animation starts step 4; then removed. */
 void climb_hand_update(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, object = 0;
+	const struct object *owner = current_object->parent;
+	const struct player *player = &game->players[owner->player];
 
-	if (PLAYER(PLAYER_BLOCK(1) + ((uint32_t)OBJECT(LINKED(current_object, OBJECT(current_object)->parent))->player << 9))->state == 0x27u)
+	if (player->state == PLAYER_CLIMBING_OBJECT && (owner->animation_timer != owner->animation_speed || owner->animation_frame != 4u))
 	{
-		object = LINKED(current_object, OBJECT(current_object)->parent);
-		if ((uint8_t)OBJECT(object)->animation_timer != OBJECT(object)->animation_speed || OBJECT(object)->animation_frame != 4u)
-		{
-			update_screen_position(&ignored, &ignored_2);
-			depth = (uint16_t)(PLAYER(PLAYER_BLOCK(1) + ((uint32_t)OBJECT(LINKED(current_object, OBJECT(current_object)->parent))->player << 9))->draw_depth + 5u);
-			queue_sprite_at_depth(&ignored, &depth);
-			return;
-		}
+		update_screen_position();
+		queue_sprite_at_depth((uint16_t)(player->draw_depth + 5u));
+		return;
 	}
 	delete_current_object();
 }
 
-/* State 0x26: pulled after scene_object (an eighth of the way a frame in x and z) until scene_object's
-   direction is 0x1D0 or less, thrown along +x (speed_x 0xA0000) to the floor, carried with the scroll
-   (player_move_with_scroll, flailing) past x 0xCD0 and back to x 0x630, then it skids (state 0xC) with a
-   cry. */
-void player_state_pulled(uint32_t cursor)
+/* player_state_pulled's substate */
+enum
 {
-	uint8_t sound_id = 0;
-	uint16_t new_heading = 0, pull_distance = 0;
-	uint32_t depth = 0, flail_animation = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, object = 0;
+	PULLED_START = 0,
+	PULLED_AFTER_OBJECT,
+	PULLED_THROWN,
+	PULLED_LANDED,
+	PULLED_DRIFT,
+	PULLED_SKID,
+	PULLED_RESTART
+};
 
-	switch (PLAYER(current_player)->substate)
+/* Out of the drift: skids back the way it came, with a cry */
+static void pulled_skid(void)
+{
+	uint16_t new_heading = 0;
+
+	current_player->heading = 672u;
+	new_heading = (current_player->heading + 512u) & 0x3FFu;
+	current_player->target_heading = new_heading;
+	current_player->facing_angle = new_heading;
+	set_heading_direction();
+	current_object->speed = 0x5000000;
+	compute_ground_speed();
+	current_player->substate = 0u;
+	current_player->previous_state = current_player->state;
+	current_player->state = PLAYER_SKIDDING;
+	play_character_voice(&voice_skid);
+	player_animate_skidding(0u);
+}
+
+/* The drift with the scroll, flailing, to x 3280 and back to x 1584 */
+static void pulled_drift(void)
+{
+	current_player->control_lock = 127u;
+	player_move_with_scroll();
+	if (current_player->state == PLAYER_DYING)
 	{
-	case 0:
-	case 6:
-		PLAYER(current_player)->substate++;
-		OBJECT(current_object)->sprite_flags &= ~0xFu;
-		OBJECT(current_object)->sprite_flags |= 4u;
-		OBJECT(current_object)->sprite_offset_x = 0;
-		OBJECT(current_object)->sprite_offset_y = 0xA;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		PLAYER(current_player)->control_lock = 0u;
-		OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_view.palette_list)->normal_palette;
-		OBJECT(current_object)->flags &= ~0x40u;
-		OBJECT(current_object)->flags &= ~4u;
-		OBJECT(current_object)->flags &= ~8u;
-		OBJECT(current_object)->flags &= ~0x10u;
-		PLAYER(current_player)->pull_angle = 0x300u;
-		pull_distance = (uint16_t)((int32_t)(0x5D00000u - OBJECT(current_object)->x) >> 12);
-		PLAYER(current_player)->pull_start_distance = pull_distance;
-		PLAYER(current_player)->pull_distance_factor = (int16_t)(0x1200u - pull_distance) >> 5;
-		sound_id = 0x36u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_id = 0x46u;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_id = 0x56u;
-		}
-		play_sound(sound_id, &ignored, &ignored_2);
-		object = LINKED(current_object, scene_object);
-		OBJECT(current_object)->x += (int32_t)((uint32_t)OBJECT(object)->x - OBJECT(current_object)->x) >> 3;
-		OBJECT(current_object)->z += (int32_t)((uint32_t)OBJECT(object)->z - OBJECT(current_object)->z) >> 3;
-		PLAYER(current_player)->pull_angle = OBJECT(object)->direction;
-		project_object(&ignored_3, &ignored);
-		if ((int16_t)PLAYER(current_player)->pull_angle <= 0x1D0)
-		{
-			PLAYER(current_player)->substate++;
-			OBJECT(current_object)->speed = 0;
-			OBJECT(current_object)->speed_x = 0xA0000;
-			OBJECT(current_object)->speed_y = 0;
-			OBJECT(current_object)->speed_z = 0;
-		}
-		update_player_blink();
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		ignored = queue_sprite_at_floor();
+		player_dispatch_state_again(0u);    /* dying takes nothing */
 		return;
-	case 1:
-		object = LINKED(current_object, scene_object);
-		OBJECT(current_object)->x += (int32_t)((uint32_t)OBJECT(object)->x - OBJECT(current_object)->x) >> 3;
-		OBJECT(current_object)->z += (int32_t)((uint32_t)OBJECT(object)->z - OBJECT(current_object)->z) >> 3;
-		PLAYER(current_player)->pull_angle = OBJECT(object)->direction;
-		project_object(&ignored_3, &ignored);
-		if ((int16_t)PLAYER(current_player)->pull_angle <= 0x1D0)
-		{
-			PLAYER(current_player)->substate++;
-			OBJECT(current_object)->speed = 0;
-			OBJECT(current_object)->speed_x = 0xA0000;
-			OBJECT(current_object)->speed_y = 0;
-			OBJECT(current_object)->speed_z = 0;
-		}
-		update_player_blink();
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		ignored = queue_sprite_at_floor();
-		return;
-	case 2:
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		if (OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
-			PLAYER(current_player)->substate++;
-		OBJECT(current_object)->speed_z += 0x6000u;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-		PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-		OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-		OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
-		return;
-	case 3:
-		PLAYER(current_player)->substate++;
-		PLAYER(current_player)->drift_anim_step = 1u;
-		PLAYER(current_player)->previous_state = PLAYER(current_player)->state;
-		PLAYER(current_player)->drift_turned_back = 0u;
-		PLAYER(current_player)->drift_done = 0u;
-		OBJECT(current_object)->speed = 0;
-		PLAYER(current_player)->ground_speed = 0;
-		OBJECT(current_object)->sprite_flags &= 0xFF7Fu;
-		OBJECT(current_object)->sprite_flags |= 0x40u;
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->animation_speed = 2u;
-		OBJECT(current_object)->animation_timer = 0;
-	case 4:
-		PLAYER(current_player)->control_lock = 0x7Fu;
-		player_move_with_scroll(&depth, &cursor);
-		if (PLAYER(current_player)->state == 0x16u)
-		{
-			player_dispatch_state(depth, cursor);
-			return;
-		}
-		if (OBJECT(current_object)->handler == player_respawn_ADDRESS)
-		{
-			if (PLAYER(current_player)->drift_turned_back != 0u && OBJECT(current_object)->x_int <= 0x630)
-			{
-				PLAYER(current_player)->substate++;
-				PLAYER(current_player)->drift_done = 0xFFu;
-				PLAYER(current_player)->control_lock = 0u;
-			}
-			return;
-		}
-		flail_animation = flail_animation_sonic_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			flail_animation = flail_animation_ray_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				flail_animation = flail_animation_mighty_ADDRESS;
-		}
-		OBJECT(current_object)->animation = flail_animation;
-		animate_with_flags(&ignored, &ignored_6);
-		if (OBJECT(current_object)->x_int < 0xCD0)
-		{
-			if (PLAYER(current_player)->drift_turned_back != 0u && OBJECT(current_object)->x_int <= 0x630)
-			{
-				PLAYER(current_player)->substate++;
-				PLAYER(current_player)->drift_done = 0xFFu;
-				PLAYER(current_player)->control_lock = 0u;
-			}
-			return;
-		}
-		PLAYER(current_player)->drift_turned_back = 0xFFu;
-		if (PLAYER(current_player)->drift_turned_back != 0u && OBJECT(current_object)->x_int <= 0x630)
-		{
-			PLAYER(current_player)->substate++;
-			PLAYER(current_player)->drift_done = 0xFFu;
-			PLAYER(current_player)->control_lock = 0u;
-		}
-		return;
-	case 5:
-		PLAYER(current_player)->heading = 0x2A0u;
-		new_heading = (PLAYER(current_player)->heading + 0x200u) & 0x3FFu;
-		PLAYER(current_player)->target_heading = new_heading;
-		PLAYER(current_player)->facing_angle = new_heading;
-		set_heading_direction();
-		OBJECT(current_object)->speed = 0x5000000;
-		depth = compute_ground_speed();
-		PLAYER(current_player)->substate = 0u;
-		PLAYER(current_player)->previous_state = PLAYER(current_player)->state;
-		PLAYER(current_player)->state = 0xCu;
-		sound_id = 0x48u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_id = 0x6Du;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_id = 0x49u;
-		}
-		play_sound(sound_id, &depth, &ignored_2);
-		player_animate_skidding(depth, cursor);
-		return;
-	default:
-		invalid_jump(0x8CD7u + PLAYER(current_player)->substate * 3u);
+	}
+	if (current_object->handler != player_respawn)
+	{
+		current_object->animation = character_table(flail_animation_sonic_data, flail_animation_ray_data, flail_animation_mighty_data);
+		animate_flagged_steps();
+		if (current_object->x_int >= 3280)
+			current_player->drift_turned_back = 0xFFu;
+	}
+	if (current_player->drift_turned_back != 0u && current_object->x_int <= 1584)
+	{
+		current_player->substate++;
+		current_player->drift_done = 0xFFu;
+		current_player->control_lock = 0u;
 	}
 }
 
-/* State 0x25, by sequence_step: from scene_step 2 the player drops hurt from above with a cry, hops,
-   rides the scroll to y 0x4F2, sinks 0x20 into the floor and drifts on to y 0x9B0, floats to y 0xA1C and
-   is caught: shaking free (step 12) within state_timer (0x258) jumps it out to land walking, else it
-   falls (step 14). */
-void player_state_floor_8_sequence(uint32_t cursor)
+/* Stands pulled, with a cry: how far it starts sets how hard it is pulled */
+static void pulled_start(void)
 {
-	uint8_t drift_byte = 0, sound_id = 0;
-	uint16_t kind = 0, x_int = 0, y_int = 0, z = 0;
-	uint32_t depth = 0, drift_animation = 0, drift_direction = 0, drift_speed = 0, drift_x = 0, drift_y = 0, floor_8_landing_animation = 0, floor_8_ride_animation = 0, floor_block_record = 0, hurt_animations = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, ignored_7 = 0, running_animations = 0, step_record = 0;
-	uint16_t state_timer = 0, state_timer_2 = 0;
+	uint16_t pull_distance = 0;
 
-	switch (PLAYER(current_player)->sequence_step)
+	current_player->substate++;
+	current_object->sprite_flags &= ~SPRITE_ANCHOR;
+	current_object->sprite_flags |= SPRITE_ANCHOR_FEET;
+	current_object->sprite_offset_x = 0;
+	current_object->sprite_offset_y = 10;
+	current_player->control_lock = 0u;
+	use_normal_look();
+	current_object->flags &= ~FLAG_TOUCHED;
+	current_object->flags &= ~FLAG_ON_PLATFORM;
+	current_object->flags &= ~FLAG_WAS_ON_PLATFORM;
+	current_player->pull_angle = 768;
+	pull_distance = (int32_t)(0x5D00000u - current_object->x) >> 12;
+	current_player->pull_start_distance = pull_distance;
+	current_player->pull_distance_factor = (int16_t)(4608 - pull_distance) >> 5;
+	play_character_voice(&voice_pulled);
+}
+
+/* Thrown along +x, to the floor */
+static void pulled_thrown(void)
+{
+	find_floor();
+	if (current_object->floor_z_int <= current_object->z_int)
+		current_player->substate++;
+	fall(GRAVITY);
+	current_player->previous_x = current_object->x;
+	current_player->previous_y = current_object->y;
+	current_object->x += current_object->speed_x;
+	current_object->y += current_object->speed_y;
+	project_object();
+	queue_sprite_at_floor();
+}
+
+/* PLAYER_PULLED: pulled after scene_object until scene_object points low enough, thrown along +x to the floor,
+   carried with the scroll to x 3280 and back to x 1584; then it skids with a cry. */
+void player_state_pulled(void)
+{
+	const struct object *puller = NULL;
+
+	switch (current_player->substate)
 	{
-	case 0:
-	case 17:
-		PLAYER(current_player)->sequence_step++;
-		PLAYER(current_player)->flags |= 8u;
-		PLAYER(current_player)->sequence_bounced = 0u;
-		if (scene_step == 2u)
-			PLAYER(current_player)->sequence_step++;
+	case PULLED_START:
+	case PULLED_RESTART:
+		pulled_start();
+		/* fall through */
+	case PULLED_AFTER_OBJECT:
+		puller = game->scene_object;
+		approach(&current_object->x, puller->x, 3);
+		approach(&current_object->z, puller->z, 3);
+		current_player->pull_angle = puller->direction;
+		project_object();
+		if (current_player->pull_angle <= 464)
+		{
+			current_player->substate++;
+			current_object->speed = 0;
+			current_object->speed_x = 0xA0000;
+			current_object->speed_y = 0;
+			current_object->speed_z = 0;
+		}
+		update_player_blink();
+		find_floor();
+		queue_sprite_at_floor();
 		return;
-	case 1:
-		if (scene_step == 2u)
-			PLAYER(current_player)->sequence_step++;
+	case PULLED_THROWN:
+		pulled_thrown();
 		return;
-	case 2:
-		PLAYER(current_player)->sequence_step++;
-		scroll_mode = 1u;
-		OBJECT(current_object)->player_view.hurt_flash_period = 0xFFu;
-		OBJECT(current_object)->flags |= 0x1000000u;
-		PLAYER(current_player)->flags &= ~8u;
-		OBJECT(current_object)->z_int -= 0xA0u;
-		OBJECT(current_object)->z_int -= (uint32_t)OBJECT(current_object)->kind << 5;
-		OBJECT(current_object)->speed_z = 0;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		OBJECT(current_object)->speed = 0;
-		PLAYER(current_player)->ground_speed = 0;
-		OBJECT(current_object)->direction = 0x200u;
-		face_movement_direction(0u);
-		hurt_animations = sonic_hurt_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			hurt_animations = ray_hurt_animations_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				hurt_animations = mighty_hurt_animations_ADDRESS;
-		}
-		OBJECT(current_object)->animation = hurt_animations + PLAYER_FACING_ANIMATION_OFFSETS(hurt_animations)[PLAYER(current_player)->facing];
-		OBJECT(current_object)->animation_frame = 0u;
-		step_record = OBJECT(current_object)->animation;
-		OBJECT(current_object)->sprite_flags &= ~0xC0u;
-		step_record += 2u;
-		OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-		OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-		sound_id = 0x57u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_id = 0x65u;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_id = 0x67u;
-		}
-		play_sound(sound_id, &ignored, &ignored_2);
-		OBJECT(current_object)->speed_z += 0x6000u;
-		PLAYER(current_player)->previous_z = OBJECT(current_object)->z;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		if (OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
-		{
-			PLAYER(current_player)->sequence_step++;
-			PLAYER(current_player)->state_timer = 2;
-			OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-			OBJECT(current_object)->animation_frame++;
-			step_record = OBJECT(current_object)->animation + 2u + OBJECT(current_object)->animation_frame * 4u;
-			OBJECT(current_object)->sprite_flags &= ~0xC0u;
-			OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-			OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-			project_object(&ignored_3, &ignored);
-			ignored = queue_sprite_at_floor();
-			return;
-		}
-		if (OBJECT(current_object)->animation_frame == 0u && OBJECT(current_object)->speed_z_int >= 0)
-		{
-			OBJECT(current_object)->animation_frame++;
-			step_record = OBJECT(current_object)->animation + 2u + OBJECT(current_object)->animation_frame * 4u;
-			OBJECT(current_object)->sprite_flags &= ~0xC0u;
-			OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-			OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-		}
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
+	case PULLED_LANDED:
+		current_player->substate++;
+		current_player->drift_anim_step = 1u;
+		current_player->previous_state = current_player->state;
+		current_player->drift_turned_back = 0u;
+		current_player->drift_done = 0u;
+		current_object->speed = 0;
+		current_player->ground_speed = 0;
+		current_object->sprite_flags &= ~SPRITE_FLIP_Y;
+		current_object->sprite_flags |= SPRITE_FLIP_X;
+		restart_animation(2, 0u);
+		/* fall through */
+	case PULLED_DRIFT:
+		pulled_drift();
 		return;
-	case 3:
-		OBJECT(current_object)->speed_z += 0x6000u;
-		PLAYER(current_player)->previous_z = OBJECT(current_object)->z;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		if (OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
-		{
-			PLAYER(current_player)->sequence_step++;
-			PLAYER(current_player)->state_timer = 2;
-			OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-			OBJECT(current_object)->animation_frame++;
-			step_record = OBJECT(current_object)->animation + 2u + OBJECT(current_object)->animation_frame * 4u;
-			OBJECT(current_object)->sprite_flags &= ~0xC0u;
-			OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-			OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-			project_object(&ignored_3, &ignored);
-			ignored = queue_sprite_at_floor();
-			return;
-		}
-		if (OBJECT(current_object)->animation_frame == 0u && OBJECT(current_object)->speed_z_int >= 0)
-		{
-			OBJECT(current_object)->animation_frame++;
-			step_record = OBJECT(current_object)->animation + 2u + OBJECT(current_object)->animation_frame * 4u;
-			OBJECT(current_object)->sprite_flags &= ~0xC0u;
-			OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-			OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-		}
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
+	case PULLED_SKID:
+		pulled_skid();
 		return;
-	case 4:
-		state_timer = PLAYER(current_player)->state_timer;
-		PLAYER(current_player)->state_timer = state_timer - 1u;
-		if ((int16_t)state_timer <= 1)
-		{
-			PLAYER(current_player)->sequence_step++;
-			OBJECT(current_object)->speed_z = -0x40000;
-			OBJECT(current_object)->animation_timer = 0;
-			OBJECT(current_object)->animation_speed = 3u;
-			OBJECT(current_object)->speed_x = 0;
-			OBJECT(current_object)->speed_y = 0x40000;
-			scroll_mode = 0u;
-			scroll_speed_low = 0x10;
-		}
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_base(ignored);
+	}
+}
+
+/* Moves the player as the floor drifts with the scroll (scroll_drift_direction, at scroll_drift_speed) */
+static void drift_with_scroll(void)
+{
+	const uint32_t direction = game->scroll_drift_direction;
+	const uint32_t speed = game->scroll_drift_speed >> 14;
+	const uint32_t dy = (int32_t)(cosine_table[direction] * speed) >> 8;
+
+	current_player->previous_x = current_object->x;
+	current_object->x += (int32_t)(sine_table[direction] * speed) >> 8;
+	current_player->previous_y = current_object->y;
+	current_object->y -= dy;
+}
+
+/* player_state_floor_8_sequence's sequence_step */
+enum
+{
+	FLOOR_8_START = 0,
+	FLOOR_8_WAIT_FOR_SCENE,
+	FLOOR_8_DROP,
+	FLOOR_8_FALL_IN,
+	FLOOR_8_LANDED,
+	FLOOR_8_HOP,
+	FLOOR_8_START_RIDE,
+	FLOOR_8_RIDE_TO_EDGE,
+	FLOOR_8_SINK,
+	FLOOR_8_START_SECOND_RIDE,
+	FLOOR_8_SECOND_RIDE,
+	FLOOR_8_FLOAT,
+	FLOOR_8_STRUGGLE,
+	FLOOR_8_THROWN_CLEAR,
+	FLOOR_8_FALL_OUT,
+	FLOOR_8_RECOVER,
+	FLOOR_8_LAND_WALKING,
+	FLOOR_8_RESTART
+};
+
+/* Appears above, hurt, and cries; the scroll stops */
+static void floor_8_drop_in(void)
+{
+	current_player->sequence_step++;
+	game->scroll_mode = SCROLL_STOPPED;
+	current_object->player_view.hurt_flash_period = 0xFFu;
+	current_object->flags |= FLAG_UNHARMED;
+	current_player->flags &= ~PLAYER_FLAG_NO_SHADOW;
+	current_object->z_int -= 160;
+	current_object->z_int -= current_object->kind << 5;
+	current_object->speed_z = 0;
+	current_object->speed_x = 0;
+	current_object->speed_y = 0;
+	current_object->speed = 0;
+	current_player->ground_speed = 0;
+	current_object->direction = 512u;
+	face_movement_direction();
+	start_hurt_animation(0u);
+	play_character_voice(&voice_dropped);
+}
+
+/* Falls until it lands on the floor, 2 frames before the next step. */
+static void floor_8_fall_in(void)
+{
+	current_object->speed_z += GRAVITY;
+	current_player->previous_z = current_object->z;
+	current_object->z += current_object->speed_z;
+	if (current_object->floor_z_int <= current_object->z_int)
+	{
+		current_player->sequence_step++;
+		current_player->state_timer = 2;
+		current_object->z = current_object->floor_z;
+		current_object->animation_frame++;
+		show_hurt_step();
+	}
+	else if (current_object->animation_frame == 0u && current_object->speed_z_int >= 0)
+	{
+		current_object->animation_frame++;
+		show_hurt_step();
+	}
+	project_object();
+	queue_sprite_at_floor();
+}
+
+/* Lies a moment, then hops and the scroll starts again */
+static void floor_8_landed(void)
+{
+	if (current_player->state_timer-- <= 1)
+	{
+		current_player->sequence_step++;
+		current_object->speed_z = -0x40000;
+		current_object->animation_timer = 0;
+		current_object->animation_speed = 3;
+		current_object->speed_x = 0;
+		current_object->speed_y = 0x40000;
+		game->scroll_mode = SCROLL_AT_SPEED;
+		game->scroll_speed = 16;
+	}
+	find_floor();
+	project_object();
+	queue_sprite_at_base();
+}
+
+/* Hops: flies until it lands, its animation held at frame 3. */
+static void floor_8_hop(void)
+{
+	fly_a_frame(GRAVITY);
+	if (current_object->floor_z_int <= current_object->z_int)
+	{
+		current_player->sequence_step++;
+		current_object->z = current_object->floor_z;
+	}
+	if (current_object->animation_speed >= 0)
+	{
+		animate_flagged_steps();
+		if (current_object->animation_frame == 3u)
+			current_object->animation_speed = -1;
+	}
+	find_floor();
+	project_object();
+	queue_sprite_at_floor();
+}
+
+/* Drifts with the scroll until y 1266 */
+static void floor_8_ride_to_edge(void)
+{
+	current_player->control_lock = 16u;
+	player_move_with_scroll();
+	if (current_player->state == PLAYER_DYING)
+	{
+		player_dispatch_state_again(0u);    /* dying takes nothing */
 		return;
-	case 5:
-		OBJECT(current_object)->speed_z += 0x6000u;
-		PLAYER(current_player)->previous_z = OBJECT(current_object)->z;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-		PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-		OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-		OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-		if (OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
-		{
-			PLAYER(current_player)->sequence_step++;
-			OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		}
-		if ((int8_t)OBJECT(current_object)->animation_speed >= 0)
-		{
-			animate_with_flags(&ignored, &ignored_6);
-			if (OBJECT(current_object)->animation_frame == 3u)
-				OBJECT(current_object)->animation_speed = 0xFFu;
-		}
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
+	}
+	if (current_object->handler != player_respawn && current_object->y_int >= 1266)
+	{
+		current_player->sequence_step++;
+		current_object->speed_z = 0;
+	}
+}
+
+/* Drops 32 below the floor, drifting with it */
+static void floor_8_sink(void)
+{
+	current_object->speed_z += GRAVITY;
+	current_player->previous_z = current_object->z;
+	current_object->z += current_object->speed_z;
+	compute_scroll_drift(current_floor_block());
+	drift_with_scroll();
+	find_floor();
+	current_object->floor_z_int += 32;
+	if (current_object->floor_z_int <= current_object->z_int)
+		current_player->sequence_step++;
+	animate();
+	project_object();
+	queue_sprite_at_floor();
+}
+
+/* The second ride starts, the player's controls back. */
+static void floor_8_start_second_ride(void)
+{
+	current_player->sequence_step++;
+	current_player->control_lock = 0u;
+	current_player->previous_state = current_player->state;
+	current_object->sprite_flags &= ~SPRITE_FLIP_X;
+	current_player->drift_anim_step = 1u;
+	current_object->sprite_palette = (current_object->sprite_palette & 0x1FFFu) | 0x2000u;
+	start_animation(character_table(sonic_floor_8_ride_animation_data, ray_floor_8_ride_animation_data, mighty_floor_8_ride_animation_data), 4, 0u);
+	spawn_player_effect();
+}
+
+/* Drifts on from y 1266 to y 2480, stopping its own movement past y 2048; then it floats */
+static void floor_8_second_ride(void)
+{
+	player_move_with_scroll();
+	animate();
+	if (current_player->state == PLAYER_DYING)
+	{
+		player_dispatch_state_again(0u);    /* dying takes nothing */
 		return;
-	case 6:
-		PLAYER(current_player)->sequence_step++;
-		PLAYER(current_player)->drift_anim_step = 1u;
-		PLAYER(current_player)->previous_state = PLAYER(current_player)->state;
-		OBJECT(current_object)->sprite_flags &= 0xFF7Fu;
-		OBJECT(current_object)->sprite_flags |= 0x40u;
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->animation_speed = 4u;
-		OBJECT(current_object)->animation_timer = 0;
-		PLAYER(current_player)->control_lock = 0x10u;
-		player_move_with_scroll(&depth, &cursor);
-		if (PLAYER(current_player)->state == 0x16u)
-		{
-			player_dispatch_state(depth, cursor);
-			return;
-		}
-		if (OBJECT(current_object)->handler != player_respawn_ADDRESS && OBJECT(current_object)->y_int >= 0x4F2)
-		{
-			PLAYER(current_player)->sequence_step++;
-			OBJECT(current_object)->speed_z = 0;
-		}
+	}
+	if (current_object->handler == player_respawn)
 		return;
-	case 7:
-		PLAYER(current_player)->control_lock = 0x10u;
-		player_move_with_scroll(&depth, &cursor);
-		if (PLAYER(current_player)->state == 0x16u)
-		{
-			player_dispatch_state(depth, cursor);
-			return;
-		}
-		if (OBJECT(current_object)->handler != player_respawn_ADDRESS && OBJECT(current_object)->y_int >= 0x4F2)
-		{
-			PLAYER(current_player)->sequence_step++;
-			OBJECT(current_object)->speed_z = 0;
-		}
+	if (game->scroll_drift_speed == 0u)
+	{
+		current_player->previous_y = current_object->y;
+		current_object->y += 0x40000;
+	}
+	if (current_object->y_int >= 2048)
+	{
+		current_player->control_lock = 127u;
+		current_object->speed = 0;
+		current_player->ground_speed = 0;
+	}
+	if (current_object->y_int < 2480)
 		return;
-	case 8:
-		OBJECT(current_object)->speed_z += 0x6000u;
-		PLAYER(current_player)->previous_z = OBJECT(current_object)->z;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		floor_block_record = floor_blocks + 2u + OBJECT(current_object)->floor_block;
-		drift_byte = 0u;
-		compute_scroll_drift(floor_block_record, drift_byte);
-		drift_direction = scroll_drift_direction;
-		drift_speed = scroll_drift_speed >> 14;
-		drift_x = (int32_t)(sine_table[drift_direction] * drift_speed) >> 8;
-		PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-		OBJECT(current_object)->x += drift_x;
-		drift_y = (int32_t)(cosine_table[drift_direction] * drift_speed) >> 8;
-		PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-		OBJECT(current_object)->y -= drift_y;
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		OBJECT(current_object)->floor_z_int += 0x20u;
-		if (OBJECT(current_object)->floor_z_int <= OBJECT(current_object)->z_int)
-			PLAYER(current_player)->sequence_step++;
-		animate(&ignored, &ignored_7, &ignored_6);
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
+	current_player->sequence_step++;
+	current_player->control_lock = 0u;
+	current_player->state_timer = 600;
+	current_object->speed_z = -0x20000;
+	current_object->speed_x = 0;
+	current_object->speed_y = 0x40000;
+	current_object->animation = character_table(sonic_drift_animation_data, ray_drift_animation_data, mighty_drift_animation_data);
+	current_object->sprite_flags |= SPRITE_FLIP_X;
+	spawn_player_effect();
+}
+
+/* Floats to y 2588, where it is caught */
+static void floor_8_float(void)
+{
+	fly_a_frame(0x2000);
+	if (current_object->y_int < 2588)
+	{
+		animate();
+		project_object();
+		queue_sprite_at_floor();
 		return;
-	case 9:
-		PLAYER(current_player)->sequence_step++;
-		PLAYER(current_player)->control_lock = 0u;
-		PLAYER(current_player)->previous_state = PLAYER(current_player)->state;
-		OBJECT(current_object)->sprite_flags &= 0xFFBFu;
-		PLAYER(current_player)->drift_anim_step = 1u;
-		OBJECT(current_object)->sprite_palette = (OBJECT(current_object)->sprite_palette & 0x1FFFu) | 0x2000u;
-		floor_8_ride_animation = sonic_floor_8_ride_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			floor_8_ride_animation = ray_floor_8_ride_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				floor_8_ride_animation = mighty_floor_8_ride_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = floor_8_ride_animation;
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->animation_speed = 4u;
-		OBJECT(current_object)->animation_timer = 0;
-		cursor = spawn_player_effect(cursor);
-	case 10:
-		player_move_with_scroll(&depth, &cursor);
-		animate(&depth, &ignored_7, &ignored_6);
-		if (PLAYER(current_player)->state == 0x16u)
-		{
-			player_dispatch_state(depth, cursor);
-			return;
-		}
-		if (OBJECT(current_object)->handler == player_respawn_ADDRESS)
-			return;
-		if (scroll_drift_speed == 0u)
-		{
-			PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-			OBJECT(current_object)->y += 0x40000u;
-		}
-		if (OBJECT(current_object)->y_int >= 0x800)
-		{
-			PLAYER(current_player)->control_lock = 0x7Fu;
-			OBJECT(current_object)->speed = 0;
-			PLAYER(current_player)->ground_speed = 0;
-		}
-		if (OBJECT(current_object)->y_int < 0x9B0)
-			return;
-		PLAYER(current_player)->sequence_step++;
-		PLAYER(current_player)->control_lock = 0u;
-		PLAYER(current_player)->state_timer = 0x258;
-		OBJECT(current_object)->speed_z = -0x20000;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0x40000;
-		drift_animation = sonic_drift_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			drift_animation = ray_drift_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				drift_animation = mighty_drift_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = drift_animation;
-		OBJECT(current_object)->sprite_flags |= 0x40u;
-		spawn_player_effect(cursor);
+	}
+	current_player->sequence_step++;
+	current_player->floor_8_struggle = 0;
+	current_object->animation_frame = 0xFFu;
+	current_object->flags &= ~FLAG_BACKWARD;
+	current_object->sprite_flags &= ~SPRITE_FLIP_X;
+	current_object->speed_z = 0;
+	spawn_struggle_marker();
+	spawn_listed_sign(current_object->x_int, current_object->y_int, SIGN_CAUGHT, current_object->z_int - 40);
+	play_character_voice(&voice_caught);
+	animate();
+	project_object();
+	queue_sprite_at_floor();
+}
+
+/* Broken free, it jumps clear until it can bounce on the floor */
+static void floor_8_thrown_clear(void)
+{
+	fly_a_frame(GRAVITY);
+	set_running_animation();
+	animate_flagged_steps();
+	if ((current_object->sprite_palette & 0x8000u) == 0u && current_object->speed_z_int >= 0)
+		current_object->sprite_palette = (current_object->sprite_palette & 0x1FFFu) | 0x8000u;
+	if (current_object->speed_z_int >= 0 && current_object->floor_z <= current_object->z)
+	{
+		current_object->z = current_object->floor_z;
+		current_player->sequence_bounced = 0xFFu;
+		current_object->speed_z = -current_object->speed_z >> 1;
+		current_object->speed_x >>= 1;
+		current_object->speed_y >>= 1;
+		current_player->sequence_step = FLOOR_8_LAND_WALKING;
+	}
+	project_object();
+	queue_sprite_at_floor();
+}
+
+/* Lost: falls out of the screen */
+static void floor_8_fall_out(void)
+{
+	fall(GRAVITY);
+	update_screen_position();
+	keep_player_on_screen(0u);
+	queue_sprite_at_floor();
+}
+
+/* Gets up, then walks again when state_timer runs out. */
+static void floor_8_recover(void)
+{
+	animate();
+	if (current_player->state_timer-- <= 1)
+	{
+		current_player->state = PLAYER_WALKING;
+		current_player->substate = 0u;
+		current_object->speed = 0;
+	}
+	project_object();
+	queue_sprite_at_floor();
+}
+
+/* After the bounce, lands for good and recovers */
+static void floor_8_land_walking(void)
+{
+	fly_a_frame(GRAVITY);
+	animate_flagged_steps();
+	if (current_object->speed_z_int < 0 || current_object->z < current_object->floor_z)
+	{
+		project_object();
+		queue_sprite_at_floor();
 		return;
-	case 11:
-		OBJECT(current_object)->speed_z += 0x2000u;
-		PLAYER(current_player)->previous_z = OBJECT(current_object)->z;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-		PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-		OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-		OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-		if (OBJECT(current_object)->y_int < 0xA1C)
-		{
-			animate(&ignored, &ignored_7, &ignored_6);
-			project_object(&ignored_3, &ignored);
-			ignored = queue_sprite_at_floor();
-			return;
-		}
-		PLAYER(current_player)->sequence_step++;
-		PLAYER(current_player)->escape_progress_low = 0;
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->flags &= ~0x80u;
-		OBJECT(current_object)->sprite_flags &= 0xFFBFu;
-		OBJECT(current_object)->speed_z = 0;
-		cursor = spawn_struggle_marker(cursor);
-		x_int = (uint16_t)OBJECT(current_object)->x_int;
-		y_int = (uint16_t)OBJECT(current_object)->y_int;
-		kind = 0xCu;
-		z = (uint16_t)(OBJECT(current_object)->z_int - 0x28u);
-		spawn_sign_2(x_int, y_int, kind, z, cursor);
-		sound_id = 0x38u;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			sound_id = 0x3Cu;
-			if (OBJECT(current_object)->kind != 1u)
-				sound_id = 0x44u;
-		}
-		play_sound(sound_id, &ignored, &ignored_2);
-		animate(&ignored, &ignored_7, &ignored_6);
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
+	}
+	current_player->sequence_step = FLOOR_8_RECOVER;
+	current_object->z = current_object->floor_z;
+	current_object->speed_x = 0;
+	current_object->speed_y = 0;
+	current_object->speed_z = 0;
+	start_animation(character_table(sonic_floor_8_landing_animation_data, ray_floor_8_landing_animation_data, mighty_floor_8_landing_animation_data), 2, 0xFFu);
+	current_player->state_timer = 60;
+	current_object->sprite_flags &= ~SPRITE_FLIP_X;
+	project_object();
+	queue_sprite_at_floor();
+}
+
+/* PLAYER_FLOOR_8_SEQUENCE, by sequence_step: the player drops hurt from above with a cry, hops, rides the
+   scroll, sinks into the floor, drifts on, floats and is caught: shaking free within 600 frames jumps it out
+   to land walking, else it falls. */
+void player_state_floor_8_sequence(void)
+{
+	switch (current_player->sequence_step)
+	{
+	case FLOOR_8_START:
+	case FLOOR_8_RESTART:
+		current_player->sequence_step++;
+		current_player->flags |= PLAYER_FLAG_NO_SHADOW;
+		current_player->sequence_bounced = 0u;
+		if (game->scene_step == 2u)
+			current_player->sequence_step++;
 		return;
-	case 12:
+	case FLOOR_8_WAIT_FOR_SCENE:
+		if (game->scene_step == 2u)
+			current_player->sequence_step++;
+		return;
+	case FLOOR_8_DROP:
+		floor_8_drop_in();
+		/* fall through */
+	case FLOOR_8_FALL_IN:
+		floor_8_fall_in();
+		return;
+	case FLOOR_8_LANDED:
+		floor_8_landed();
+		return;
+	case FLOOR_8_HOP:
+		floor_8_hop();
+		return;
+	case FLOOR_8_START_RIDE:
+		current_player->sequence_step++;
+		current_player->drift_anim_step = 1u;
+		current_player->previous_state = current_player->state;
+		current_object->sprite_flags &= ~SPRITE_FLIP_Y;
+		current_object->sprite_flags |= SPRITE_FLIP_X;
+		restart_animation(4, 0u);
+		/* fall through */
+	case FLOOR_8_RIDE_TO_EDGE:
+		floor_8_ride_to_edge();
+		return;
+	case FLOOR_8_SINK:
+		floor_8_sink();
+		return;
+	case FLOOR_8_START_SECOND_RIDE:
+		floor_8_start_second_ride();
+		/* fall through */
+	case FLOOR_8_SECOND_RIDE:
+		floor_8_second_ride();
+		return;
+	case FLOOR_8_FLOAT:
+		floor_8_float();
+		return;
+	case FLOOR_8_STRUGGLE:
 		player_floor_8_sequence_struggle();
 		return;
-	case 13:
-		OBJECT(current_object)->speed_z += 0x6000u;
-		PLAYER(current_player)->previous_z = OBJECT(current_object)->z;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-		PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-		OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-		OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-		running_animations = sonic_running_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			running_animations = ray_running_animations_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				running_animations = mighty_running_animations_ADDRESS;
-		}
-		OBJECT(current_object)->animation = running_animations + PLAYER_FACING_ANIMATION_OFFSETS(running_animations)[PLAYER(current_player)->facing];
-		animate_with_flags(&ignored, &ignored_6);
-		if ((OBJECT(current_object)->sprite_palette & 0x8000u) == 0u && OBJECT(current_object)->speed_z_int >= 0)
-			OBJECT(current_object)->sprite_palette = (OBJECT(current_object)->sprite_palette & 0x1FFFu) | 0x8000u;
-		if (OBJECT(current_object)->speed_z_int >= 0 && OBJECT(current_object)->floor_z <= OBJECT(current_object)->z)
-		{
-			PLAYER(current_player)->sequence_step = 0xFu;
-			OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-			PLAYER(current_player)->sequence_bounced = 0xFFu;
-			OBJECT(current_object)->speed_z = 0u - OBJECT(current_object)->speed_z;
-			OBJECT(current_object)->speed_z = (int32_t)OBJECT(current_object)->speed_z >> 1;
-			OBJECT(current_object)->speed_x = (int32_t)OBJECT(current_object)->speed_x >> 1;
-			OBJECT(current_object)->speed_y = (int32_t)OBJECT(current_object)->speed_y >> 1;
-			PLAYER(current_player)->sequence_step = 0x10u;
-		}
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
+	case FLOOR_8_THROWN_CLEAR:
+		floor_8_thrown_clear();
 		return;
-	case 14:
-		OBJECT(current_object)->speed_z += 0x6000u;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		update_screen_position(&ignored_3, &ignored);
-		keep_player_on_screen(ignored);
-		ignored = queue_sprite_at_floor();
+	case FLOOR_8_FALL_OUT:
+		floor_8_fall_out();
 		return;
-	case 15:
-		animate(&ignored, &ignored_7, &ignored_6);
-		state_timer_2 = PLAYER(current_player)->state_timer;
-		PLAYER(current_player)->state_timer = state_timer_2 - 1u;
-		if ((int16_t)state_timer_2 <= 1)
-		{
-			PLAYER(current_player)->state = 1u;
-			PLAYER(current_player)->substate = 0u;
-			OBJECT(current_object)->speed = 0;
-		}
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
+	case FLOOR_8_RECOVER:
+		floor_8_recover();
 		return;
-	case 16:
-		OBJECT(current_object)->speed_z += 0x6000u;
-		PLAYER(current_player)->previous_z = OBJECT(current_object)->z;
-		OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-		PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-		PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-		OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-		OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-		animate_with_flags(&ignored, &ignored_6);
-		if (OBJECT(current_object)->speed_z_int < 0 || OBJECT(current_object)->z < OBJECT(current_object)->floor_z)
-		{
-			project_object(&ignored_3, &ignored);
-			ignored = queue_sprite_at_floor();
-			return;
-		}
-		PLAYER(current_player)->sequence_step = 0xFu;
-		OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		OBJECT(current_object)->speed_z = 0;
-		floor_8_landing_animation = sonic_floor_8_landing_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			floor_8_landing_animation = ray_floor_8_landing_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				floor_8_landing_animation = mighty_floor_8_landing_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = floor_8_landing_animation;
-		OBJECT(current_object)->animation_speed = 2u;
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->animation_timer = 0;
-		PLAYER(current_player)->state_timer = 0x3C;
-		OBJECT(current_object)->sprite_flags &= 0xFFBFu;
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite_at_floor();
+	case FLOOR_8_LAND_WALKING:
+		floor_8_land_walking();
 		return;
-	default:
-		invalid_jump(0x8F3Fu + PLAYER(current_player)->sequence_step * 3u);
 	}
 }
 
-/* State 0x25 step 12, caught: the trackball's speed >> 4 adds to escape_progress_low, which drops to 0
-   when the ball stops or rolls between 0x280 and 0x380; escape frames by it (idle animation at 0). At
-   0x400 the player jumps out (step 13, speed_z -0x80000, speed_y 0x20000); when state_timer runs out,
-   step 14. */
+/* Caught: a fast trackball adds to floor_8_struggle, which drops to 0 when the ball stops or rolls the
+   wrong way; the escape frames follow it. At 1024 the player jumps out; when state_timer runs out, it falls. */
 void player_floor_8_sequence_struggle(void)
 {
-	uint16_t input_dy = 0;
-	uint32_t floor_8_escape_animation = 0, floor_8_idle_animation = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, trackball_angle = 0, trackball_speed = 0, trackball_y = 0;
-	uint16_t state_timer = 0;
+	uint16_t frame = 0;
+	const struct frame_animation *escape_animation = NULL;
 
-	read_player_trackball();
-	trackball_speed = PLAYER(current_player)->trackball_x;
-	trackball_y = PLAYER(current_player)->trackball_y;
-	trackball_speed = trackball_speed * trackball_speed + trackball_y * trackball_y;
-	square_root(&trackball_speed, &ignored);
-	trackball_speed &= 0xFFFFu;
-	trackball_speed = trackball_speed * trackball_speed;
-	if ((int32_t)trackball_speed > 0x5000000)
-		trackball_speed = 0x5000000u;
-	OBJECT(current_object)->speed = trackball_speed;
-	trackball_angle = (uint16_t)PLAYER(current_player)->trackball_x;
-	input_dy = (uint16_t)PLAYER(current_player)->trackball_y;
-	angle_of_vector(input_dy, &trackball_angle, &ignored_2);
-	PLAYER(current_player)->target_heading = trackball_angle;
-	if ((uint16_t)OBJECT(current_object)->speed_int == 0u)
-		PLAYER(current_player)->escape_progress_low = 0;
+	set_speed_from_trackball_length();
+	current_player->target_heading = angle_of_vector(current_player->trackball_y, current_player->trackball_x);
+	if (current_object->speed_int == 0 || ((current_player->target_heading - 640u) & 0x3FFu) < 257u)
+		current_player->floor_8_struggle = 0;
+	else
+		current_player->floor_8_struggle += (uint16_t)current_object->speed_int >> 4;
+	if (current_player->floor_8_struggle != 0)
+	{
+		escape_animation = character_table(floor_8_escape_animation_sonic_data, floor_8_escape_animation_ray_data, floor_8_escape_animation_mighty_data);
+		current_object->animation = escape_animation;
+		frame = (uint16_t)current_player->floor_8_struggle >> 8;
+		if (escape_animation->last_frame < (int16_t)frame)
+			frame = escape_animation->last_frame;
+		current_object->sprite_frame = escape_animation->frames[frame];
+	}
 	else
 	{
-		trackball_angle = (trackball_angle & ~0xFFFFu) | PLAYER(current_player)->target_heading;
-		trackball_angle = (trackball_angle & ~0xFFFFu) | (uint16_t)(trackball_angle - 0x280u);
-		trackball_angle = (trackball_angle & ~0xFFFFu) | (trackball_angle & 0x3FFu);
-		if ((uint16_t)trackball_angle < 0x101u)
-			PLAYER(current_player)->escape_progress_low = 0;
+		current_object->animation = character_table(floor_8_idle_animation_sonic_data, floor_8_idle_animation_ray_data, floor_8_idle_animation_mighty_data);
+		animate();
+	}
+	if (current_player->state_timer-- <= 1)
+		current_player->sequence_step = FLOOR_8_FALL_OUT;
+	if (current_player->floor_8_struggle >= 1024)
+	{
+		current_player->sequence_step++;
+		current_object->speed_z = -0x80000;
+		current_object->speed_y = 0x20000;
+		current_object->speed_x = 0;
+		restart_animation(2, 0u);
+		current_object->direction = 512u;
+		face_movement_direction();
+	}
+	update_screen_position();
+	queue_sprite_at_floor();
+}
+
+/* drift_anim_step: how the drifting player is drawn */
+enum
+{
+	DRIFT_UNSET = 0,
+	DRIFT_STRAIGHT,
+	DRIFT_TURNING_PLUS_X,
+	DRIFT_PLUS_X,
+	DRIFT_TURNING_MINUS_X,
+	DRIFT_MINUS_X,
+	DRIFT_TURNING_BACK,
+	DRIFT_STRAIGHT_AGAIN
+};
+
+/* Drifting straight ahead */
+static void animate_drift(void)
+{
+	current_object->flags &= ~FLAG_BACKWARD;
+	current_object->animation = character_table(sonic_drift_animation_data, ray_drift_animation_data, mighty_drift_animation_data);
+	animate();
+}
+
+/* One frame of a turn of the drift; at its last step drift_anim_step goes on to the next */
+static void advance_drift_turn(void)
+{
+	if (animate().at_last_step)
+		current_player->drift_anim_step++;
+}
+
+/* One frame of the turn back to drifting straight; at its last step it drifts straight again */
+static void advance_drift_turn_back(void)
+{
+	if (animate().at_last_step)
+	{
+		current_object->animation_timer = 0;
+		current_player->drift_anim_step = DRIFT_STRAIGHT;
+	}
+}
+
+/* Starts a turn of the drift: its animation from the first frame. */
+static void start_drift_turn(const void *animation, uint8_t step)
+{
+	current_player->drift_anim_step = step;
+	current_object->animation = animation;
+	current_object->animation_frame = 0xFFu;
+	current_object->animation_timer = 0;
+	current_object->flags &= ~FLAG_BACKWARD;
+	advance_drift_turn();
+}
+
+/* The turn's animation run backward from its fourth frame */
+static void start_drift_turn_back(const void *animation)
+{
+	current_player->drift_anim_step = DRIFT_TURNING_BACK;
+	current_object->animation = animation;
+	current_object->animation_frame = 3u;
+	current_object->animation_timer = 0;
+	current_object->flags |= FLAG_BACKWARD;
+	advance_drift_turn_back();
+}
+
+/* The drift's direction is far enough to +x or to -x */
+static bool heading_plus_x(void)
+{
+	const uint16_t angle = current_object->direction & 0x3FFu;
+
+	return angle >= 64 && angle <= 448;
+}
+
+/* Is the object's direction towards -x (576 to 960)? */
+static bool heading_minus_x(void)
+{
+	const uint16_t angle = current_object->direction & 0x3FFu;
+
+	return angle >= 576 && angle <= 960;
+}
+
+/* Keeps turned to one side while the player goes fast that way, else turns back */
+static void hold_drift_turn(bool heading_that_way, const void *turn_animation, const void *held_animation)
+{
+	if (current_object->speed_int <= 128 || !heading_that_way)
+	{
+		start_drift_turn_back(turn_animation);
+		return;
+	}
+	current_object->flags &= ~FLAG_BACKWARD;
+	current_object->animation = held_animation;
+	animate();
+}
+
+/* The drift's animation: straight, turning to +x or -x, or turning back */
+static void animate_drift_turns(void)
+{
+	switch (current_player->drift_anim_step)
+	{
+	case DRIFT_UNSET:
+	case DRIFT_STRAIGHT:
+	case DRIFT_STRAIGHT_AGAIN:
+		if (current_object->speed_int > 128 && heading_minus_x())
+			start_drift_turn(drift_minus_x_start_animation_data, DRIFT_TURNING_MINUS_X);
+		else if (current_object->speed_int > 128 && heading_plus_x())
+			start_drift_turn(drift_plus_x_start_animation_data, DRIFT_TURNING_PLUS_X);
+		else
+			animate_drift();
+		break;
+	case DRIFT_TURNING_PLUS_X:
+	case DRIFT_TURNING_MINUS_X:
+		advance_drift_turn();
+		break;
+	case DRIFT_PLUS_X:
+		hold_drift_turn(heading_plus_x(), drift_plus_x_start_animation_data, drift_plus_x_animation_data);
+		break;
+	case DRIFT_MINUS_X:
+		hold_drift_turn(heading_minus_x(), drift_minus_x_start_animation_data, drift_minus_x_animation_data);
+		break;
+	case DRIFT_TURNING_BACK:
+		advance_drift_turn_back();
+		break;
+	}
+}
+
+/* The floor 8 sequence and the pull: the player steers as usual on its floor and is carried by the scroll
+   (turned back toward -x once drift_turned_back, nudged 10 along x when the drift stops); drawn with the drift
+   animations. */
+void player_move_with_scroll(void)
+{
+	bool second_ride = false;
+
+	if (current_player->hit_stop != 0u)
+		current_player->hit_stop--;
+	if (current_player->control_lock != 0u)
+		current_player->control_lock--;
+	push_player_out_of_wall();
+	current_player->state = current_player->previous_state;
+	current_player->push_x = 0;
+	current_player->push_y = 0;
+	find_floor();
+	current_object->z = current_object->floor_z;
+	if (current_player->state == PLAYER_FLOOR_8_SEQUENCE && current_player->sequence_step == FLOOR_8_SECOND_RIDE)
+		current_object->z_int += 32;
+	project_object();
+	if (current_player->pushed_out == 0 && current_player->control_lock == 0u)
+		player_steer();
+	set_speed_from_player_speed();
+	current_player->state = current_player->previous_state;
+	if ((current_object->flags & FLAG_IN_WALL) == 0u)
+		compute_scroll_drift(current_floor_block());
+	if (current_player->state == PLAYER_PULLED && current_player->drift_turned_back != 0u)
+		game->scroll_drift_direction = 768u;
+	drift_with_scroll();
+	if (current_player->state == PLAYER_PULLED && game->scroll_drift_speed == 0u)
+	{
+		current_player->control_lock = 60u;
+		if (current_player->drift_turned_back != 0u)
+		{
+			current_object->x_int -= 10;
+			current_object->direction = 768u;
+		}
 		else
 		{
-			trackball_angle = (trackball_angle & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->speed_int;
-			trackball_angle = (trackball_angle & ~0xFFFFu) | ((uint16_t)trackball_angle >> 4);
-			PLAYER(current_player)->escape_progress_low += trackball_angle;
+			current_object->x_int += 10;
+			current_object->direction = 256u;
 		}
 	}
-	if ((uint16_t)PLAYER(current_player)->escape_progress_low != 0u)
+	if (current_player->hit_stop == 0u)
 	{
-		floor_8_escape_animation = floor_8_escape_animation_sonic_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			floor_8_escape_animation = floor_8_escape_animation_ray_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				floor_8_escape_animation = floor_8_escape_animation_mighty_ADDRESS;
-		}
-		OBJECT(current_object)->animation = floor_8_escape_animation;
-		trackball_angle = (trackball_angle & ~0xFFFFu) | (uint16_t)PLAYER(current_player)->escape_progress_low;
-		trackball_angle = (trackball_angle & ~0xFFFFu) | ((uint16_t)trackball_angle >> 8);
-		if ((int16_t)FRAME_ANIMATION(floor_8_escape_animation)->last_frame < (int16_t)trackball_angle)
-			trackball_angle = (trackball_angle & ~0xFFFFu) | FRAME_ANIMATION(floor_8_escape_animation)->last_frame;
-		OBJECT(current_object)->sprite_frame = FRAME_ANIMATION(floor_8_escape_animation)->frames[trackball_angle];
+		current_object->x += current_object->speed_x;
+		current_object->y += current_object->speed_y;
 	}
+	keep_player_on_screen(0u);
+	if (current_player->state == PLAYER_DYING || current_object->handler == player_respawn)
+		return;
+	add_player_to_lists();
+	second_ride = current_player->state == PLAYER_FLOOR_8_SEQUENCE && current_player->sequence_step == FLOOR_8_SECOND_RIDE;
+	if (!second_ride && current_player->state != PLAYER_PULLED)
+		animate_drift_turns();
+	if (current_player->state == PLAYER_FLOOR_8_SEQUENCE && current_player->sequence_step == FLOOR_8_SECOND_RIDE)
+		queue_sprite_at_depth((uint16_t)(current_object->screen_y - 32));
 	else
-	{
-		floor_8_idle_animation = floor_8_idle_animation_sonic_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			floor_8_idle_animation = floor_8_idle_animation_ray_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				floor_8_idle_animation = floor_8_idle_animation_mighty_ADDRESS;
-		}
-		OBJECT(current_object)->animation = floor_8_idle_animation;
-		animate(&ignored, &ignored_3, &ignored_4);
-	}
-	state_timer = PLAYER(current_player)->state_timer;
-	PLAYER(current_player)->state_timer = state_timer - 1u;
-	if ((int16_t)state_timer <= 1)
-		PLAYER(current_player)->sequence_step = 0xEu;
-	if (PLAYER(current_player)->escape_progress_low >= 0x400)
-	{
-		PLAYER(current_player)->sequence_step++;
-		OBJECT(current_object)->speed_z = -0x80000;
-		OBJECT(current_object)->speed_y = 0x20000;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->animation_speed = 2u;
-		OBJECT(current_object)->animation_timer = 0;
-		OBJECT(current_object)->animation_frame = 0u;
-		OBJECT(current_object)->direction = 0x200u;
-		face_movement_direction(trackball_angle);
-	}
-	update_screen_position(&ignored_5, &ignored);
-	ignored = queue_sprite_at_floor();
+		queue_sprite();
 }
 
-/* States 0x25 and 0x26: the player steers as usual (player_steer) on its floor and is carried by the
-   scroll (compute_scroll_drift of its floor block; in 0x26 towards 0x300 once drift_turned_back, nudged
-   0xA along x when the drift stops); drawn with the drift animations (drift_anim_step: turning to +x or
-   -x and back). */
-void player_move_with_scroll(uint32_t *p_depth, uint32_t *p_cursor)
+/* Spawns an effect object a little along x, back along y and below the player, playing player_effect_animation
+   once; returns it, NULL when no object is free. */
+struct object *spawn_player_effect(void)
 {
-	uint8_t drift_byte = 0;
-	uint16_t heading_16 = 0, nudge_x = 0;
-	uint32_t animation = 0, at_last_step = 0, block = 0, depth = 0, drift_angle = 0, drift_dx = 0, drift_speed = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, ignored_6 = 0, screen_y = 0;
+	struct object *effect = allocate_object();
 
-	if (PLAYER(current_player)->hit_stop != 0u)
-		PLAYER(current_player)->hit_stop--;
-	if (PLAYER(current_player)->control_lock != 0u)
-		PLAYER(current_player)->control_lock--;
-	push_player_out_of_wall(&ignored, &ignored_2, p_cursor);
-	PLAYER(current_player)->state = PLAYER(current_player)->previous_state;
-	PLAYER(current_player)->push_xy = 0u;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, p_cursor);
-	OBJECT(current_object)->z = OBJECT(current_object)->floor_z;
-	if (PLAYER(current_player)->state == 0x25u && PLAYER(current_player)->sequence_step == 0xAu)
-		OBJECT(current_object)->z_int += 0x20u;
-	project_object(&screen_y, &ignored_2);
-	if ((uint8_t)PLAYER(current_player)->pushed_out == 0u && PLAYER(current_player)->control_lock == 0u)
-		player_steer(screen_y);
-	set_speed_from_player_speed();
-	PLAYER(current_player)->state = PLAYER(current_player)->previous_state;
-	if ((OBJECT(current_object)->flags & 0x20u) == 0u)
-	{
-		block = floor_blocks + 2u + OBJECT(current_object)->floor_block;
-		drift_byte = 0u;
-		compute_scroll_drift(block, drift_byte);
-	}
-	if (PLAYER(current_player)->state == 0x26u && PLAYER(current_player)->drift_turned_back != 0u)
-		scroll_drift_direction = 0x300u;
-	drift_angle = scroll_drift_direction;
-	drift_speed = scroll_drift_speed >> 14;
-	drift_dx = (int32_t)(sine_table[drift_angle] * drift_speed) >> 8;
-	PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-	OBJECT(current_object)->x += drift_dx;
-	depth = (int32_t)(cosine_table[drift_angle] * drift_speed) >> 8;
-	PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-	OBJECT(current_object)->y -= depth;
-	if (PLAYER(current_player)->state == 0x26u && scroll_drift_speed == 0u)
-	{
-		PLAYER(current_player)->control_lock = 0x3Cu;
-		nudge_x = 0xAu;
-		depth = (depth & ~0xFFFFu) | 0x100u;
-		if (PLAYER(current_player)->drift_turned_back != 0u)
-		{
-			nudge_x = (uint16_t)(0u - nudge_x);
-			depth = (depth & ~0xFFFFu) | 0x300u;
-		}
-		OBJECT(current_object)->x_int += nudge_x;
-		OBJECT(current_object)->direction = depth;
-	}
-	if (PLAYER(current_player)->hit_stop == 0u)
-	{
-		OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-		OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-	}
-	depth = keep_player_on_screen(depth);
-	if (PLAYER(current_player)->state != 0x16u && OBJECT(current_object)->handler != player_respawn_ADDRESS)
-	{
-		add_player_to_lists();
-		if ((PLAYER(current_player)->state == 0x25u && PLAYER(current_player)->sequence_step == 0xAu) || PLAYER(current_player)->state == 0x26u)
-		{
-			if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-				depth = queue_sprite(depth);
-			else
-			{
-				depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-				depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-				queue_sprite_at_depth(&ignored, &depth);
-			}
-			*p_depth = depth;
-			return;
-		}
-		switch (PLAYER(current_player)->drift_anim_step)
-		{
-		case 0:
-		case 1:
-		case 7:
-			if (OBJECT(current_object)->speed_int <= 0x80)
-			{
-				OBJECT(current_object)->flags &= ~0x80u;
-				animation = sonic_drift_animation_ADDRESS;
-				if (OBJECT(current_object)->kind != 0u)
-				{
-					animation = ray_drift_animation_ADDRESS;
-					if (OBJECT(current_object)->kind != 1u)
-						animation = mighty_drift_animation_ADDRESS;
-				}
-				OBJECT(current_object)->animation = animation;
-				animate(&depth, &ignored_5, &ignored_6);
-				if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-					depth = queue_sprite(depth);
-				else
-				{
-					depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-					depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-					queue_sprite_at_depth(&ignored, &depth);
-				}
-				*p_depth = depth;
-				return;
-			}
-			heading_16 = (uint16_t)((uint32_t)OBJECT(current_object)->direction << 6);
-			depth = (depth & ~0xFFFFu) | heading_16;
-			if ((uint16_t)(heading_16 + 0x7000u) < 0x6040u)
-			{
-				PLAYER(current_player)->drift_anim_step = 4u;
-				OBJECT(current_object)->animation = drift_minus_x_start_animation_ADDRESS;
-				OBJECT(current_object)->animation_frame = 0xFFu;
-				OBJECT(current_object)->animation_timer = 0;
-				OBJECT(current_object)->flags &= ~0x80u;
-				animate(&depth, &ignored_5, &at_last_step);
-				if ((uint8_t)at_last_step == 0u)
-				{
-					if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-						depth = queue_sprite(depth);
-					else
-					{
-						depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-						depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-						queue_sprite_at_depth(&ignored, &depth);
-					}
-					*p_depth = depth;
-					return;
-				}
-				PLAYER(current_player)->drift_anim_step++;
-				if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-					depth = queue_sprite(depth);
-				else
-				{
-					depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-					depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-					queue_sprite_at_depth(&ignored, &depth);
-				}
-				*p_depth = depth;
-				return;
-			}
-			depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x1000u);
-			if ((uint16_t)depth >= 0x6040u)
-			{
-				OBJECT(current_object)->flags &= ~0x80u;
-				animation = sonic_drift_animation_ADDRESS;
-				if (OBJECT(current_object)->kind != 0u)
-				{
-					animation = ray_drift_animation_ADDRESS;
-					if (OBJECT(current_object)->kind != 1u)
-						animation = mighty_drift_animation_ADDRESS;
-				}
-				OBJECT(current_object)->animation = animation;
-				animate(&depth, &ignored_5, &ignored_6);
-				if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-					depth = queue_sprite(depth);
-				else
-				{
-					depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-					depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-					queue_sprite_at_depth(&ignored, &depth);
-				}
-				*p_depth = depth;
-				return;
-			}
-			PLAYER(current_player)->drift_anim_step = 2u;
-			OBJECT(current_object)->animation = drift_plus_x_start_animation_ADDRESS;
-			OBJECT(current_object)->animation_frame = 0xFFu;
-			OBJECT(current_object)->animation_timer = 0;
-			OBJECT(current_object)->flags &= ~0x80u;
-			animate(&depth, &ignored_5, &at_last_step);
-			if ((uint8_t)at_last_step != 0u)
-				PLAYER(current_player)->drift_anim_step++;
-			if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-				depth = queue_sprite(depth);
-			else
-			{
-				depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-				depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-				queue_sprite_at_depth(&ignored, &depth);
-			}
-			*p_depth = depth;
-			return;
-		case 2:
-		case 4:
-			animate(&depth, &ignored_5, &at_last_step);
-			if ((uint8_t)at_last_step != 0u)
-				PLAYER(current_player)->drift_anim_step++;
-			if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-				depth = queue_sprite(depth);
-			else
-			{
-				depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-				depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-				queue_sprite_at_depth(&ignored, &depth);
-			}
-			*p_depth = depth;
-			return;
-		case 3:
-			if (OBJECT(current_object)->speed_int <= 0x80 || (uint16_t)(((uint32_t)OBJECT(current_object)->direction << 6) - 0x1000u) >= 0x6040u)
-			{
-				PLAYER(current_player)->drift_anim_step = 6u;
-				OBJECT(current_object)->animation = drift_plus_x_start_animation_ADDRESS;
-				OBJECT(current_object)->animation_frame = 3u;
-				OBJECT(current_object)->animation_timer = 0;
-				OBJECT(current_object)->flags |= 0x80u;
-				animate(&depth, &ignored_5, &at_last_step);
-				if ((uint8_t)at_last_step == 0u)
-				{
-					if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-						depth = queue_sprite(depth);
-					else
-					{
-						depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-						depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-						queue_sprite_at_depth(&ignored, &depth);
-					}
-					*p_depth = depth;
-					return;
-				}
-				OBJECT(current_object)->animation_timer = 0;
-				PLAYER(current_player)->drift_anim_step = 1u;
-				if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-					depth = queue_sprite(depth);
-				else
-				{
-					depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-					depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-					queue_sprite_at_depth(&ignored, &depth);
-				}
-				*p_depth = depth;
-				return;
-			}
-			OBJECT(current_object)->flags &= ~0x80u;
-			OBJECT(current_object)->animation = drift_plus_x_animation_ADDRESS;
-			animate(&depth, &ignored_5, &ignored_6);
-			if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-				depth = queue_sprite(depth);
-			else
-			{
-				depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-				depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-				queue_sprite_at_depth(&ignored, &depth);
-			}
-			*p_depth = depth;
-			return;
-		case 5:
-			if (OBJECT(current_object)->speed_int <= 0x80 || (uint16_t)(((uint32_t)OBJECT(current_object)->direction << 6) + 0x7000u) >= 0x6040u)
-			{
-				PLAYER(current_player)->drift_anim_step = 6u;
-				OBJECT(current_object)->animation = drift_minus_x_start_animation_ADDRESS;
-				OBJECT(current_object)->animation_frame = 3u;
-				OBJECT(current_object)->animation_timer = 0;
-				OBJECT(current_object)->flags |= 0x80u;
-				animate(&depth, &ignored_5, &at_last_step);
-				if ((uint8_t)at_last_step != 0u)
-				{
-					OBJECT(current_object)->animation_timer = 0;
-					PLAYER(current_player)->drift_anim_step = 1u;
-				}
-				if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-					depth = queue_sprite(depth);
-				else
-				{
-					depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-					depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-					queue_sprite_at_depth(&ignored, &depth);
-				}
-				*p_depth = depth;
-				return;
-			}
-			OBJECT(current_object)->flags &= ~0x80u;
-			OBJECT(current_object)->animation = drift_minus_x_animation_ADDRESS;
-			animate(&depth, &ignored_5, &ignored_6);
-			if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-				depth = queue_sprite(depth);
-			else
-			{
-				depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-				depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-				queue_sprite_at_depth(&ignored, &depth);
-			}
-			*p_depth = depth;
-			return;
-		case 6:
-			animate(&depth, &ignored_5, &at_last_step);
-			if ((uint8_t)at_last_step != 0u)
-			{
-				OBJECT(current_object)->animation_timer = 0;
-				PLAYER(current_player)->drift_anim_step = 1u;
-			}
-			if (PLAYER(current_player)->state != 0x25u || PLAYER(current_player)->sequence_step != 0xAu)
-				depth = queue_sprite(depth);
-			else
-			{
-				depth = (depth & ~0xFFFFu) | (uint16_t)OBJECT(current_object)->screen_y;
-				depth = (depth & ~0xFFFFu) | (uint16_t)(depth - 0x20u);
-				queue_sprite_at_depth(&ignored, &depth);
-			}
-			*p_depth = depth;
-			return;
-		default:
-			invalid_jump(0x984Du + PLAYER(current_player)->drift_anim_step * 3u);
-		}
-	}
-	*p_depth = depth;
-}
-
-/* Spawns an effect object 0x20 along x, 0x10 back along y and 0x10 lower than the player (palette
-   0xD190, player_effect_animation, depth_offset 0x28, player_effect_start) and hands it back in effect. */
-uint32_t spawn_player_effect(uint32_t effect)
-{
-	uint32_t free_count = 0;
-
-	allocate_object(&free_count, &effect);
-	if (free_count != 0u)
-	{
-		OBJECT(effect)->sprite_flags = 0x1004u;
-		OBJECT(effect)->sprite_palette = 0xD190u;
-		OBJECT(effect)->handler = player_effect_start_ADDRESS;
-		OBJECT(effect)->flags = 0u;
-		OBJECT(effect)->sprite_offset_x = 0;
-		OBJECT(effect)->sprite_offset_y = 0;
-		OBJECT(effect)->player_effect.depth_offset = 0x28;
-		OBJECT(effect)->x = OBJECT(current_object)->x;
-		OBJECT(effect)->x_int += 0x20u;
-		OBJECT(effect)->y = OBJECT(current_object)->y;
-		OBJECT(effect)->y_int -= 0x10u;
-		OBJECT(effect)->z = OBJECT(current_object)->z;
-		OBJECT(effect)->z_int += 0x10u;
-		OBJECT(effect)->animation = player_effect_animation_ADDRESS;
-		OBJECT(effect)->animation_frame = 0xFFu;
-		OBJECT(effect)->animation_speed = 4u;
-		OBJECT(effect)->animation_timer = 0;
-	}
+	if (effect == NULL)
+		return NULL;
+	effect->sprite_flags = 0x1004u;
+	effect->sprite_palette = 0xD190u;
+	effect->handler = player_effect_start;
+	effect->flags = 0u;
+	effect->sprite_offset_x = 0;
+	effect->sprite_offset_y = 0;
+	effect->player_effect.depth_offset = 40;
+	effect->x = current_object->x;
+	effect->x_int += 32;
+	effect->y = current_object->y;
+	effect->y_int -= 16;
+	effect->z = current_object->z;
+	effect->z_int += 16;
+	effect->animation = player_effect_animation_data;
+	effect->animation_frame = 0xFFu;
+	effect->animation_speed = 4;
+	effect->animation_timer = 0;
 	return effect;
 }
 
 /* Projects the effect object, then player_effect_update. */
 void player_effect_start(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	project_object(&ignored, &ignored_2);
-	OBJECT(current_object)->handler = player_effect_update_ADDRESS;
+	project_object();
+	current_object->handler = player_effect_update;
 	player_effect_update();
 }
 
 /* Plays the effect's animation once, sorted at screen_y + depth_offset, then removes it. */
 void player_effect_update(void)
 {
-	uint32_t at_last_step = 0, depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	animate(&ignored, &ignored_2, &at_last_step);
-	if ((uint8_t)at_last_step == 0u)
-	{
-		update_screen_position(&ignored_3, &ignored);
-		depth = (uint16_t)(OBJECT(current_object)->screen_y + OBJECT(current_object)->player_effect.depth_offset);
-		queue_sprite_at_depth(&ignored_3, &depth);
-		return;
-	}
-	delete_current_object();
-}
-
-/* Spawns the marker that follows a caught player (sprite 0x77A0 in the player's palette with priority
-   bits 0x8000, offsets 2,-0xF, struggle_marker_update) and hands it back in marker. */
-uint32_t spawn_struggle_marker(uint32_t marker)
-{
-	uint32_t free_count = 0;
-
-	allocate_object(&free_count, &marker);
-	if (free_count != 0u)
-	{
-		OBJECT(marker)->sprite_flags = 0x1004u;
-		OBJECT(marker)->sprite_frame = 0x77A0u;
-		OBJECT(marker)->sprite_palette = OBJECT(current_object)->sprite_palette;
-		OBJECT(marker)->sprite_palette &= 0x1FFFu;
-		OBJECT(marker)->sprite_palette |= 0x8000u;
-		OBJECT(marker)->handler = struggle_marker_update_ADDRESS;
-		OBJECT(marker)->flags = 0u;
-		OBJECT(marker)->sprite_offset_x = 2;
-		OBJECT(marker)->sprite_offset_y = -0xF;
-		OBJECT(marker)->parent = current_object;
-	}
-	return marker;
-}
-
-/* Follows its player (its parent) while that player is in state 0x25 step 12, sorted just above the
-   player's floor; otherwise removed. */
-void struggle_marker_update(void)
-{
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, object = 0, player = 0;
-
-	object = LINKED(current_object, OBJECT(current_object)->parent);
-	player = PLAYER_BLOCK(1);
-	if (OBJECT(object)->player != 0u)
-	{
-		player = PLAYER_BLOCK(2);
-		if (OBJECT(object)->player != 1u)
-			player = PLAYER_BLOCK(3);
-	}
-	if (PLAYER(player)->state != 0x25u || PLAYER(player)->sequence_step != 0xCu)
+	if (animate().at_last_step)
 	{
 		delete_current_object();
 		return;
 	}
-	OBJECT(current_object)->projected_x = OBJECT(object)->projected_x;
-	OBJECT(current_object)->projected_y = OBJECT(object)->projected_y;
-	OBJECT(current_object)->z = OBJECT(object)->z;
-	update_screen_position(&ignored, &ignored_2);
-	object = LINKED(current_object, OBJECT(current_object)->parent);
-	depth = (uint16_t)(((int32_t)((uint32_t)OBJECT(object)->projected_y + OBJECT(object)->floor_z) >> 16) - view_y + 1u);
-	queue_sprite_at_depth(&ignored, &depth);
+	update_screen_position();
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y + current_object->player_effect.depth_offset));
 }
 
-/* Sets up scene_object at (0x4D7, 0x145B), z 0x78, end_position 0x5C00, direction 0x300; then
-   scene_object_update. */
+/* Spawns the marker that follows a caught player, in the player's colours. */
+void spawn_struggle_marker(void)
+{
+	struct object *marker = allocate_object();
+
+	if (marker == NULL)
+		return;
+	marker->sprite_flags = 0x1004u;
+	marker->sprite_frame = 0x77A0u;
+	marker->sprite_palette = (current_object->sprite_palette & 0x1FFFu) | 0x8000u;
+	marker->handler = struggle_marker_update;
+	marker->flags = 0u;
+	marker->sprite_offset_x = 2;
+	marker->sprite_offset_y = -15;
+	marker->parent = current_object;
+}
+
+/* Follows its player (its parent) while that player is caught in the floor 8 sequence, sorted just above
+   the player's floor; otherwise removed. */
+void struggle_marker_update(void)
+{
+	const struct object *owner = current_object->parent;
+	const struct player *player = &game->players[owner->player < 2u ? owner->player : 2u];
+
+	if (player->state != PLAYER_FLOOR_8_SEQUENCE || player->sequence_step != FLOOR_8_STRUGGLE)
+	{
+		delete_current_object();
+		return;
+	}
+	current_object->projected_x = owner->projected_x;
+	current_object->projected_y = owner->projected_y;
+	current_object->z = owner->z;
+	update_screen_position();
+	queue_sprite_at_depth((uint16_t)(screen_y_at(owner, owner->floor_z) + 1));
+}
+
+/* Places scene_object where the scene starts; then scene_object_update. */
 void scene_object_start(void)
 {
-	OBJECT(current_object)->x = 0x4D70000;
-	OBJECT(current_object)->y = 0x145B0000;
-	OBJECT(current_object)->z = 0x780000;
-	OBJECT(current_object)->scene_object_view.end_position = 0x5C00u;
-	OBJECT(current_object)->scene_object_view.radius_x4 = 0xF90u;
-	OBJECT(current_object)->direction = 0x300u;
-	OBJECT(current_object)->handler = scene_object_update_ADDRESS;
-	scene_object = current_object;
+	current_object->x = 0x4D70000;
+	current_object->y = 0x145B0000;
+	current_object->z = 0x780000;
+	current_object->scene_object_view.end_position = 23552u;
+	current_object->scene_object_view.radius_x4 = 3984u;
+	current_object->direction = 768u;
+	current_object->handler = scene_object_update;
+	game->scene_object = current_object;
 }
 
-/* Between scroll 0x4FF0 and end_position the object circles in x and z around (0x5D0, z 0x78): direction
-   - 0xF a frame, radius scene_object_view.radius_x4 >> 2, which grows by 1 a frame. Removed at
+/* From scroll 20464 to end_position the object circles in x and z, its circle growing each frame. Removed at
    end_position. */
 void scene_object_update(void)
 {
 	uint32_t direction = 0, radius = 0;
+	uint16_t radius_x4 = 0;
 
-	if (scroll_position < 0x4FF0u)
+	if (game->scroll_position < 20464u)
 		return;
-	if (OBJECT(current_object)->scene_object_view.end_position <= scroll_position)
+	if (current_object->scene_object_view.end_position <= game->scroll_position)
 	{
 		delete_current_object();
 		return;
 	}
-	OBJECT(current_object)->scene_object_view.radius_x4 += 4u;
-	OBJECT(current_object)->direction -= 0xFu;
-	OBJECT(current_object)->direction &= 0x3FFu;
-	direction = OBJECT(current_object)->direction;
-	radius = (int16_t)OBJECT(current_object)->scene_object_view.radius_x4;
-	radius = (radius & ~0xFFFFu) | ((uint16_t)radius >> 2);
-	OBJECT(current_object)->x = sine_table[direction] * radius + 0x5D00000u;
-	OBJECT(current_object)->z = 0u - cosine_table[direction] * radius + 0x780000u;
+	current_object->scene_object_view.radius_x4 += 4u;
+	current_object->direction = (current_object->direction - 15) & 0x3FF;
+	direction = current_object->direction;
+	radius_x4 = current_object->scene_object_view.radius_x4;
+	radius = radius_x4 >> 2;
+/* bug kept: a radius_x4 of 32768 or more makes the radius negative */
+	if (radius_x4 >= 0x8000u)
+		radius |= 0xFFFF0000u;
+	current_object->x = sine_table[direction] * radius + 0x5D00000u;
+	current_object->z = 0x780000u - cosine_table[direction] * radius;
 }
 
-/* State 0x2D: does nothing. */
+/* PLAYER_HELD_STILL: does nothing. */
 void player_state_held_still(void)
 {
 }
 
-/* State 0x2C, stuck on an object, by substate: begin, wait, shake, jump out. Touched in a zone (flags
-   0x8000000) it goes back through check_player_contacts and player_dispatch_state. */
-void player_state_stuck_on_object(uint32_t depth, uint32_t cursor)
-{
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
+/* player_state_stuck_on_object's substate */
+enum { STUCK_BEGIN = 0, STUCK_WAIT, STUCK_SHAKE, STUCK_JUMP_OUT, STUCK_RESTART };
 
+/* PLAYER_STUCK_ON_OBJECT: begin, wait, shake, jump out. In a zone the zone's state takes over. */
+void player_state_stuck_on_object(uint32_t health_limit)
+{
 	check_zone_contact();
-	if ((OBJECT(current_object)->flags & 0x8000000u) != 0u)
+	if ((current_object->flags & FLAG_IN_ZONE) != 0u)
 	{
-		check_player_contacts(&depth, &cursor);
-		player_dispatch_state(depth, cursor);
+		player_dispatch_state_again(check_player_contacts(health_limit));
 		return;
 	}
-	switch (PLAYER(current_player)->substate)
+	switch (current_player->substate)
 	{
-	case 0:
-		player_stuck_on_object_begin(cursor);
+	case STUCK_BEGIN:
+	case STUCK_RESTART:
+		player_stuck_on_object_begin();
 		break;
-	case 1:
+	case STUCK_WAIT:
 		player_stuck_on_object_wait();
 		break;
-	case 2:
+	case STUCK_SHAKE:
 		player_stuck_on_object_shake();
 		break;
-	case 3:
+	case STUCK_JUMP_OUT:
 		player_stuck_on_object_jump_out();
 		break;
-	case 4:
-		player_stuck_on_object_begin(cursor);
-		break;
-	default:
-		invalid_jump(0x9D34u + PLAYER(current_player)->substate * 3u);
 	}
-	update_screen_position(&ignored, &depth);
-	find_floor(&ignored, &depth, &ignored_2, &ignored_3, &ignored_4);
-	depth = keep_player_on_screen(depth);
+	update_screen_position();
+	find_floor();
+	keep_player_on_screen(0u);
 	add_player_to_lists();
-	depth = queue_sprite(depth);
+	queue_sprite();
 }
 
-/* Puts the player on the touched object, 0x20 back along y, in its stuck frame (0x1A40, 0x5180 or 0x35C8
-   by character), escape_progress 0, state_timer 0x1E, a sign (kind 0xD) above it and sound 0x23. sign is
-   only scratch. */
-void player_stuck_on_object_begin(uint32_t sign)
+/* Puts the player on the touched object in its character's stuck frame, with a sign above it and a sound. */
+void player_stuck_on_object_begin(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t kind = 0, sprite_frame = 0, x_int = 0, y_int = 0, z = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, object = 0;
+	const struct object *held_by = NULL;
 
-	PLAYER(current_player)->substate++;
-	object = LINKED(current_object, OBJECT(current_object)->touched_by);
-	OBJECT(current_object)->x = OBJECT(object)->x;
-	OBJECT(current_object)->y = OBJECT(object)->y;
-	OBJECT(current_object)->y_int -= 0x20u;
-	PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-	PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-	sprite_frame = 0x1A40u;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		sprite_frame = 0x5180u;
-		if (OBJECT(current_object)->kind != 1u)
-			sprite_frame = 0x35C8u;
-	}
-	OBJECT(current_object)->sprite_frame = sprite_frame;
-	OBJECT(current_object)->sprite_flags &= 0xFFBFu;
-	OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_view.palette_list)->normal_palette;
-	OBJECT(current_object)->flags &= ~0x40u;
-	OBJECT(current_object)->flags &= ~0x2000u;
-	PLAYER(current_player)->control_lock = 0u;
-	OBJECT(current_object)->flags |= 0x1000u;
+	current_player->substate++;
+	held_by = object_or_first(current_object->touched_by);
+	current_object->x = held_by->x;
+	current_object->y = held_by->y;
+	current_object->y_int -= 32;
+	current_player->previous_x = current_object->x;
+	current_player->previous_y = current_object->y;
+	current_object->sprite_frame = character_value(0x1A40u, 0x5180u, 0x35C8u);
+	current_object->sprite_flags &= ~SPRITE_FLIP_X;
+	use_normal_look();
+	current_player->control_lock = 0u;
+	current_object->flags |= FLAG_NO_EDGE_PUSH;
 	set_floor_sprite_priority();
-	PLAYER(current_player)->escape_progress = 0;
-	PLAYER(current_player)->state_timer = 0x1E;
-	x_int = (uint16_t)OBJECT(current_object)->x_int;
-	y_int = (uint16_t)OBJECT(current_object)->y_int;
-	kind = 0xDu;
-	z = (uint16_t)(OBJECT(current_object)->z_int - 0x28u);
-	spawn_sign_2(x_int, y_int, kind, z, sign);
-	sound_id = 0x23u;
-	play_sound(sound_id, &ignored, &ignored_2);
-	project_object(&ignored_3, &ignored);
+	current_player->escape_progress = 0;
+	current_player->state_timer = 30;
+	spawn_listed_sign(current_object->x_int, current_object->y_int, SIGN_STUCK, current_object->z_int - 40);
+	play_sound(SOUND_STUCK);
+	project_object();
 }
 
-/* Waits state_timer frames, then substate 2 with the animation restarted at speed 4 and the character's
-   voice (0x35, 0x31 or 0x3D). */
+/* Waits state_timer frames, then shakes with the animation restarted and the character's voice. */
 void player_stuck_on_object_wait(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	uint16_t state_timer = 0;
-
-	state_timer = PLAYER(current_player)->state_timer;
-	PLAYER(current_player)->state_timer = state_timer - 1u;
-	if ((int16_t)state_timer > 1)
+	if (current_player->state_timer-- > 1)
 		return;
-	PLAYER(current_player)->substate++;
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->animation_speed = 4u;
-	sound_id = 0x35u;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		sound_id = 0x31u;
-		if (OBJECT(current_object)->kind != 1u)
-			sound_id = 0x3Du;
-	}
-	play_sound(sound_id, &ignored, &ignored_2);
+	current_player->substate++;
+	restart_animation(4, 0u);
+	play_character_voice(&voice_struggle);
 }
 
-/* Shaking free: the trackball's speed, aimed between 0x180 and 0x380, adds to escape_progress (a speed
-   below 0x100 clears it); struggle frames by escape_progress / 0x4000, the stuck animation at 0. At
-   0xC000 the escape animation and sound 0x2B (substate 3). */
+/* Shaking free: a fast trackball pulled the right way adds to escape_progress (a slow one clears it); the
+   struggle frames follow it. At 49152 the escape animation and sound. */
 void player_stuck_on_object_shake(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t trackball_y_2 = 0;
-	uint32_t animation = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, speed = 0, struggle_index = 0, trackball_angle = 0, trackball_y = 0;
+	int32_t struggle = 0;
+	const uint32_t *struggle_animations = NULL;
 
-	read_player_trackball();
-	speed = PLAYER(current_player)->trackball_x;
-	trackball_y = PLAYER(current_player)->trackball_y;
-	speed = speed * speed + trackball_y * trackball_y;
-	square_root(&speed, &ignored);
-	speed &= 0xFFFFu;
-	speed = speed * speed;
-	if ((int32_t)speed > 0x5000000)
-		speed = 0x5000000u;
-	OBJECT(current_object)->speed = speed;
-	trackball_angle = (uint16_t)PLAYER(current_player)->trackball_x;
-	trackball_y_2 = (uint16_t)PLAYER(current_player)->trackball_y;
-	angle_of_vector(trackball_y_2, &trackball_angle, &ignored_2);
-	PLAYER(current_player)->target_heading = trackball_angle;
-	if (OBJECT(current_object)->speed_int < 0x100)
-		PLAYER(current_player)->escape_progress = 0;
-	else if (PLAYER(current_player)->target_heading >= 0x180 && PLAYER(current_player)->target_heading <= 0x380)
-		PLAYER(current_player)->escape_progress += (uint16_t)OBJECT(current_object)->speed_int;
-	if ((uint32_t)PLAYER(current_player)->escape_progress == 0u)
+	set_speed_from_trackball_length();
+	current_player->target_heading = angle_of_vector(current_player->trackball_y, current_player->trackball_x);
+	if (current_object->speed_int < 256)
+		current_player->escape_progress = 0;
+	else if (current_player->target_heading >= 384 && current_player->target_heading <= 896)
+		current_player->escape_progress += current_object->speed_int;
+	if (current_player->escape_progress == 0)
 	{
-		animation = sonic_stuck_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			animation = ray_stuck_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				animation = mighty_stuck_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = animation;
-		animate(&ignored, &ignored_3, &ignored_4);
+		current_object->animation = character_table(sonic_stuck_animation_data, ray_stuck_animation_data, mighty_stuck_animation_data);
+		animate();
 		return;
 	}
-	animation = sonic_stuck_struggle_animations_ADDRESS;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		animation = ray_stuck_struggle_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 1u)
-			animation = mighty_stuck_struggle_animations_ADDRESS;
-	}
-	struggle_index = (int32_t)PLAYER(current_player)->escape_progress / 0x4000;
-	if ((int16_t)struggle_index > 2)
-		struggle_index = 2u;
-	OBJECT(current_object)->animation = mem_read32(animation + struggle_index * 4u);
-	animate(&ignored, &ignored_3, &ignored_4);
-	if (PLAYER(current_player)->escape_progress < 0xC000)
+	struggle = current_player->escape_progress / 16384;
+	if (struggle > 2)
+		struggle = 2;
+	struggle_animations = character_table(sonic_stuck_struggle_animations_data, ray_stuck_struggle_animations_data, mighty_stuck_struggle_animations_data);
+	current_object->animation = data_link(struggle_animations[struggle]);
+	animate();
+	if (current_player->escape_progress < 49152)
 		return;
-	PLAYER(current_player)->substate++;
-	animation = sonic_stuck_escape_animation_ADDRESS;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		animation = ray_stuck_escape_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 1u)
-			animation = mighty_stuck_escape_animation_ADDRESS;
-	}
-	OBJECT(current_object)->animation = animation;
-	OBJECT(current_object)->animation_frame = 0xFFu;
-	OBJECT(current_object)->animation_timer = 0;
-	OBJECT(current_object)->animation_speed = 3u;
-	sound_id = 0x2Bu;
-	play_sound(sound_id, &ignored, &ignored_5);
+	current_player->substate++;
+	start_animation(character_table(sonic_stuck_escape_animation_data, ray_stuck_escape_animation_data, mighty_stuck_escape_animation_data), 3, 0xFFu);
+	play_sound(SOUND_BREAK_FREE);
 }
 
-/* When the escape animation ends the player bounces off (state 0xE, substate 1) by its character's
-   bounce record 1 (direction, flip, animation): speed 0x2000000, speed_z -0x1A000. */
+/* When the escape animation ends the player bounces off by its character's bounce record 1 (direction,
+   flip, animation). */
 void player_stuck_on_object_jump_out(void)
 {
-	uint32_t at_last_step = 0, bounce_record = 0, bounce_records = 0, ignored = 0, ignored_2 = 0;
+	const void *bounce_records = NULL;
+	const struct player_bounce_record *bounce = NULL;
 
-	animate(&ignored, &ignored_2, &at_last_step);
-	if ((uint8_t)at_last_step == 0u)
+	if (!animate().at_last_step)
 		return;
-	PLAYER(current_player)->bounce_direction = 1u;
-	bounce_records = sonic_bounce_records_ADDRESS;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		bounce_records = ray_bounce_records_ADDRESS;
-		if (OBJECT(current_object)->kind != 1u)
-			bounce_records = mighty_bounce_records_ADDRESS;
-	}
-	bounce_record = bounce_records + PLAYER(current_player)->bounce_direction * 3u * 2u;
-	OBJECT(current_object)->direction = PLAYER_BOUNCE_RECORD(bounce_record)->direction;
-	OBJECT(current_object)->sprite_flags &= ~0x40u;
-	bounce_record += 2u;
-	OBJECT(current_object)->sprite_flags |= PLAYER_BOUNCE_RECORD(bounce_record - 0x2u)->sprite_flags;
-	OBJECT(current_object)->animation = PLAYER_BOUNCE_RECORD(bounce_record - 0x2u)->animation_offset + bounce_records;
-	face_movement_direction(0u);
-	OBJECT(current_object)->speed = 0x2000000;
-	OBJECT(current_object)->speed_z = -0x1A000;
-	PLAYER(current_player)->bounce_speed_z = -0x1A000;
-	PLAYER(current_player)->bounce_step = 0xD000;
-	PLAYER(current_player)->bounce_speed_z += PLAYER(current_player)->bounce_step;
+	current_player->bounce_direction = 1u;
+	bounce_records = character_table(sonic_bounce_records_data, ray_bounce_records_data, mighty_bounce_records_data);
+	bounce = (const struct player_bounce_record *)bounce_records + current_player->bounce_direction;
+	current_object->direction = bounce->direction;
+	current_object->sprite_flags &= ~SPRITE_FLIP_X;
+	current_object->sprite_flags |= bounce->sprite_flags;
+	current_object->animation = record_at(bounce_records, bounce->animation_offset);
+	face_movement_direction();
+	current_object->speed = 0x2000000;
+	current_object->speed_z = -0x1A000;
+	current_player->bounce_speed_z = -0x1A000;
+	current_player->bounce_step = 0xD000;
+	current_player->bounce_speed_z += current_player->bounce_step;
 	set_speed_from_direction();
-	OBJECT(current_object)->sprite_frame = FRAME_ANIMATION(OBJECT(current_object)->animation)->frames[1];
-	OBJECT(current_object)->animation_frame = 0u;
-	OBJECT(current_object)->animation_timer = 3;
-	OBJECT(current_object)->animation_speed = 3u;
-	PLAYER(current_player)->state_timer = 0x14;
-	OBJECT(current_object)->flags &= ~0x1000u;
-	PLAYER(current_player)->state = 0xEu;
-	PLAYER(current_player)->substate = 1u;
+	current_object->sprite_frame = current_object->animation->frames[1];
+	current_object->animation_frame = 0u;
+	current_object->animation_timer = 3;
+	current_object->animation_speed = 3;
+	current_player->state_timer = 20;
+	current_object->flags &= ~FLAG_NO_EDGE_PUSH;
+	current_player->state = PLAYER_BOUNCING;
+	current_player->substate = 1u;
 }
 
-/* State 0x30: the caught player plays the near-edge fall animation, then cries, pulled toward
-   scene_object in game mode 0x19 (else sinking 0x84000 a frame); at z 0x4C8 it leaves a player effect
-   (depth_offset 0x70) and goes hurt (state 0xD, substate 2) with sound 0x87. */
-void player_state_caught(uint32_t cursor)
-{
-	uint8_t sound_number = 0;
-	uint32_t at_last_step = 0, hurt_animations = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, near_edge_fall_animation = 0, object = 0, step_record = 0;
+/* player_state_caught's substate */
+enum { CAUGHT_START = 0, CAUGHT_PULLED_DOWN, CAUGHT_UNDER, CAUGHT_RESTART };
 
-	switch (PLAYER(current_player)->substate)
+/* Goes under: a splash, hurt, drawn behind */
+static void caught_go_under(void)
+{
+	struct object *effect = spawn_player_effect();
+
+	if (effect != NULL)
+	{
+		effect->sprite_palette &= 0xBFFFu;
+		effect->player_effect.depth_offset = 112;
+	}
+	current_player->state = PLAYER_HURT;
+	current_player->substate = HURT_KNOCKED_BACK;
+	current_object->speed_z = 0;
+	current_object->direction = 512u;
+	face_movement_direction();
+	start_hurt_animation(0u);
+	current_object->player_view.hurt_flash_period = 0xFFu;
+	current_object->sprite_palette &= 0x1FFFu;
+	current_object->sprite_palette |= 0x4000u;
+	play_sound(SOUND_SPLASH);
+	find_floor();
+	project_object();
+	queue_sprite();
+}
+
+/* PLAYER_CAUGHT: the caught player falls off the edge, then cries, pulled toward scene_object on the rope
+   bridge (else sinking); once low enough it leaves a splash and goes hurt. */
+void player_state_caught(void)
+{
+	const struct object *catcher = NULL;
+
+	switch (current_player->substate)
+	{
+	case CAUGHT_START:
+	case CAUGHT_RESTART:
+		current_player->substate++;
+		start_animation(character_table(sonic_near_edge_fall_animation_data, ray_near_edge_fall_animation_data, mighty_near_edge_fall_animation_data), 3, 0xFFu);
+		current_object->sprite_flags &= ~(SPRITE_FLIP_X | SPRITE_ANCHOR);
+		current_object->sprite_flags |= SPRITE_ANCHOR_FEET;
+		current_object->speed_z = 0;
+		current_object->speed = 0;
+		current_object->speed_x = 0;
+		current_object->speed_y = 0;
+		use_normal_look();
+		current_object->flags &= ~FLAG_ON_PLATFORM;
+		current_object->flags &= ~FLAG_WAS_ON_PLATFORM;
+		current_player->control_lock = 0u;
+		/* fall through */
+	case CAUGHT_PULLED_DOWN:
+		if (current_object->animation_speed >= 0 && animate_and_move() != 0u)
+		{
+			current_object->animation_speed = -1;
+			play_character_voice(&voice_yell);
+		}
+		if (game->current_game_mode == GAME_MODE_ROPE_BRIDGE)
+		{
+			catcher = game->scene_object;
+			approach(&current_object->x, catcher->x, 6);
+			approach(&current_object->y, catcher->y + ((uint32_t)current_object->player << 21), 6);
+			approach(&current_object->z, catcher->z, 3);
+		}
+		else
+			current_object->z += 0x84000;
+		if (current_object->z_int >= 1224)
+			current_player->substate++;
+		find_floor();
+		project_object();
+		queue_sprite();
+		return;
+	case CAUGHT_UNDER:
+		caught_go_under();
+		return;
+	}
+}
+
+/* Moves a player not yet over a pit 12 further in from its edge */
+static void move_in_from_edge(void)
+{
+	uint16_t edge = current_player->ledge_side;
+
+	if (edge == 4u)
+		edge = (uint8_t)current_player->ledge_direction;
+	switch (edge)
 	{
 	case 0:
-	case 3:
-		PLAYER(current_player)->substate++;
-		near_edge_fall_animation = sonic_near_edge_fall_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			near_edge_fall_animation = ray_near_edge_fall_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				near_edge_fall_animation = mighty_near_edge_fall_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = near_edge_fall_animation;
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->animation_speed = 3u;
-		OBJECT(current_object)->animation_timer = 0;
-		OBJECT(current_object)->sprite_flags &= ~0x4Fu;
-		OBJECT(current_object)->sprite_flags |= 4u;
-		OBJECT(current_object)->speed_z = 0;
-		OBJECT(current_object)->speed = 0;
-		OBJECT(current_object)->speed_x = 0;
-		OBJECT(current_object)->speed_y = 0;
-		OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_view.palette_list)->normal_palette;
-		OBJECT(current_object)->flags &= ~0x40u;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		OBJECT(current_object)->flags &= ~8u;
-		OBJECT(current_object)->flags &= ~0x10u;
-		PLAYER(current_player)->control_lock = 0u;
+	case 4:
+		current_object->y_int -= 12;
+		break;
 	case 1:
-		if ((int8_t)OBJECT(current_object)->animation_speed >= 0)
-		{
-			at_last_step = animate_and_move(0u);
-			if ((uint8_t)at_last_step != 0u)
-			{
-				OBJECT(current_object)->animation_speed = 0xFFu;
-				sound_number = 0x36u;
-				if (OBJECT(current_object)->kind != 0u)
-				{
-					sound_number = 0x37u;
-					if (OBJECT(current_object)->kind != 1u)
-						sound_number = 0x77u;
-				}
-				play_sound(sound_number, &ignored, &ignored_2);
-			}
-		}
-		if (current_game_mode == 0x19u)
-		{
-			object = LINKED(current_object, scene_object);
-			OBJECT(current_object)->x += (int32_t)((uint32_t)OBJECT(object)->x - OBJECT(current_object)->x) >> 6;
-			OBJECT(current_object)->y += (int32_t)(OBJECT(object)->y + ((uint32_t)OBJECT(current_object)->player << 21) - OBJECT(current_object)->y) >> 6;
-			OBJECT(current_object)->z += (int32_t)((uint32_t)OBJECT(object)->z - OBJECT(current_object)->z) >> 3;
-		}
-		else
-			OBJECT(current_object)->z += 0x84000u;
-		if (OBJECT(current_object)->z_int >= 0x4C8)
-			PLAYER(current_player)->substate++;
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite(ignored);
-		return;
+		current_object->x_int += 12;
+		break;
 	case 2:
-		cursor = spawn_player_effect(cursor);
-		OBJECT(cursor)->sprite_palette &= 0xBFFFu;
-		OBJECT(cursor)->player_effect.depth_offset = 0x70;
-		PLAYER(current_player)->state = 0xDu;
-		PLAYER(current_player)->substate = 2u;
-		OBJECT(current_object)->speed_z = 0;
-		OBJECT(current_object)->direction = 0x200u;
-		face_movement_direction(0u);
-		hurt_animations = sonic_hurt_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			hurt_animations = ray_hurt_animations_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				hurt_animations = mighty_hurt_animations_ADDRESS;
-		}
-		OBJECT(current_object)->animation = hurt_animations + PLAYER_FACING_ANIMATION_OFFSETS(hurt_animations)[PLAYER(current_player)->facing];
-		OBJECT(current_object)->animation_frame = 0u;
-		step_record = OBJECT(current_object)->animation + 2u;
-		OBJECT(current_object)->sprite_flags &= ~0xC0u;
-		OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-		OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-		OBJECT(current_object)->player_view.hurt_flash_period = 0xFFu;
-		OBJECT(current_object)->sprite_palette &= 0x1FFFu;
-		OBJECT(current_object)->sprite_palette |= 0x4000u;
-		sound_number = 0x87u;
-		play_sound(sound_number, &ignored, &ignored_2);
-		find_floor(&ignored_3, &ignored, &ignored_2, &ignored_4, &ignored_5);
-		project_object(&ignored_3, &ignored);
-		ignored = queue_sprite(ignored);
-		return;
-	default:
-		invalid_jump(0xA01Au + PLAYER(current_player)->substate * 3u);
+		current_object->y_int += 12;
+		break;
+	case 3:
+		current_object->x_int -= 12;
+		break;
 	}
 }
 
-/* State 0x33: sinks into the floor (floor_z and z 0x1D8 on block type 0x22, else 0x20; first moved 0xC
-   toward its edge unless previous_state is 9) with its animation, an effect and sound 0x87; y + 1.5 a
-   frame and after 0x1E frames z + 0xA000, cut at ground_clip_bottom. 0x20 under its floor: -8 health,
-   respawn or dying. */
-void player_state_sinking(uint32_t cursor)
+/* The player starts to sink into the pit. */
+static void start_sinking(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t clip_cursor = 0, depth = 0, edge_direction = 0, floor_z = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, pit_sinking_animation = 0, point_x = 0, point_y = 0, records_left = 0, sink_z = 0;
-	uint8_t health = 0;
-	uint16_t state_timer = 0;
+	struct object *effect = NULL;
+	int32_t sink_z = 0;
+	uint32_t i = 0;
 
-	if (PLAYER(current_player)->substate == 0u)
+	current_player->substate = 0xFFu;
+	use_normal_look();
+	current_player->state_timer = 30;
+	current_object->sprite_flags &= ~SPRITE_ANCHOR;
+	current_object->sprite_flags |= SPRITE_ANCHOR_FEET;
+	current_object->sprite_palette &= 0x9FFFu;
+	current_object->sprite_palette |= 0x2000u;
+	if (current_player->previous_state != PLAYER_FALLING_INTO_PIT)
+		move_in_from_edge();
+	sink_z = current_floor_block()->type_index == 34u ? 0x1D80000 : 0x200000;
+	current_object->floor_z = sink_z;
+	current_object->z = sink_z;
+	start_animation(character_table(sonic_pit_sinking_animation_data, ray_pit_sinking_animation_data, mighty_pit_sinking_animation_data), 4, 0xFFu);
+	effect = spawn_player_effect();
+	if (effect != NULL)
 	{
-		PLAYER(current_player)->substate = 0xFFu;
-		OBJECT(current_object)->flags &= ~0x40u;
-		OBJECT(current_object)->sprite_palette = PLAYER_PALETTE_LIST(OBJECT(current_object)->player_view.palette_list)->normal_palette;
-		OBJECT(current_object)->flags &= ~0x2000u;
-		PLAYER(current_player)->state_timer = 0x1E;
-		OBJECT(current_object)->sprite_flags &= ~0xFu;
-		OBJECT(current_object)->sprite_flags |= 4u;
-		OBJECT(current_object)->sprite_palette &= 0x9FFFu;
-		OBJECT(current_object)->sprite_palette |= 0x2000u;
-		if (PLAYER(current_player)->previous_state != 9u)
-		{
-			edge_direction = (uint16_t)PLAYER(current_player)->ledge_side;
-			if (edge_direction == 4u)
-				edge_direction = (uint8_t)PLAYER(current_player)->ledge_direction;
-			switch (edge_direction)
-			{
-			case 0:
-			case 4:
-				OBJECT(current_object)->y_int -= 0xCu;
-				break;
-			case 1:
-				OBJECT(current_object)->x_int += 0xCu;
-				break;
-			case 2:
-				OBJECT(current_object)->y_int += 0xCu;
-				break;
-			case 3:
-				OBJECT(current_object)->x_int -= 0xCu;
-				break;
-			default:
-				invalid_jump(0xA258u + edge_direction * 2u);
-			}
-		}
-		sink_z = 0x1D80000u;
-		if (mem_read8(floor_blocks + 2u + OBJECT(current_object)->floor_block + 0x12u) != 0x22u)
-			sink_z = 0x200000u;
-		OBJECT(current_object)->floor_z = sink_z;
-		OBJECT(current_object)->z = sink_z;
-		pit_sinking_animation = sonic_pit_sinking_animation_ADDRESS;
-		if (OBJECT(current_object)->kind != 0u)
-		{
-			pit_sinking_animation = ray_pit_sinking_animation_ADDRESS;
-			if (OBJECT(current_object)->kind != 1u)
-				pit_sinking_animation = mighty_pit_sinking_animation_ADDRESS;
-		}
-		OBJECT(current_object)->animation = pit_sinking_animation;
-		OBJECT(current_object)->animation_frame = 0xFFu;
-		OBJECT(current_object)->animation_timer = 0;
-		OBJECT(current_object)->animation_speed = 4u;
-		cursor = spawn_player_effect(cursor);
-		OBJECT(cursor)->sprite_palette &= 0x9FFFu;
-		OBJECT(cursor)->sprite_palette |= 0x2000u;
-		OBJECT(cursor)->sinking_effect.depth_offset = 0x70;
-		OBJECT(cursor)->x_int -= 0x10u;
-		OBJECT(cursor)->handler = sinking_effect_update_ADDRESS;
-		records_left = 2u;
-		clip_cursor = current_player + 0xF0u;
-		do
-		{
-			clip_cursor += 2u;
-			CLIP_ENTRY(clip_cursor - 0x2u)->command = 0x5000u;
-			clip_cursor += 2u;
-			CLIP_ENTRY(clip_cursor - 0x4u)->bottom = 0xE0u;
-			clip_cursor += 2u;
-			CLIP_ENTRY(clip_cursor - 0x6u)->left = 0u;
-			clip_cursor += 2u;
-			CLIP_ENTRY(clip_cursor - 0x8u)->right = 0x140u;
-			clip_cursor += 2u;
-			CLIP_ENTRY(clip_cursor - 0xAu)->unk_0A = 0u;
-			clip_cursor += 2u;
-			CLIP_ENTRY(clip_cursor - 0xCu)->unk_0C = 0u;
-			clip_cursor += 2u;
-			CLIP_ENTRY(clip_cursor - 0xEu)->unk_0E = 0u;
-			clip_cursor += 2u;
-			CLIP_ENTRY(clip_cursor - 0x10u)->unk_10 = 0u;
-			records_left--;
-			clip_cursor += 2u;
-		} while (records_left != 0u);
-		sound_id = 0x87u;
-		play_sound(sound_id, &ignored, &ignored_2);
+		effect->sprite_palette &= 0x9FFFu;
+		effect->sprite_palette |= 0x2000u;
+		effect->player_effect.depth_offset = 112;
+		effect->x_int -= 16;
+		effect->handler = sinking_effect_update;
 	}
-	animate(&ignored, &ignored_3, &ignored_4);
-	state_timer = PLAYER(current_player)->state_timer;
-	PLAYER(current_player)->state_timer = state_timer - 1u;
-	if ((int16_t)state_timer <= 1)
-	{
-		PLAYER(current_player)->state_timer = 0;
-		OBJECT(current_object)->z += 0xA000u;
-	}
-	OBJECT(current_object)->y += 0x18000u;
-	project_object(&ignored_5, &ignored);
-	if ((int16_t)(OBJECT(current_object)->floor_z_int + 0x20u) <= OBJECT(current_object)->z_int)
-	{
-		health = OBJECT(current_object)->health;
-		OBJECT(current_object)->health = health - 8u;
-		if ((int8_t)health > 8)
-			OBJECT(current_object)->handler = player_respawn_ADDRESS;
-		else
-		{
-			OBJECT(current_object)->health = 0;
-			PLAYER(current_player)->state = 0x16u;
-			PLAYER(current_player)->substate = 0u;
-		}
-		return;
-	}
-	floor_z = OBJECT(current_object)->floor_z;
-	point_x = OBJECT(current_object)->x;
-	point_y = OBJECT(current_object)->y;
-	project_point(floor_z, &ignored, &point_x, &point_y);
-	PLAYER(current_player)->ground_clip_bottom = point_y;
-	PLAYER(current_player)->draw_depth = ((int32_t)((uint32_t)OBJECT(current_object)->projected_y + OBJECT(current_object)->floor_z) >> 16) - view_y;
-	current_object = current_player + 0x102u;
-	depth = PLAYER(current_player)->draw_depth;
-	queue_sprite_at_depth(&ignored_5, &depth);
-	current_object = object_cursor;
-	depth = PLAYER(current_player)->draw_depth;
-	queue_sprite_at_depth(&ignored_5, &depth);
-	current_object = current_player + 0xF0u;
-	depth = PLAYER(current_player)->draw_depth;
-	queue_sprite_at_depth(&ignored_5, &depth);
+	/* the clip entries cut the player at the floor */
+	for (i = 0; i < 2; i++)
+		set_clip_entry(&current_player->clips[i]);
+	play_sound(SOUND_SPLASH);
 }
 
-/* The effect of a sinking player: moves 1.5 along y a frame with the player, plays its animation once
-   (sorted at screen_y + depth_offset), then is removed. */
+/* Queues the player between its two clip entries, cut at the floor's screen y */
+static void queue_cut_at_floor(void)
+{
+	uint32_t point_x = current_object->x;
+	uint32_t point_y = current_object->y;
+
+	project_point(current_object->floor_z, &point_x, &point_y);
+	current_player->clips[0].sprite_frame = point_y;
+	current_player->draw_depth = screen_y_at(current_object, current_object->floor_z);
+	current_object = &current_player->clips[1];
+	queue_sprite_at_depth(current_player->draw_depth);
+	current_object = object_cursor;
+	queue_sprite_at_depth(current_player->draw_depth);
+	current_object = &current_player->clips[0];
+	queue_sprite_at_depth(current_player->draw_depth);
+}
+
+/* PLAYER_SINKING: sinks into the floor with its animation, an effect and a sound; it slides along y and after
+   30 frames goes down, cut at the floor. 32 under its floor it loses 8 health. */
+void player_state_sinking(void)
+{
+	if (current_player->substate == 0u)
+		start_sinking();
+	animate();
+	if (current_player->state_timer-- <= 1)
+	{
+		current_player->state_timer = 0;
+		current_object->z += 0xA000;
+	}
+	current_object->y += 0x18000;
+	project_object();
+	if ((int16_t)(current_object->floor_z_int + 32) <= current_object->z_int)
+	{
+		lose_8_health();
+		return;
+	}
+	queue_cut_at_floor();
+}
+
+/* The effect of a sinking player: slides along y with the player and plays its animation once, then is
+   removed. */
 void sinking_effect_update(void)
 {
-	uint32_t at_last_step = 0, depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	OBJECT(current_object)->y += 0x18000u;
-	animate(&ignored, &ignored_2, &at_last_step);
-	if ((uint8_t)at_last_step == 0u)
+	current_object->y += 0x18000;
+	if (animate().at_last_step)
 	{
-		project_object(&ignored_3, &ignored);
-		depth = (uint16_t)(OBJECT(current_object)->screen_y + OBJECT(current_object)->sinking_effect.depth_offset);
-		queue_sprite_at_depth(&ignored_3, &depth);
+		delete_current_object();
 		return;
 	}
-	delete_current_object();
+	project_object();
+	queue_sprite_at_depth((uint16_t)(current_object->screen_y + current_object->player_effect.depth_offset));
 }
 
-/* State 0x36: with health left, player_knocked_off_start and then player_knocked_off_fly; with none,
-   dying (state 0x16). */
-void player_state_knocked_off(uint32_t depth, uint32_t cursor)
+/* player_state_knocked_off's substate */
+enum { KNOCKED_OFF_START = 0, KNOCKED_OFF_FLY, KNOCKED_OFF_RESTART };
+
+/* PLAYER_KNOCKED_OFF: with health left, player_knocked_off_start and then player_knocked_off_fly; with none,
+   dying. */
+void player_state_knocked_off(void)
 {
-	switch (PLAYER(current_player)->substate)
+	switch (current_player->substate)
 	{
-	case 0:
-	case 2:
-		PLAYER(current_player)->substate++;
-		if ((uint8_t)OBJECT(current_object)->health != 0u)
+	case KNOCKED_OFF_START:
+	case KNOCKED_OFF_RESTART:
+		current_player->substate++;
+		if (current_object->health != 0)
 		{
 			player_knocked_off_start();
 			return;
 		}
-		PLAYER(current_player)->state = 0x16u;
-		PLAYER(current_player)->substate = 0u;
-		player_dispatch_state(depth, cursor);
+		current_player->state = PLAYER_DYING;
+		current_player->substate = 0u;
+		player_dispatch_state_again(0u);    /* dying takes nothing */
 		return;
-	case 1:
+	case KNOCKED_OFF_FLY:
 		player_knocked_off_fly();
 		return;
-	default:
-		invalid_jump(0xA433u + PLAYER(current_player)->substate * 3u);
 	}
 }
 
-/* Knocked off (state 0x36): 0x258 frames invulnerable, mishap_flag, hurt_contact_delay 0xA, a hop
-   (speed_z -0x80000) and a push of 4 a frame along the toucher's direction (both halved on floor type
-   4), sound 0x1D and the character's cry, the hurt animation and flash; then player_knocked_off_fly. */
+/* Knocked off: 600 frames invulnerable, a hop and a push along the toucher's direction (both halved on a slow
+   floor), a sound and the character's cry, the hurt animation and flash; then player_knocked_off_fly. */
 void player_knocked_off_start(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t hit_direction = 0, hurt_animations = 0, ignored = 0, ignored_2 = 0, knock_speed_x = 0, knock_speed_y = 0, object = 0, step_record = 0;
-	uint32_t push_speed_5 = 0, push_speed_6 = 0;
+	int32_t push = 0;
+	const struct object *toucher = NULL;
 
-	PLAYER(current_player)->invulnerable_timer = 0x258;
-	OBJECT(current_object)->flags &= ~0x2000u;
-	PLAYER(current_player)->control_lock = 0u;
-	PLAYER(current_player)->mishap_flag = 0xFFu;
-	PLAYER(current_player)->hurt_contact_delay = 0xA;
-	OBJECT(current_object)->speed_z = -0x80000;
-	if (OBJECT(current_object)->floor_type == 4u)
-		OBJECT(current_object)->speed_z = (int32_t)OBJECT(current_object)->speed_z >> 1;
-	object = LINKED(WORK_RAM, OBJECT(current_object)->touched_by);
-	knock_speed_x = 0x40000u;
-	if (OBJECT(current_object)->floor_type == 4u)
-		knock_speed_x = (int32_t)knock_speed_x >> 1;
-	knock_speed_y = 0u;
-	hit_direction = OBJECT(object)->direction;
-	OBJECT(current_object)->direction = hit_direction;
-	OBJECT(current_object)->speed = knock_speed_x << 8;
-	if (hit_direction != 0u)
+	current_player->invulnerable_timer = 600;
+	current_object->flags &= ~FLAG_HOLD_HEADING;
+	current_player->control_lock = 0u;
+	current_player->mishap_flag = 0xFFu;
+	current_player->hurt_contact_delay = 10;
+	current_object->speed_z = -0x80000;
+	if (current_object->floor_type == FLOOR_SLOW)
+		current_object->speed_z >>= 1;
+	toucher = object_or_first(current_object->touched_by);
+	push = current_object->floor_type == FLOOR_SLOW ? 0x20000 : 0x40000;
+	current_object->direction = toucher->direction;
+	current_object->speed = push << 8;
+	switch (current_object->direction)
 	{
-		if (hit_direction != 0x200u)
-		{
-			if (hit_direction != 0x100u)
-				knock_speed_x = 0u - knock_speed_x;
-		}
-		else
-		{
-			push_speed_5 = knock_speed_x;
-			knock_speed_x = knock_speed_y;
-			knock_speed_y = push_speed_5;
-		}
+	case 0:
+		current_object->speed_x = 0;
+		current_object->speed_y = -push;
+		break;
+	case 256:
+		current_object->speed_x = push;
+		current_object->speed_y = 0;
+		break;
+	case 512:
+		current_object->speed_x = 0;
+		current_object->speed_y = push;
+		break;
+	default:
+		current_object->speed_x = -push;
+		current_object->speed_y = 0;
+		break;
 	}
-	else
-	{
-		push_speed_6 = knock_speed_x;
-		knock_speed_x = knock_speed_y;
-		knock_speed_y = 0u - push_speed_6;
-	}
-	OBJECT(current_object)->speed_x = knock_speed_x;
-	OBJECT(current_object)->speed_y = knock_speed_y;
-	face_movement_direction(hit_direction);
-	sound_id = 0x1Du;
-	play_sound(sound_id, &ignored, &ignored_2);
-	sound_id = 0x55u;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		sound_id = 0x4Au;
-		if (OBJECT(current_object)->kind != 1u)
-			sound_id = 0x5Bu;
-	}
-	play_sound(sound_id, &ignored, &ignored_2);
-	hurt_animations = sonic_hurt_animations_ADDRESS;
-	if (OBJECT(current_object)->kind != 0u)
-	{
-		hurt_animations = ray_hurt_animations_ADDRESS;
-		if (OBJECT(current_object)->kind != 1u)
-			hurt_animations = mighty_hurt_animations_ADDRESS;
-	}
-	OBJECT(current_object)->animation = hurt_animations + PLAYER_FACING_ANIMATION_OFFSETS(hurt_animations)[PLAYER(current_player)->facing];
-	OBJECT(current_object)->animation_frame = 0u;
-	step_record = OBJECT(current_object)->animation;
-	OBJECT(current_object)->sprite_flags &= ~0xC0u;
-	step_record += 2u;
-	OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-	OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
-	OBJECT(current_object)->player_view.hurt_flash_period = 3u;
-	OBJECT(current_object)->player_view.hurt_flash_timer = 3u;
-	OBJECT(current_object)->player_view.hurt_flash_on = 0u;
+	face_movement_direction();
+	play_sound(SOUND_KNOCKED_OFF);
+	play_character_voice(&voice_knocked_off);
+	start_hurt_animation(0u);
+	current_object->player_view.hurt_flash_period = 3u;
+	current_object->player_view.hurt_flash_timer = 3u;
+	current_object->player_view.hurt_flash_on = 0u;
 	player_knocked_off_fly();
 }
 
-/* The knocked-off player flies (gravity 0x6000, a quarter on floor type 4), the second hurt frame once
-   falling; below screen y 0x120 it loses 8 health: player_respawn, or at 8 or less dying (state 0x16). */
+/* The knocked-off player flies (a quarter of the gravity on a slow floor), the second hurt frame once falling;
+   below the screen it loses 8 health. */
 void player_knocked_off_fly(void)
 {
-	uint32_t gravity = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, step_record = 0;
-	uint8_t health = 0;
-
-	gravity = 0x6000u;
-	if (OBJECT(current_object)->floor_type == 4u)
-		gravity = gravity >> 2;
-	OBJECT(current_object)->speed_z += gravity;
-	PLAYER(current_player)->previous_z = OBJECT(current_object)->z;
-	OBJECT(current_object)->z += OBJECT(current_object)->speed_z;
-	PLAYER(current_player)->previous_x = OBJECT(current_object)->x;
-	PLAYER(current_player)->previous_y = OBJECT(current_object)->y;
-	OBJECT(current_object)->x += OBJECT(current_object)->speed_x;
-	OBJECT(current_object)->y += OBJECT(current_object)->speed_y;
-	find_floor(&ignored, &ignored_2, &ignored_3, &ignored_4, &ignored_5);
-	if (OBJECT(current_object)->animation_frame == 0u && OBJECT(current_object)->speed_z_int >= 0)
+	fly_a_frame(current_object->floor_type == FLOOR_SLOW ? GRAVITY / 4 : GRAVITY);
+	find_floor();
+	if (current_object->animation_frame == 0u && current_object->speed_z_int >= 0)
 	{
-		OBJECT(current_object)->animation_frame++;
-		step_record = OBJECT(current_object)->animation + 2u + OBJECT(current_object)->animation_frame * 4u;
-		OBJECT(current_object)->sprite_flags &= ~0xC0u;
-		OBJECT(current_object)->sprite_flags |= FLAGGED_STEP(step_record)->flags;
-		OBJECT(current_object)->sprite_frame = FLAGGED_STEP(step_record)->frame;
+		current_object->animation_frame++;
+		show_hurt_step();
 	}
-	project_object(&ignored, &ignored_2);
-	if (OBJECT(current_object)->screen_y < 0x120)
-	{
-		ignored_2 = queue_sprite_at_floor();
-		return;
-	}
-	health = OBJECT(current_object)->health;
-	OBJECT(current_object)->health = health - 8u;
-	if ((int8_t)health > 8)
-		OBJECT(current_object)->handler = player_respawn_ADDRESS;
-	else
-	{
-		OBJECT(current_object)->health = 0;
-		PLAYER(current_player)->state = 0x16u;
-		PLAYER(current_player)->substate = 0u;
-	}
-	ignored_2 = queue_sprite_at_floor();
+	project_object();
+	if (current_object->screen_y >= 288)
+		lose_8_health();
+	queue_sprite_at_floor();
 }

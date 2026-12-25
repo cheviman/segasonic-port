@@ -21,19 +21,21 @@
 #   countdown 1 and frame 0, so the next steps go backwards from frame 0 (the restart at 4259 resets all).
 1800  press coin1
 1920  press start1
-2600  poke 204BD0 80
-3300  poke 20F061 08
-3400  poke 20F06E 04
-3400  poke 20F06F 00
+2600  set objects[121].flags_low_byte = 0x80
++0    set objects[121].flags = 0x80
+3300  set game_mode = 0x8
+3400  set stage = 0x4
 3500  press start1
-4191  poke 2045A5 01
-4191  poke 2045A6 09
-4200  poke 2044F0 80
-4200  poke 204602 C0
-4229  poke 204FA5 01
-4229  poke 204FA6 06
-4236  poke 204F90 80
-4236  poke 204F62 8A
-4236  poke 204FA5 01
-4236  poke 204FA6 00
+4191  set objects[111].animation_timer = 0x1
++0    set objects[111].animation_frame = 0x9
+4200  set objects[110].flags_low_byte = 0x80
++0    set objects[110].flags = 0x80
++0    set objects[112].sprite_flags = 0x10C0
+4229  set objects[127].animation_timer = 0x1
++0    set objects[127].animation_frame = 0x6
+4236  set objects[127].sprite_flags = 0x18A
++0    set objects[127].flags_low_byte = 0x80
++0    set objects[127].flags = 0x80
++0    set objects[127].animation_timer = 0x1
++0    set objects[127].animation_frame = 0x0
 4500  end

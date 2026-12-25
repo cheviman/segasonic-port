@@ -22,141 +22,37 @@
 1820  press coin1
 1900  press start1
 1920  press start2
-3300  poke 20F061 08
-3400  poke 20F06E 0C
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0xC
 3500  press start1
-3566  poke 20B000 00
-3566  poke 20B001 01
-3566  poke 20B002 A0
-3566  poke 20B003 07
-3566  poke 20B004 C6
-3566  poke 20B005 0A
-3566  poke 20B006 00
-3566  poke 20B007 00
-3566  poke 20B008 27
-3566  poke 20B009 99
-3566  poke 20B00A 08
-3566  poke 20B00B 00
-3566  poke 20B00C FF
-3566  poke 20B00D FF
-3567  poke 20F0DA 00
-3567  poke 20F0DB B0
-3567  poke 20F0DC 20
-3567  poke 20F0DD 00
-3567  poke 204F3E 08
-3800  poke 204FDE 18
-3920  poke 204FDE 18
-4040  poke 204FDE 18
-4160  poke 204FDE 18
-4250  poke 20B020 00
-4250  poke 20B021 05
-4250  poke 20B022 24
-4250  poke 20B023 0C
-4250  poke 20B024 B6
-4250  poke 20B025 00
-4250  poke 20B026 D8
-4250  poke 20B027 01
-4250  poke 20B028 15
-4250  poke 20B029 00
-4250  poke 20B02A 00
-4250  poke 20B02B 00
-4250  poke 20B02C 00
-4250  poke 20B02D 00
-4250  poke 20B02E 00
-4250  poke 20B02F 05
-4250  poke 20B030 24
-4250  poke 20B031 0C
-4250  poke 20B032 B6
-4250  poke 20B033 00
-4250  poke 20B034 D8
-4250  poke 20B035 01
-4250  poke 20B036 02
-4250  poke 20B037 00
-4250  poke 20B038 02
-4250  poke 20B039 FF
-4250  poke 20B03A 07
-4250  poke 20B03B 20
-4250  poke 20B03C FF
-4250  poke 20B03D FF
-4251  poke 208000 20
-4251  poke 208001 B0
-4251  poke 208002 20
-4251  poke 208003 00
-4280  poke 204FDE 18
-4400  poke 204FDE 18
-4520  poke 204FDE 18
-4640  poke 204FDE 18
-4760  poke 204FDE 18
-4880  poke 204FDE 18
-5000  poke 204FDE 18
-5120  poke 204FDE 18
-5240  poke 204FDE 18
-5360  poke 204FDE 18
-5480  poke 204FDE 18
-5600  poke 204FDE 18
-5720  poke 204FDE 18
-5840  poke 204FDE 18
-5960  poke 204FDE 18
-6080  poke 204FDE 18
-6200  poke 204FDE 18
-6320  poke 204FDE 18
-6440  poke 204FDE 18
-6560  poke 204FDE 18
-6680  poke 204FDE 18
-6800  poke 204FDE 18
-6920  poke 204FDE 18
-7040  poke 204FDE 18
-7160  poke 204FDE 18
-7280  poke 204FDE 18
-7400  poke 204FDE 18
-7520  poke 204FDE 18
-7640  poke 204FDE 18
-7760  poke 204FDE 18
-7880  poke 204FDE 18
-8000  poke 204FDE 18
-8120  poke 204FDE 18
-8240  poke 204FDE 18
-8360  poke 204FDE 18
-8480  poke 204FDE 18
-8600  poke 204FDE 18
-8720  poke 204FDE 18
-8840  poke 204FDE 18
-8960  poke 204FDE 18
-9080  poke 204FDE 18
-9200  poke 204FDE 18
-9320  poke 204FDE 18
-9440  poke 204FDE 18
-9560  poke 204FDE 18
-9680  poke 204FDE 18
-9800  poke 204FDE 18
-9920  poke 204FDE 18
-10040 poke 204FDE 18
-10160 poke 204FDE 18
-10280 poke 204FDE 18
-10400 poke 204FDE 18
-10520 poke 204FDE 18
-10640 poke 204FDE 18
-10760 poke 204FDE 18
-10880 poke 204FDE 18
-11000 poke 204FDE 18
-11120 poke 204FDE 18
-11240 poke 204FDE 18
-11360 poke 204FDE 18
-11480 poke 204FDE 18
-11600 poke 204FDE 18
-11720 poke 204FDE 18
-11840 poke 204FDE 18
-11960 poke 204FDE 18
-12080 poke 204FDE 18
-12200 poke 204FDE 18
-12320 poke 204FDE 18
-12440 poke 204FDE 18
-12560 poke 204FDE 18
-12680 poke 204FDE 18
-12800 poke 204FDE 18
-12920 poke 204FDE 18
-13040 poke 204FDE 18
-13160 poke 204FDE 18
-13280 poke 204FDE 18
+3566  made B000 0100
++0    made B002 07A0
++0    made B004 0AC6
++0    set made[B008] = quicksand_start()
++0    made B00C FFFF
+3567  set objects[126].health = 0x8
++0    set handler_spawn_cursor = made_up+0xB000
+3800  set objects[127].health = 0x18
+4040  set objects[127].health = 0x18
+4250  made B020 0500
++0    made B022 0C24
++0    made B024 00B6
++0    made B026 01D8
++0    made B028 0015
++0    made B02E 0500
++0    made B030 0C24
++0    made B032 00B6
++0    made B034 01D8
++0    made B036 0002
++0    made B038 FF02
++0    made B03A 2007
++0    made B03C FFFF
+4251  set type_spawn_cursor = made_up+0xB020
+4280  set objects[127].health = 0x18
+4400  set objects[127].health = 0x18
+4760  set objects[127].health = 0x18
+5120  set objects[127].health = 0x18
+5480  set objects[127].health = 0x18
+5840  set objects[127].health = 0x18
+13160 set objects[127].health = 0x18
 13400 end

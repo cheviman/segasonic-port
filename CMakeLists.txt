@@ -2,7 +2,7 @@
 # Description: build of the SegaSonic runtime and its development tools
 # Version:     0.1.0
 # Created:     11-10-2026
-# Modified:    07-11-2026
+# Modified:    25-12-2026
 # Author:      Sebastian Toyos
 cmake_minimum_required(VERSION 3.20)
 project(segasonic VERSION 1.5.0 LANGUAGES C CXX)    # (the port's release: OPTIONS shows it, the executables carry it)
@@ -49,6 +49,30 @@ function(segasonic_windows_resource target file_name description with_icon)
 	target_sources(${target} PRIVATE ${CMAKE_BINARY_DIR}/resources/${target}.rc)
 endfunction()
 
+# A development aid: everything built with AddressSanitizer
+option(SONIC_ASAN "Build with AddressSanitizer" OFF)
+if(SONIC_ASAN)
+	if(MSVC)
+		add_compile_options(/fsanitize=address /Zi)
+		add_link_options(/DEBUG /INCREMENTAL:NO)
+	else()
+		add_compile_options(-fsanitize=address -fno-omit-frame-pointer -g)
+		add_link_options(-fsanitize=address)
+	endif()
+endif()
+
+# A development aid for processors that take a halfword or a word only at an address of its width (the Saturn's
+# SH-2): GCC or Clang's UndefinedBehaviorSanitizer reports, once a place, every access the C makes through a type
+# at an address that is not a multiple of its alignment (on stderr, "misaligned address")
+option(SONIC_ALIGNMENT_CHECK "Build with -fsanitize=alignment (GCC or Clang)" OFF)
+if(SONIC_ALIGNMENT_CHECK)
+	if(MSVC)
+		message(FATAL_ERROR "SONIC_ALIGNMENT_CHECK needs GCC or Clang")
+	endif()
+	add_compile_options(-fsanitize=alignment -fno-omit-frame-pointer -g)
+	add_link_options(-fsanitize=alignment)
+endif()
+
 if(MSVC)
 	add_compile_options(/W3 /utf-8)
 	add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
@@ -58,30 +82,6 @@ if(MSVC)
 		set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 		set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)    # (SDL's targets too)
 	endif()
-endif()
-
-# System 32 board model: part of the game (sound.c is the Z80's side of the board, video.c draws the frames,
-# script.c drives the controls in test runs)
-add_library(s32runtime STATIC
-	runtime/src/machine.c
-	runtime/src/io.c
-	runtime/src/script.c
-	runtime/src/sound.c
-	runtime/src/sound_chips.c
-	runtime/src/rf5c68.c
-	runtime/src/ym3438.c
-	runtime/src/video.c
-	runtime/src/workers.c
-	runtime/src/memory_census.c
-)
-target_include_directories(s32runtime PUBLIC runtime/include)
-# (the video's rows on several threads, workers.c: POSIX threads but on Windows and the Switch)
-if(NOT WIN32 AND NOT (NINTENDO_SWITCH OR CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch"))
-	find_package(Threads REQUIRED)
-	target_link_libraries(s32runtime PUBLIC Threads::Threads)
-endif()
-if(UNIX AND NOT APPLE)
-	target_link_libraries(s32runtime PUBLIC m)    # (the C library's maths are apart there)
 endif()
 
 # The game's data: no executable carries the ROM or anything from it. The game loads its assets pack when
@@ -99,19 +99,23 @@ elseif(EXISTS ${SONIC_ROM})
 	set(SONIC_ROM_FILES ${SONIC_ROM})
 endif()
 add_library(sonic_data STATIC runtime/src/game_data.c runtime/src/rom_set.c runtime/src/inflate.c
-	runtime/src/extract.c runtime/src/pack_layout.c)
+	runtime/src/extract.c runtime/src/pack_layout.c runtime/src/extract_synth.c runtime/src/synth_designs.c)
 target_include_directories(sonic_data PUBLIC runtime/include)
 if(SONIC_ROM_FILES AND Python3_FOUND)
 	file(GLOB_RECURSE SONIC_ASSET_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/*)
-	file(GLOB SONIC_FORMAT_TOOLS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/formats/*.py)
+	# The formats are SegaSonic's (tools/formats) and the core's (tools/core, the arcade-decomp submodule)
+	file(GLOB SONIC_FORMAT_TOOLS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/formats/*.py
+		${CMAKE_SOURCE_DIR}/tools/core/formats/*.py)
 	set(SONIC_ASSETS_PACK ${SONIC_BIN_DIR}/segasonic.assets)
 	add_custom_command(OUTPUT ${SONIC_ASSETS_PACK}
 		COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/extract_assets.py ${SONIC_ROM}
 		COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/make_pack.py ${SONIC_ASSETS_PACK}
 		DEPENDS ${SONIC_ROM_FILES} ${SONIC_ASSET_FILES} ${SONIC_FORMAT_TOOLS} ${CMAKE_SOURCE_DIR}/assets.json
+			${CMAKE_SOURCE_DIR}/tools/fm_samples.py ${CMAKE_SOURCE_DIR}/tools/fm_designs.json
 			${CMAKE_SOURCE_DIR}/extract_assets.py ${CMAKE_SOURCE_DIR}/tools/make_pack.py
-			${CMAKE_SOURCE_DIR}/tools/sonic_rom.py ${CMAKE_SOURCE_DIR}/tools/asset_formats.py
-			${CMAKE_SOURCE_DIR}/tools/data_formats.py
+			${CMAKE_SOURCE_DIR}/data_links.txt ${CMAKE_SOURCE_DIR}/symbols.txt
+			${CMAKE_SOURCE_DIR}/tools/sonic_rom.py ${CMAKE_SOURCE_DIR}/tools/core/asset_formats.py
+			${CMAKE_SOURCE_DIR}/tools/core/data_formats.py
 		COMMENT "Taking the assets out of the ROM set and packing them for the game")
 	add_custom_target(sonic_assets ALL DEPENDS ${SONIC_ASSETS_PACK})
 	add_dependencies(sonic_data sonic_assets)
@@ -152,59 +156,83 @@ if(NOT (NINTENDO_SWITCH OR CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch") AND NOT 
 	segasonic_windows_resource(segasonic_apk_maker "SegaSonic APK.exe" "SegaSonic APK: Android's APK of SegaSonic" OFF)
 endif()
 
-# The translation scaffold the decompiler grew from: the V60 runtime plus the C tools/recompile.py writes
-# from the user's ROM into build/generated, instruction by instruction (for comparisons only)
-option(SEGASONIC_SCAFFOLD "Build the V60 translation scaffold (sonic_headless)" OFF)
-file(GLOB SONIC_GENERATED CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/build/generated/*.c)
-if(SEGASONIC_SCAFFOLD AND SONIC_GENERATED)
-	add_library(sonic_program STATIC runtime/src/v60.c ${SONIC_GENERATED})
-	target_include_directories(sonic_program PUBLIC runtime/include build/generated)
-	target_link_libraries(sonic_program PUBLIC s32runtime)
-	if(MSVC)
-		target_compile_options(sonic_program PRIVATE /bigobj)
-	endif()
-
-	add_executable(sonic_headless ports/headless/main.c)
-	target_compile_definitions(sonic_headless PRIVATE SEGASONIC_SCAFFOLD)
-	target_link_libraries(sonic_headless PRIVATE sonic_program sonic_data)
-elseif(SEGASONIC_SCAFFOLD)
-	message(STATUS "No generated program yet: run tools/recompile.py to build the scaffold")
-endif()
-
-# The game: its runtime plus its C, src/ (tools/decompile.py writes it; SONIC_DECOMPILED_DIR picks another
-# copy, such as one written with --trace for debugging)
-set(SONIC_DECOMPILED_DIR ${CMAKE_SOURCE_DIR}/src CACHE PATH "The game's C (tools/decompile.py)")
+# The game: its runtime plus its C, src/
+set(SONIC_DECOMPILED_DIR ${CMAKE_SOURCE_DIR}/src CACHE PATH "The game's C")
 file(GLOB_RECURSE SONIC_DECOMPILED CONFIGURE_DEPENDS ${SONIC_DECOMPILED_DIR}/*.c)
 if(SONIC_DECOMPILED)
-	add_library(sonic_game STATIC runtime/src/game.c runtime/src/sound_cpu.c ${SONIC_DECOMPILED})
-	target_include_directories(sonic_game PUBLIC runtime/include ${SONIC_DECOMPILED_DIR} ${SONIC_DECOMPILED_DIR}/sound)
-	target_link_libraries(sonic_game PUBLIC s32runtime)
+	set(SONIC_RUNTIME runtime/src/game.c runtime/src/restart.c runtime/src/clock.c runtime/src/cabinet.c runtime/src/saved.c
+		runtime/src/tables.c runtime/src/video_layer_native.c runtime/src/video_lists.c runtime/src/video_draw.c
+		runtime/src/picture_workers.c
+		runtime/src/sound_data.c runtime/src/sound_events_log.c runtime/src/sound_program_data.c
+		runtime/src/sound_schedule.c runtime/src/sound_layer.c runtime/src/sampler.c)
+	# (/O1 for the game's C: with /O2, MSVC 14.50 unrolls init_sprite_hardware's loop with float sums over registers
+	# nothing loads in place of the step of its place, and its four writes fall on one register; tools/check_float.py
+	# finds any such sum in the objects, as the game's C has no float)
+	set(SONIC_GAME_FLAGS "")
 	if(MSVC)
-		target_compile_options(sonic_game PRIVATE /bigobj)
-	else()
-		# variables are typed lvalues over the work RAM bytes (game/support.h)
-		target_compile_options(sonic_game PRIVATE -fno-strict-aliasing)
+		list(APPEND SONIC_GAME_FLAGS $<$<CONFIG:Release>:/O1>)
+		# (a number kept in a narrower variable, a minus on an unsigned one: the original's arithmetic, meant)
+		list(APPEND SONIC_GAME_FLAGS /wd4244 /wd4267 /wd4146)
+	endif()
+	set_source_files_properties(${SONIC_DECOMPILED} PROPERTIES COMPILE_OPTIONS "${SONIC_GAME_FLAGS}")
+
+	# What the arcade game and the console one share: the runtime and the game's C, how they are compiled and what
+	# they link
+	function(sonic_game_library name)
+		add_library(${name} STATIC ${SONIC_RUNTIME} ${SONIC_DECOMPILED} ${ARGN})
+		target_include_directories(${name} PUBLIC runtime/include ${SONIC_DECOMPILED_DIR} ${SONIC_DECOMPILED_DIR}/sound)
+		target_link_libraries(${name} PUBLIC sonic_data)
+		# (the picture's rows on several threads, picture_workers.c: POSIX threads but on Windows and the Switch)
+		if(NOT WIN32 AND NOT (NINTENDO_SWITCH OR CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch"))
+			find_package(Threads REQUIRED)
+			target_link_libraries(${name} PUBLIC Threads::Threads)
+		endif()
+		if(UNIX AND NOT APPLE)
+			target_link_libraries(${name} PUBLIC m)    # (the C library's maths are apart there)
+		endif()
+		if(MSVC)
+			target_compile_options(${name} PRIVATE /bigobj)
+			# (the game asks which function an object runs: two of one body stay two)
+			target_link_options(${name} INTERFACE /OPT:NOICF)
+		else()
+			target_compile_options(${name} PRIVATE -fno-strict-aliasing)
+		endif()
+		if(TARGET sonic_data_map)
+			target_sources(${name} PRIVATE runtime/src/data_order.c ${SONIC_DATA_MAP})
+			target_compile_definitions(${name} PUBLIC SONIC_DATA_ORDER=1)
+			add_dependencies(${name} sonic_data_map)
+		endif()
+	endfunction()
+
+	# The program's data in the host's order (game/data_order.h), which a big-endian host needs: tools/data_order.py
+	# writes the map of its values from the assets and the C
+	if(CMAKE_C_BYTE_ORDER STREQUAL "BIG_ENDIAN")
+		if(NOT TARGET sonic_assets)
+			message(FATAL_ERROR "The data's map needs a ROM set (SONIC_ROM) and Python")
+		endif()
+		set(SONIC_DATA_MAP ${CMAKE_BINARY_DIR}/generated/data_order_map.c)
+		add_custom_command(OUTPUT ${SONIC_DATA_MAP}
+			COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/data_order.py --map ${SONIC_DATA_MAP}
+				--src ${SONIC_DECOMPILED_DIR}
+			DEPENDS ${SONIC_ASSETS_PACK} ${CMAKE_SOURCE_DIR}/tools/data_order.py ${SONIC_DECOMPILED_DIR}/ram.h
+				${SONIC_DECOMPILED}
+			COMMENT "Mapping the values of the program's data")
+		add_custom_target(sonic_data_map DEPENDS ${SONIC_DATA_MAP})
+		add_dependencies(sonic_data_map sonic_assets)
 	endif()
 
-	# a development aid: every mem_read and mem_write of the game's C counted by its line
-	# (sonic_game_headless --memory-census FILE; runtime/src/memory_census.c)
-	option(SONIC_MEMORY_CENSUS "Count the game's memory accesses by line of C" OFF)
-	if(SONIC_MEMORY_CENSUS)
-		target_compile_definitions(sonic_game PUBLIC S32_MEMORY_CENSUS)
-	endif()
-
-	add_executable(sonic_game_headless ports/headless/main.c)
+	sonic_game_library(sonic_game)
+	set(SONIC_HEADLESS ports/headless/main.c ports/headless/script.c ports/headless/state/state_notes.c
+		ports/headless/state/state_places.c ports/headless/state/state_table.c)
+	add_executable(sonic_game_headless ${SONIC_HEADLESS})
 	target_link_libraries(sonic_game_headless PRIVATE sonic_game sonic_data)
 
 	# The console build: the same game with the console's own versions of the functions console/replaced.txt
 	# lists (console/*.c), in SegaSonic.exe
 	file(GLOB SONIC_CONSOLE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/console/*.c)
-	add_library(sonic_game_console STATIC runtime/src/game.c runtime/src/sound_cpu.c ${SONIC_DECOMPILED}
-		${SONIC_CONSOLE_SOURCES})
-	target_include_directories(sonic_game_console PUBLIC runtime/include ${SONIC_DECOMPILED_DIR}
-		${SONIC_DECOMPILED_DIR}/sound console)
+	sonic_game_library(sonic_game_console ${SONIC_CONSOLE_SOURCES})
+	target_include_directories(sonic_game_console PUBLIC console)
 	target_compile_definitions(sonic_game_console PUBLIC SEGASONIC_CONSOLE SEGASONIC_VERSION="${PROJECT_VERSION}")
-	target_link_libraries(sonic_game_console PUBLIC s32runtime)
 	# MULTIPLAYER, the LAN game (console/lan.c): arcade-lan, a repository of its own (the submodule lan/, or
 	# ARCADE_LAN_DIR where it is), as TMNT's: without it the menu's MULTIPLAYER says NO NETWORK
 	set(ARCADE_LAN_DIR ${CMAKE_SOURCE_DIR}/lan CACHE PATH "arcade-lan's sources, for SegaSonic's LAN game")
@@ -218,13 +246,8 @@ if(SONIC_DECOMPILED)
 		target_link_libraries(sonic_game_console PUBLIC arcade_lan)
 		target_compile_definitions(sonic_game_console PUBLIC SEGASONIC_LAN)
 	endif()
-	add_executable(segasonic_console_headless ports/headless/main.c)
+	add_executable(segasonic_console_headless ${SONIC_HEADLESS} ports/headless/console_run.c)
 	target_link_libraries(segasonic_console_headless PRIVATE sonic_game_console sonic_data)
-	if(MSVC)
-		target_compile_options(sonic_game_console PRIVATE /bigobj)
-	else()
-		target_compile_options(sonic_game_console PRIVATE -fno-strict-aliasing)
-	endif()
 
 	# SDL_GameControllerDB (ports/sdl/controllerdb, zlib License): the community's mappings of game controllers,
 	# this platform's lines built into the games on the computers and Android (TMNT's players' report: an Nvidia
@@ -419,7 +442,7 @@ if(SONIC_DECOMPILED)
 			"their command lines alone")
 	endif()
 else()
-	message(STATUS "No game C in ${SONIC_DECOMPILED_DIR}: run tools/decompile.py")
+	message(STATUS "No game C in ${SONIC_DECOMPILED_DIR}")
 endif()
 
 # Development tools built on MAME's V60 code; never linked into the game
@@ -438,9 +461,16 @@ if(SEGASONIC_REFERENCE_TOOLS)
 	)
 	target_include_directories(oracle_z80 PRIVATE tools/reference/stub tools/reference/mame/z80)
 
+	# The System 32 board as a model: what the reference runs the original program on. No part of the game
+	add_library(s32board STATIC tools/board/machine.c tools/board/io.c tools/board/sound.c ports/headless/script.c)
+	target_include_directories(s32board PUBLIC tools/board/include tools/board runtime/include ports/headless)
+	if(UNIX AND NOT APPLE)
+		target_link_libraries(s32board PUBLIC m)
+	endif()
+
 	# MAME's System 32 video drawing the board model's frames: the frames the game's video has to match
 	add_library(s32video_reference STATIC tools/reference/video/s32video.cpp)
-	target_include_directories(s32video_reference PUBLIC tools/reference/video PRIVATE runtime/include)
+	target_include_directories(s32video_reference PUBLIC tools/reference/video PRIVATE tools/board/include runtime/include)
 	if(MSVC)
 		target_compile_options(s32video_reference PRIVATE /wd4244 /wd4267 /wd4100 /wd4146)
 	endif()
@@ -462,7 +492,7 @@ if(SEGASONIC_REFERENCE_TOOLS)
 		${SONIC_Z80_STEPS}
 	)
 	target_include_directories(s32sound_reference PUBLIC tools/reference/sound
-		PRIVATE tools/reference/ymfm runtime/include ${CMAKE_BINARY_DIR}/generated)
+		PRIVATE tools/reference/ymfm tools/board/include runtime/include ${CMAKE_BINARY_DIR}/generated)
 	if(MSVC)
 		target_compile_options(s32sound_reference PRIVATE /bigobj /wd4244 /wd4267 /wd4100 /wd4146 /wd4127)
 	endif()
@@ -473,23 +503,23 @@ if(SEGASONIC_REFERENCE_TOOLS)
 		tools/reference/mame/v60d.cpp
 	)
 	target_include_directories(s32ref PRIVATE tools/reference/stub tools/reference/mame)
-	target_link_libraries(s32ref PRIVATE s32runtime sonic_data s32video_reference s32sound_reference)
+	target_link_libraries(s32ref PRIVATE s32board sonic_data s32video_reference s32sound_reference)
 	if(MSVC)
 		# MAME's core marks error handlers [[noreturn]] even though they return uint32_t
 		target_compile_options(s32ref PRIVATE /wd4646 /wd4244)
 	endif()
 
-	# The game's YM3438 and RF5C68 against ymfm's and MAME's, sample for sample, over s32ref's chip write
-	# logs and synthetic sequences; the game's C is compiled in directly
+	# The YM3438 and RF5C68 in C (tools/sound_reference) against ymfm's and MAME's, sample for sample, over s32ref's chip write
+	# logs and synthetic sequences
 	add_executable(chipcheck
 		tools/reference/sound/chipcheck.cpp
-		runtime/src/ym3438.c
-		runtime/src/rf5c68.c
+		tools/sound_reference/ym3438.c
+		tools/sound_reference/rf5c68.c
 		tools/reference/ymfm/ymfm_opn.cpp
 		tools/reference/ymfm/ymfm_adpcm.cpp
 		tools/reference/ymfm/ymfm_ssg.cpp
 	)
-	target_include_directories(chipcheck PRIVATE tools/reference/sound tools/reference/ymfm runtime/include)
+	target_include_directories(chipcheck PRIVATE tools/reference/sound tools/reference/ymfm tools/board/include runtime/include)
 	if(MSVC)
 		target_compile_options(chipcheck PRIVATE /wd4244 /wd4267 /wd4100 /wd4146 /wd4127)
 	endif()

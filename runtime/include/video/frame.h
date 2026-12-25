@@ -4,13 +4,17 @@
  *                 hardware, runtime/src/video_draw.c draws them pixel by pixel
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    25-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
  *    Cells, text characters, bitmap pixels and colours are read from video_state (video/native.h) by the indices
  *    given here; tiles and sprites' graphics from the assets by number and address. Behavior as
  *    MAME's sega/segas32_v.cpp.
+ *
+ *    A port's wider picture (picture_set_wide) is a frame whose columns start 'side' before the original's: the lists of
+ *    the planes and the bitmap are by the frame's columns, the sprites' by the original's (theirs go out before it is
+ *    known how wide the frame will be), so a sprite's column in the frame is its own plus 'side'.
  */
 #ifndef VIDEO_FRAME_H
 #define VIDEO_FRAME_H
@@ -83,7 +87,7 @@ struct video_bitmap_list
 {
 	bool drawn;
 	bool bits8;
-	int x_scroll;
+	int x_scroll;               /* added to the frame's column, and wrapped at 512 */
 	int color;                  /* added to a pixel */
 	uint32_t row[PICTURE_HEIGHT];   /* the row's first byte (8 bits a pixel) or word (4) of the tile memory */
 	struct video_runs runs;
@@ -119,6 +123,7 @@ struct video_mix_list
 struct video_frame
 {
 	int width;                  /* 320 or 416 */
+	int side;                   /* columns before the original's picture: PICTURE_WIDE_SIDE in a port's wider one, or 0 */
 	struct video_plane_list plane[4];
 	bool text_drawn;
 	bool text_flip;
@@ -158,6 +163,9 @@ struct video_sprite_draw
 };
 
 typedef void (*video_sprite_sink)(const struct video_sprite_draw *sprite, void *context);
+
+/* the wider picture is on (picture_set_wide sets it) */
+extern bool video_frame_wide;
 
 /* the layers and the mixer of the frame the state makes now */
 void video_frame_list(struct video_frame *frame);

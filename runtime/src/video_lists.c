@@ -4,19 +4,25 @@
  *                 blending and sprites, no pixels
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    25-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
  *    Behavior as MAME's sega/segas32_v.cpp (Aaron Giles), pixel for pixel.
  *    MAME's terms are in tools/reference/mame/LICENSE.
+ *
+ *    What is visible is an area in the original's columns: 0 to 319 or to 415, and -48 to 367 in a port's wider
+ *    picture, whose lists are then by the frame's columns (video/frame.h).
  */
 #include "video/frame.h"
 #include "video/native.h"
+#include "video/port_picture.h"
 
 #include <string.h>
 
 #define HEIGHT  PICTURE_HEIGHT
+
+bool video_frame_wide;
 
 static bool bit(uint32_t value, int number)
 {
@@ -43,6 +49,26 @@ static void clip_area(struct video_area *target, const struct video_area *bounds
 
 /* ---- windows ---- */
 
+/* A window as wide as the original's picture is as wide as the port's wider one (in the original's picture it has
+   that already) */
+static void widen_window(const struct video_area *visible, struct video_area *window)
+{
+	if (window->left <= 0 && window->right >= visible->left + visible->right + 1)
+	{
+		if (window->left > visible->left)
+			window->left = visible->left;
+		if (window->right < visible->right + 1)
+			window->right = visible->right + 1;
+	}
+}
+
+/* The screen's flip turns the columns about the original's picture, which is in the middle of what is visible */
+static void flip_columns(const struct video_area *visible, struct video_area *window, int left, int right)
+{
+	window->left = visible->left + visible->right + 1 - right;
+	window->right = visible->left + visible->right + 1 - left;
+}
+
 /* Window 0-4, with one past its right and bottom edges */
 static void window_of(int number, const struct video_area *visible, struct video_area *window)
 {
@@ -61,11 +87,11 @@ static void window_of(int number, const struct video_area *visible, struct video
 	}
 	else
 	{
-		window->left = visible->right + 1 - right;
-		window->right = visible->right + 1 - left;
+		flip_columns(visible, window, left, right);
 		window->top = visible->bottom + 1 - bottom;
 		window->bottom = visible->bottom + 1 - top;
 	}
+	widen_window(visible, window);
 }
 
 static void sort_by_left(const struct video_area *windows, int *order)
@@ -84,32 +110,33 @@ static void sort_by_left(const struct video_area *windows, int *order)
 	}
 }
 
-/* The list for a set of windows: taken from left to right, a window that starts inside the last run
-   stretches it */
+/* The list for a set of windows, by the frame's columns: taken from left to right, a window that starts inside the
+   last run stretches it */
 static void merge_windows(uint16_t *list, const struct video_area *windows, const int *order, int set,
 	const struct video_area *edges)
 {
 	uint16_t *end = list;
 
-	*end++ = (uint16_t)edges->left;
+	*end++ = 0;
 	for (int index = 0; index < 5; index++)
 	{
-		const struct video_area *window = &windows[order[index]];
+		const int left = windows[order[index]].left - edges->left;
+		const int right = windows[order[index]].right - edges->left;
 
 		if (!bit((uint32_t)set, order[index]))
 			continue;
-		if (end != list + 1 && window->left <= end[-1])
+		if (end != list + 1 && left <= end[-1])
 		{
-			if (window->right > end[-1])
-				end[-1] = (uint16_t)window->right;
+			if (right > end[-1])
+				end[-1] = (uint16_t)right;
 		}
 		else
 		{
-			*end++ = (uint16_t)window->left;
-			*end++ = (uint16_t)window->right;
+			*end++ = (uint16_t)left;
+			*end++ = (uint16_t)right;
 		}
 	}
-	*end = (uint16_t)edges->right;
+	*end = (uint16_t)(edges->right - edges->left);
 }
 
 /* Windows 2 and 3 can take their columns from the line table instead, row by row (0xFFFF: none) */
@@ -127,10 +154,8 @@ static void line_window(int number, int line, const struct video_area *visible, 
 		window->right = (right & 0x1ff) + 1;
 	}
 	else
-	{
-		window->left = visible->right + 1 - ((right & 0x1ff) + 1);
-		window->right = visible->right + 1 - (left & 0x1ff);
-	}
+		flip_columns(visible, window, left & 0x1ff, (right & 0x1ff) + 1);
+	widen_window(visible, window);
 	clip_area(window, edges);
 	if (window->left >= window->right)
 		*crossing &= ~(1 << number);
@@ -148,8 +173,7 @@ static void find_runs(const struct video_area *visible, bool enabled, bool outsi
 	int order[5];
 
 	memset(runs, 0, sizeof(*runs));
-	runs->lists[0][0] = (uint16_t)edges.left;
-	runs->lists[0][1] = (uint16_t)edges.right;
+	runs->lists[0][1] = (uint16_t)(edges.right - edges.left);
 	runs->first_drawn = true;
 	if (!enabled)
 		return;
@@ -247,7 +271,7 @@ static void list_zoomed(int number, const struct video_area *visible, struct vid
 	}
 	if (flip_x)
 	{
-		x_start += (uint32_t)(visible->right - 2 * visible->left) * x_step;
+		x_start += (uint32_t)(visible->right - visible->left) * x_step;
 		x_step = 0u - x_step;
 	}
 	out->zoomed.x_start = x_start;
@@ -316,7 +340,7 @@ static void list_bitmap(const struct video_area *visible, struct video_bitmap_li
 	if (!out->drawn)
 		return;
 	out->bits8 = bits8;
-	out->x_scroll = video_state.settings.bitmap.scroll_x & 0x1ff;
+	out->x_scroll = (video_state.settings.bitmap.scroll_x & 0x1ff) + visible->left;
 	out->color = (video_state.settings.bitmap.palette << 4) & 0x1fff0 & ~((1 << (bits8 ? 8 : 4)) - 1);
 	find_runs(visible, layer->windowed, layer->outside, 0x10, &out->runs);
 	for (int y = visible->top; y <= visible->bottom; y++)
@@ -444,7 +468,9 @@ static void list_mix(const bool *drawn, struct video_mix_list *out)
 void video_frame_list(struct video_frame *frame)
 {
 	const struct video_settings *settings = &video_state.settings;
-	const struct video_area visible = { 0, (settings->wide ? 416 : 320) - 1, 0, HEIGHT - 1 };
+	/* (a frame the game draws 416 wide has no room at its sides) */
+	const int side = video_frame_wide && !settings->wide ? PICTURE_WIDE_SIDE : 0;
+	const struct video_area visible = { -side, (settings->wide ? 416 : 320) + side - 1, 0, HEIGHT - 1 };
 	bool drawn[VIDEO_MIX_LAYERS] = { false };
 
 	for (int number = 0; number < 4; number++)
@@ -467,7 +493,8 @@ void video_frame_list(struct video_frame *frame)
 	list_mix(drawn, &frame->mix);
 	frame->mix.sprites_flip_x = bit(video_state.sprites_shown.flip, 0);
 	frame->mix.sprites_flip_y = bit(video_state.sprites_shown.flip, 1);
-	frame->width = visible.right + 1;
+	frame->width = visible.right - visible.left + 1;
+	frame->side = side;
 }
 
 /* ---- sprites ---- */
@@ -590,7 +617,9 @@ static int list_sprite(uint32_t number, int x_offset, int y_offset, const struct
    one to draw in, bit 13 the one to leave alone), jump (and with bit 13, set the offset sprites can add), or end */
 void video_sprite_list_draws(uint32_t banks, video_sprite_sink sink, void *context)
 {
-	const struct video_area screen = { 0, video_state.sprites_shown.wide ? 415 : 319, 0, HEIGHT - 1 };
+	/* (in the wider picture, its sides too; the frame may still turn out to be one the game draws 416 wide) */
+	const int side = video_frame_wide ? PICTURE_WIDE_SIDE : 0;
+	const struct video_area screen = { -side, video_state.sprites_shown.wide ? 415 : 319 + side, 0, HEIGHT - 1 };
 	struct video_area inside = screen;
 	struct video_area outside = { 0, -1, 0, -1 };
 	int x_offset = 0;
@@ -615,6 +644,13 @@ void video_sprite_list_draws(uint32_t banks, video_sprite_sink sink, void *conte
 					inside.right = sign_extend(entry->word[3], 12);
 					inside.top = sign_extend(command, 12);
 					inside.bottom = sign_extend(entry->word[1], 12);
+					/* a clip as wide as the original's picture is as wide as the port's */
+					if (side != 0 && inside.left <= 0 && inside.right >= 319)
+					{
+						inside.left = screen.left;
+						if (!video_state.sprites_shown.wide)
+							inside.right = screen.right;
+					}
 					clip_area(&inside, &screen);
 				}
 				if (bit(command, 13))

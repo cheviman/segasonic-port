@@ -971,6 +971,8 @@ static const char name_letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-";
 #define LAN_NAME_ROW        12u     /* NAME's letters, and CODE's */
 #define LAN_CODE_ROW        6u      /* the room's code, over its devices */
 #define LAN_HINT_ROW        18u
+#define LAN_SAME_ROW        22u     /* JOIN with no room found in LAN_LOOKED frames: what to look at */
+#define LAN_LOOKED          300u
 #define LAN_START_ROW       18u     /* the room's START (or THE HOST STARTS), */
 #define LAN_LEAVE_ROW       20u     /* its LEAVE, */
 #define LAN_ROOM_PROBLEM    24u     /* and what went wrong */
@@ -988,6 +990,7 @@ static char code_edit[CONSOLE_LAN_CODE_LENGTH + 1];    /* CODE: the code being w
 static int code_at;
 static int code_room;         /* and JOIN's line of its room */
 static uint32_t lan_blink;
+static uint32_t lan_looked;    /* frames JOIN has looked for rooms and found none */
 static int lan_rest;          /* frames the page a game ended on takes no controls yet (LAN_REST) */
 
 static void erase_lan_page(void)
@@ -1053,6 +1056,7 @@ static void host_or_join(int item)
 		return;
 	}
 	console_lan_search();
+	lan_looked = 0u;
 	show_lan_page(console_lan_searching() ? LAN_ROOMS : LAN_MAIN, console_lan_searching() ? 0 : LAN_JOIN);
 }
 
@@ -1268,6 +1272,15 @@ static void rooms_page(int step)
 	erase_line(LAN_PROBLEM_ROW);
 	if (rooms == 0 && (lan_blink & 32u) == 0u)
 		write_centered(LAN_PROBLEM_ROW, "LOOKING FOR ROOMS", MENU_TEXT);
+	/* (another version's room is not heard at all, v1.5.0's from 2.0 among them: nothing else would say why) */
+	lan_looked = rooms == 0 ? lan_looked + 1u : 0u;
+	erase_line(LAN_SAME_ROW);
+	erase_line(LAN_SAME_ROW + 2u);
+	if (lan_looked > LAN_LOOKED)
+	{
+		write_centered(LAN_SAME_ROW, "THE SAME NETWORK AND THE SAME", MENU_TEXT);
+		write_centered(LAN_SAME_ROW + 2u, "VERSION ON EVERY DEVICE", MENU_TEXT);
+	}
 	if ((actions & ACTION_BIT(ACTION_BACK)) != 0u || (picked() && lan_choice >= rooms))
 	{
 		console_lan_leave();

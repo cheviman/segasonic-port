@@ -91,6 +91,9 @@ static bool mouse_click_taken;      /* that click, until its buttons are let go 
 #ifndef SEGASONIC_SDL2_LAYER
 #include <SDL3/SDL_main.h> /* (the program's start as each platform has it: WinMain, Android's activity) */
 #endif
+#ifdef SEGASONIC_WINDOW_TEST
+#include "window_test.h"
+#endif
 #ifndef SEGASONIC_HANDHELD
 #include "mice.h"
 #define SEPARATE_MICE 1    /* (each mouse SDL tells apart is a player's trackball: mice.h) */
@@ -660,6 +663,9 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 #endif
 #ifdef SEGASONIC_CONSOLE
 	picture_shown = shown;    /* (the pause's choices under a finger or the mouse: pause_item_at) */
+#endif
+#ifdef SEGASONIC_WINDOW_TEST
+	window_test_present(renderer);
 #endif
 	if (!game_frame || !frame_behind())
 		SDL_RenderPresent(renderer);
@@ -1737,6 +1743,9 @@ static void wait_for_frame(void)
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
 	uint64_t now = SDL_GetPerformanceCounter();
 
+#ifdef SEGASONIC_WINDOW_TEST
+	window_test_frame(window);
+#endif
 	next_frame += frequency / S32_FRAME_RATE;
 	if (now > next_frame + frequency / 4)
 		next_frame = now;    /* far behind (the window was moved, the machine was busy): start over */
@@ -2420,6 +2429,9 @@ int main(int argc, char **argv)
 #endif
 #ifdef SEGASONIC_TOUCH_TEST
 	SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");    /* (a computer's check of the touch controls: the mouse a finger) */
+#endif
+#ifdef SEGASONIC_WINDOW_TEST
+	window_test_hints();
 #endif
 	add_mappings();
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))

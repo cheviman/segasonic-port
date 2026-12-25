@@ -4,20 +4,22 @@
  *                 picture and of the sound of every frame
  *    Version:     0.1.0
  *    Created:     11-10-2026
- *    Modified:    24-12-2026
+ *    Modified:    25-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
  *    Usage: sonic_game_headless [--frames N] [--script FILE] [--video-hashes FILE] [--video-dump N ... --video-dir DIR]
  *                               [--sound-hashes FILE] [--sound-events FILE] [--state-hashes FILE] [--state-send]
  *                               [--state-compare DIFFERENCE] [--state-leave-out FILE] [--state-dump FRAME FILE]
- *                               [--assets FILE] [--extract ROM_SET]
+ *                               [--wide] [--assets FILE] [--extract ROM_SET]
  *    The game's data is its assets pack (game/data.h): --assets, or segasonic.assets beside the executable.
  *    --extract first writes that pack from the player's ROM set (a .zip or a folder), as the first run does
  *    (runtime/src/extract.c). --video-hashes and --video-dump draw every frame (video/picture.h): the hash of each, and
  *    frames as BMP. --sound-hashes runs the sound program too, and hashes its samples of each frame. --sound-events
  *    logs what the sound program does (sound/events_log.h). The --state options are the game's state by its members' names
  *    (state/state_notes.h): a hash of each frame, two programs in step (one sends, the other compares), a frame as text.
+ *    --wide draws a port's wider picture (picture_set_wide). SEGASONIC_VIDEO_WORKERS=N in the environment draws the
+ *    picture's rows on N threads beside this one, as the ports do: the frames are the same, which the checks show.
  */
 #include "script.h"
 #include "state/state_notes.h"
@@ -30,6 +32,7 @@
 #include "sound/schedule.h"
 #include "video/native.h"
 #include "video/picture.h"
+#include "video/port_picture.h"
 
 #include <inttypes.h>
 #include <setjmp.h>
@@ -40,7 +43,7 @@
 #define USAGE "Usage: sonic_game_headless [--frames N] [--script FILE]" \
 	" [--video-hashes FILE] [--video-dump N ... --video-dir DIR]" \
 	" [--sound-hashes FILE] [--sound-events FILE] [--state-hashes FILE] [--state-send] [--state-compare DIFFERENCE] [--state-leave-out FILE] [--state-dump FRAME FILE] [--sprite-census FILE] [--tile-census FILE]" \
-	" [--assets FILE] [--extract ROM_SET]\n"
+	" [--wide] [--assets FILE] [--extract ROM_SET]\n"
 #define ASSETS_FILE "segasonic.assets"
 #define MAX_VIDEO_DUMPS 64
 #define CENSUS_SLOTS (1u << 20)
@@ -239,6 +242,7 @@ int main(int argc, char **argv)
 	const char *extract_source = NULL;
 	char beside[1024];
 	bool frames_given = false;
+	bool wide = false;
 
 	for (int index = 1; index < argc; index++)
 	{
@@ -279,6 +283,8 @@ int main(int argc, char **argv)
 			sprite_census_path = argv[++index];
 		else if (strcmp(argv[index], "--tile-census") == 0 && index + 1 < argc)
 			tile_census_path = argv[++index];
+		else if (strcmp(argv[index], "--wide") == 0)
+			wide = true;
 		else if (strcmp(argv[index], "--assets") == 0 && index + 1 < argc)
 			assets_path = argv[++index];
 		else if (strcmp(argv[index], "--extract") == 0 && index + 1 < argc)
@@ -334,7 +340,11 @@ int main(int argc, char **argv)
 	}
 	if (video_hashes_path || video_dump_count || sprite_census_path || tile_census_path)
 	{
+		const char *workers = getenv("SEGASONIC_VIDEO_WORKERS");
+
 		picture_init(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
+		picture_set_wide(wide);
+		picture_workers_start(workers ? atoi(workers) : 0);
 		if (video_hashes_path)
 			video_hashes = fopen(video_hashes_path, "w");
 	}

@@ -515,7 +515,9 @@ def _():
         playing = [name for name in names if run[name].saw("^playing")]
         run.expect(len(playing) == 3, f"three of the four play: {', '.join(playing) or 'none'}")
         out = [name for name in names if name not in playing]
-        run.expect(len(out) == 1 and run[out[0]].saw("ROOM FULL"),
+        # (ROOM FULL when it got in before its list knew of the third; later, the list says 3 OF 3 and does not let it in)
+        run.expect(len(out) == 1 and (run[out[0]].saw("ROOM FULL")
+                                      or not run[out[0]].saw("in room") and run[out[0]].saw("3 OF 3")),
                    f"the other is told ({', '.join(name + ': ' + run[name].last for name in out)})")
         for name in playing[1:]:
             run.same(playing[0], name, 500)

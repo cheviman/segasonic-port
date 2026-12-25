@@ -128,6 +128,16 @@ Done 07-11-2026 (v1.4.0):
   controllers and the first presses in the log; the touch controls' size with a top in inches and their
   labels inside their buttons; Android's back goes on from the pause.
 
+2.0, MULTIPLAYER (25-12-2026; what OutRunners' LAN learned, and lan_check.py's cases):
+- arcade-lan 0.5.1 (protocol 3: v1.5.0's devices and these do not see each other's rooms). ROOM CODE, as OutRunners'.
+- A room takes three devices (a fourth is told ROOM FULL), its START every one of them heard, and only devices with the
+  host's game data (data_hash in lan.c: a byte of it in the JOIN, whole in the START).
+- Out of step, every device says so; a guest says WAITING FOR its host too; the page a game ends on takes no controls
+  until the hands are off them, so what went wrong stays on it.
+- Not tried between two devices over Wi-Fi; Android's multicast lock compiled, not run on a phone.
+- Left: a game over a link slower than its 3 frames of delay (some 50 ms there and back) runs slower than 60 frames a
+  second, the same on every device: the delay is arcade-lan's, fixed.
+
 Next (in this order unless Sebas says otherwise):
 1. Done (25 October): macOS played on a Mac, the release's segasonic-macos-universal (unsigned: right click
    → Open, or Open Anyway): Sebas approved it.

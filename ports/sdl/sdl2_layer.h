@@ -140,6 +140,18 @@ static inline bool layer_fill_rects(SDL_Renderer *renderer, const SDL_FRect *rec
 }
 #define SDL_RenderFillRects(renderer, rects, count)  layer_fill_rects(renderer, rects, count)
 
+static inline bool layer_texture_size(SDL_Texture *texture, float *width, float *height)
+{
+	int w = 0, h = 0;
+
+	if (SDL_QueryTexture(texture, NULL, NULL, &w, &h) != 0)
+		return false;
+	*width = (float)w;
+	*height = (float)h;
+	return true;
+}
+#define SDL_GetTextureSize(texture, width, height)  layer_texture_size(texture, width, height)
+
 #define SDL_LockTexture(texture, rect, pixels, pitch)  (SDL_LockTexture(texture, rect, pixels, pitch) == 0)
 
 /* ---- the screen and the window's icon (segasonic: the window's scale, the console's icon) ---- */

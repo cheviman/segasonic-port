@@ -34,7 +34,7 @@ set_target_properties(SDL2_device PROPERTIES OUTPUT_NAME SDL2-2.0 SUFFIX ".so.0"
 target_link_options(SDL2_device PRIVATE -Wl,-soname,libSDL2-2.0.so.0)
 
 set(SONIC_ANBERNIC_OUT ${CMAKE_BINARY_DIR}/PORTS)
-add_executable(SegaSonic ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c)
+add_executable(SegaSonic ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/pixels.c)
 target_include_directories(SegaSonic PRIVATE ${SEGASONIC_SDL2_INCLUDE})
 target_link_libraries(SegaSonic PRIVATE sonic_game_console sonic_data SDL2_device m)
 target_compile_definitions(SegaSonic PRIVATE SEGASONIC_SDL2_LAYER)

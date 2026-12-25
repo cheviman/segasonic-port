@@ -1,0 +1,40 @@
+/**
+ *    Name:        window_test.h
+ *    Description: the window driven by a script, for its checks (tools/check_window.py): a game controller that is not
+ *                 there, the window's size, and what it shows read back
+ *    Version:     0.1.0
+ *    Created:     25-12-2026
+ *    Modified:    25-12-2026
+ *    Author:      Sebastian Toyos
+ *
+ *    license:BSD-3-Clause
+ *    Only in a build with SEGASONIC_WINDOW_TEST (a computer's check, no player's): there main.c calls these. The
+ *    environment's SEGASONIC_WINDOW_SCRIPT names the script: a line a thing to do, its frame first (the frames the
+ *    window waited for, those of the pause too), in order:
+ *      FRAME press a | FRAME release a     a button of player 1's game controller, by SDL's name of it
+ *      FRAME axis lefttrigger 32767        an axis of it
+ *      FRAME size 1280 720                 the window's size, in pixels
+ *      FRAME full yes | full no            full screen
+ *      FRAME minimise | FRAME restore
+ *      FRAME finger down 1 0.2 0.8         a finger (down, move, up, cancel), its number and its place, 0 to 1
+ *      FRAME capture NAME.bmp              the window's next picture, whole, as the renderer has it
+ *      FRAME note TEXT                     a line in the log, with the time
+ *      FRAME quit
+ */
+#ifndef SEGASONIC_SDL_WINDOW_TEST_H
+#define SEGASONIC_SDL_WINDOW_TEST_H
+
+#include "port_sdl.h"
+
+#include <stdint.h>
+
+/* Before SDL starts: the game controller's hints */
+void window_test_hints(void);
+
+/* Each frame's wait: what the script has for it */
+void window_test_frame(SDL_Window *window);
+
+/* Before SDL_RenderPresent: the captures asked for */
+void window_test_present(SDL_Renderer *renderer);
+
+#endif

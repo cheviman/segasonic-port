@@ -25,9 +25,13 @@ typedef struct port_settings
 	double stick_dead_zone;   /* the stick's travel, in percent, that rolls nothing (issue 5: a stick's drift) */
 	double window_scale;      /* the window, in times the game's picture */
 	bool full_screen;
-	bool smooth;              /* smooth pixels (sharp bilinear), or sharp ones */
-	bool bilinear;            /* plain bilinear pixels, softer (over smooth) */
-	bool crt;                 /* a CRT's look over smooth pixels (over both) */
+	int pixels;               /* the picture's pixels: PIXELS_* (pixels.h) */
+	double crt_soft_scanlines;     /* CRT SOFT's look and CRT ARCADE's tube, each 0 to 100 (pixels_set_looks) */
+	double crt_soft_mask;
+	double crt_soft_vignette;
+	double crt_arcade_curve;
+	double crt_arcade_mask;
+	double crt_arcade_glow;
 	int wide;                 /* the console's wider picture: 0 off, 1 16:9, 2 16:10 (CONSOLE_WIDE_*) */
 	bool vsync;               /* each frame shown at the screen's refresh */
 	bool integer_scale;       /* the picture a whole number of times its pixels */

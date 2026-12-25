@@ -24,13 +24,13 @@
  *    in the APK's assets, what it writes goes to the app's own folder and the touch screen has its
  *    controls (touch.c), the picture as the screen's shape asks (follow_screen).
  *
- *    The game (src/) and the board (runtime/) run as they are: this file only wraps them. Where the board
- *    has its hooks, the port does its part: when VBLANK starts the video draws the frame and the port puts
- *    it on the screen; when the board reads the controls the port hands it the keyboard, the mouse and the
- *    game controllers; when the game finishes a frame the port takes the frame's samples, mixes them to
- *    48 kHz and queues them, and waits for the frame's time (60 a second) to pass. The EEPROM (the game's
- *    settings, bookkeeping) is kept in sonic.eeprom; the window's own settings (mouse, keys, picture,
- *    volume) in sonic.ini (settings.c), which the game reads again whenever it is saved.
+ *    The game (src/) and what it runs on (runtime/) run as they are: this file only wraps them (game/port.h). Where
+ *    the game calls its hooks, the port does its part: when a frame is shown it draws it and puts it on the
+ *    screen; when the game reads the controls the port hands it the keyboard, the mouse and the game
+ *    controllers; when the game finishes a frame the port takes the frame's sound, queues it, and waits for the
+ *    frame's time (60 a second) to pass. What the cabinet kept (the settings, the bookkeeping and the ranking)
+ *    is kept in sonic.eeprom; the window's own settings (mouse, keys, picture, volume) in sonic.ini (settings.c),
+ *    which the game reads again whenever it is saved.
  *
  *    Controls (player 1; MAME's keys where it has them):
  *      mouse, or the arrow keys       trackball (the mouse's ball rolls on when the mouse stops;
@@ -49,14 +49,15 @@
  *    Game controllers, one per player: the left stick is the trackball, A the button, Start the start,
  *    Back a coin.
  */
-#include "s32/machine.h"
-#include "s32/program.h"
-#include "s32/video.h"
-#include "s32/workers.h"
 #include "game/data.h"
 #include "game/extract.h"
+#include "game/port.h"
 #include "first_run.h"
-#include "sound/chips.h"
+#include "sound/layer.h"
+#include "sound/sampler.h"
+#include "sound/schedule.h"
+#include "video/picture.h"
+#include "video/port_picture.h"
 
 #include "settings.h"
 #ifdef SEGASONIC_TOUCH
@@ -75,8 +76,8 @@
 #define MAPPINGS_FILE "gamecontrollerdb.txt"    /* more game controllers for SDL (SDL_GameControllerDB's) */
 
 #ifdef SEGASONIC_CONSOLE
-static bool lan_restart_wanted;     /* program_run was left for a LAN game's start or end (console_lan_reset_wanted) */
-static bool menu_restart_wanted;    /* program_run was left for the pause's EXIT: the main menu (restart) */
+static bool lan_restart_wanted;     /* game_run was left for a LAN game's start or end (console_lan_reset_wanted) */
+static bool menu_restart_wanted;    /* game_run was left for the pause's EXIT: the main menu (restart) */
 static bool pause_requested;
 static bool bound_now;              /* CONTROLS took a key or button this frame */
 static void run_pause(void);
@@ -91,6 +92,10 @@ static bool mouse_click_taken;      /* that click, until its buttons are let go 
 #ifndef SEGASONIC_SDL2_LAYER
 #include <SDL3/SDL_main.h> /* (the program's start as each platform has it: WinMain, Android's activity) */
 #endif
+#ifdef SEGASONIC_WINDOW_TEST
+#include "window_test.h"
+#endif
+#include "pixels.h"
 #ifndef SEGASONIC_HANDHELD
 #include "mice.h"
 #define SEPARATE_MICE 1    /* (each mouse SDL tells apart is a player's trackball: mice.h) */
@@ -125,19 +130,15 @@ static void save_handheld_settings(void);
 #include <string.h>
 
 #define PLAYERS            3
-#define OUTPUT_RATE        48000
+#define GAME_FRAME_RATE    60         /* frames a second (game/port.h) */
+#define SOUND_RATE         ((int)(SAMPLER_RATE + 0.5))    /* the game's, 32552 a second: SDL takes it to the device's */
 #define QUEUE_FRAMES_MAX   6          /* audio queued beyond this many frames is dropped */
 #define ASSETS_FILE        "segasonic.assets"    /* the game's assets pack (tools/make_pack.py) */
-
-static const double FM_RATE = S32_SOUND_CLOCK / 144.0;
-static const double PCM_RATE = S32_PCM_CLOCK / 384.0;
 
 static jmp_buf finished;
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
-static SDL_Texture *scaled;           /* smooth pixels: the picture a whole number of times its size */
-static int scaled_times;
 static SDL_AudioStream *audio;    /* the frames' sound on its way to the default device (SDL converts it) */
 static SDL_Gamepad *controllers[PLAYERS];
 static double mouse_rest[PLAYERS][2];    /* the fractions of a count the mouse has moved and not handed on */
@@ -156,7 +157,7 @@ static uint64_t next_frame;           /* performance counter value the next fram
 static bool vsync_on;                 /* the renderer shows each frame at the screen's refresh (apply_vsync) */
 static double shown_scale;            /* the window's scale as it was last set */
 static int shown_width;               /* ... and its picture's width (picture_width) */
-static char eeprom_path[1024];
+static char saved_path[1024];
 
 /* What the controls say, gathered between frames */
 static struct
@@ -169,19 +170,6 @@ static struct
 	bool service;
 	bool test;
 } controls;
-
-/* A chip's samples on their way to the output rate: what is left of the last frame and where the next
-   output sample falls between two of them */
-typedef struct resampler
-{
-	double step;            /* source samples an output sample */
-	double position;        /* of the next output sample, from the first sample kept */
-	int32_t *samples;       /* left and right */
-	size_t count;           /* samples (pairs) kept */
-	size_t capacity;
-} resampler;
-
-static resampler chips[3];
 
 static void controller_added(SDL_JoystickID which);
 static void log_joystick(SDL_JoystickID which);
@@ -212,39 +200,40 @@ static uint8_t *load_file(const char *path, size_t *size)
 	return data;
 }
 
-static void save_eeprom(void)
+static void save_saved(void)
 {
+	uint8_t bytes[GAME_SAVED_BYTES];
 	FILE *output;
 
-	if (!s32_board.eeprom.dirty)
-		return;
 #ifdef SEGASONIC_CONSOLE
 	if (console_lan_playing())
-		return;    /* (a LAN game's EEPROM is the host's: never this device's file) */
+		return;    /* (a LAN game's settings are the host's: never this device's file) */
 #endif
-	output = fopen(eeprom_path, "wb");
+	if (!game_saved_changed())
+		return;
+	output = fopen(saved_path, "wb");
 	if (!output)
 		return;
-	fwrite(s32_board.eeprom.data, 1, sizeof(s32_board.eeprom.data), output);
+	game_saved_get(bytes);
+	fwrite(bytes, 1, sizeof(bytes), output);
 	fclose(output);
-	s32_board.eeprom.dirty = false;
 }
 
-static void load_eeprom(void)
+/* (a file of 1.5.0's and before has the settings alone, GAME_SAVED_SETTINGS bytes) */
+static void load_saved(void)
 {
 	size_t size;
-	uint8_t *data = load_file(eeprom_path, &size);
+	uint8_t *data = load_file(saved_path, &size);
 
-	if (data && size == sizeof(s32_board.eeprom.data))
-		memcpy(s32_board.eeprom.data, data, size);
+	if (data)
+		game_saved_put(data, size);
 	free(data);
 }
 
 /* ---- the picture ---- */
 
-/* The frame in the window, as large as it fits with the game's proportions. Sharp pixels: the picture
-   scaled straight up, each pixel a block. Smooth ones ("sharp bilinear"): first a whole number of times with
-   sharp pixels into 'scaled', then that softened the rest of the way, so only the pixels' edges blend */
+/* The frame in the window, as large as it fits with the game's proportions, its pixels as OPTIONS > VIDEO's PIXELS has
+   them (pixels.c) */
 #define WIDE_WIDTH        398    /* 16:9 at 224 rows: the video's 416 less 9 at each side */
 #define WIDE_16_10_WIDTH  358    /* 16:10 (the Steam Deck's 1280 x 800): the video's 416 less 29 at each side */
 
@@ -275,7 +264,7 @@ static int shape_width, shape_height;    /* the screen the picture was last chos
    takes the touch controls; else 0 */
 static int room_under(int width, int height)
 {
-	const int picture = SDL_min(height, width * S32_VIDEO_HEIGHT / 320);
+	const int picture = SDL_min(height, width * PICTURE_HEIGHT / 320);
 
 	return height - picture >= ROOM_UNDER * height ? height - picture : 0;
 }
@@ -318,58 +307,11 @@ static double window_scale_that_fits(void)
 	if (!SDL_GetDisplayUsableBounds(display ? display : SDL_GetPrimaryDisplay(), &usable))
 		return scale;
 	while (scale > 1.0 && (picture_width() * scale > usable.w - WINDOW_EDGES
-		|| S32_VIDEO_HEIGHT * scale > usable.h - WINDOW_EDGES))
+		|| PICTURE_HEIGHT * scale > usable.h - WINDOW_EDGES))
 		scale -= 1.0;
 	return scale;
 }
 #endif
-
-/* ---- CRT: a multiplying overlay on smooth pixels, the size the picture is shown at ---- */
-
-#define CRT_SCANLINE_DARK  0.45    /* how much the scanlines' edges darken (their middles keep it all) */
-#define CRT_MASK           0.80    /* the other two channels in a phosphor column */
-#define CRT_VIGNETTE       0.18    /* how much the corners darken */
-
-static SDL_Texture *crt_overlay;
-static int crt_width, crt_height;
-
-/* For each pixel of the shown picture: its game row's scanline (bright in the middle, dark at the edges),
-   the column's phosphor (red, green, blue in turn), and the vignette toward the edges */
-static void make_crt_overlay(int width, int height)
-{
-	uint32_t *pixels;
-	int pitch = 0;
-
-	if (crt_overlay && crt_width == width && crt_height == height)
-		return;
-	if (crt_overlay)
-		SDL_DestroyTexture(crt_overlay);
-	crt_overlay = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height);
-	crt_width = width;
-	crt_height = height;
-	if (!crt_overlay || !SDL_LockTexture(crt_overlay, NULL, (void **)&pixels, &pitch))
-		return;
-	for (int y = 0; y < height; y++)
-	{
-		const double row = (y + 0.5) * S32_VIDEO_HEIGHT / height;
-		const double scan = 1.0 - CRT_SCANLINE_DARK * (1.0 - sin(3.14159265358979 * (row - floor(row))));
-		const double dy = (2.0 * y / height - 1.0);
-
-		for (int x = 0; x < width; x++)
-		{
-			const double dx = (2.0 * x / width - 1.0);
-			const double light = scan * (1.0 - CRT_VIGNETTE * (dx * dx * dy * dy));
-			const int phosphor = x % 3;
-			const int red = (int)(255.0 * light * (phosphor == 0 ? 1.0 : CRT_MASK));
-			const int green = (int)(255.0 * light * (phosphor == 1 ? 1.0 : CRT_MASK));
-			const int blue = (int)(255.0 * light * (phosphor == 2 ? 1.0 : CRT_MASK));
-
-			pixels[y * (pitch / 4) + x] = 0xFF000000u | (uint32_t)red << 16 | (uint32_t)green << 8 | (uint32_t)blue;
-		}
-	}
-	SDL_UnlockTexture(crt_overlay);
-	SDL_SetTextureBlendMode(crt_overlay, SDL_BLENDMODE_MOD);
-}
 
 #ifdef SEGASONIC_CONSOLE
 /* ---- where the picture is not: OPTIONS' Sonic heads held still (console_backdrop) ---- */
@@ -466,7 +408,7 @@ static void draw_fps(const SDL_Rect *shown)
 	SDL_FRect cells[2][14 * 15];
 	int count = 0;
 	char text[16];
-	const int pixel = SDL_max(1, shown->h / S32_VIDEO_HEIGHT);
+	const int pixel = SDL_max(1, shown->h / PICTURE_HEIGHT);
 	int x;
 
 	if (!settings.fps || fps_counted < 0)
@@ -550,16 +492,15 @@ static int ios_side_inset(int out_width)
    game, and its sound, keep their pace, a frame left out now and then (as outrunners-port's and TMNT's) */
 static bool frame_behind(void)
 {
-	return vsync_on && SDL_GetPerformanceCounter() > next_frame + SDL_GetPerformanceFrequency() / S32_FRAME_RATE;
+	return vsync_on && SDL_GetPerformanceCounter() > next_frame + SDL_GetPerformanceFrequency() / GAME_FRAME_RATE;
 }
 
 /* The picture on the screen: a game's frame ('game_frame': left out when it is late, frame_behind), or the
    pause's or a held frame's, always shown */
 static void present(const uint32_t *pixels, int width, bool game_frame)
 {
-	SDL_Rect source = { 0, 0, width, S32_VIDEO_HEIGHT };
+	SDL_Rect source = { 0, 0, width, PICTURE_HEIGHT };
 	SDL_Rect shown;
-	SDL_FRect from, to;    /* ('source' and 'shown' as SDL draws with them) */
 	int out_width = 0, out_height = 0;
 	double scale;
 
@@ -567,7 +508,7 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 	if (ios_background)
 		return;    /* (the app in the background: iOS refuses its GPU work there) */
 #endif
-	SDL_UpdateTexture(texture, NULL, pixels, S32_VIDEO_MAX_WIDTH * (int)sizeof(uint32_t));
+	SDL_UpdateTexture(texture, NULL, pixels, PICTURE_MAX_WIDTH * (int)sizeof(uint32_t));
 	if (width > picture_width())
 	{
 		/* a 416-pixel frame in a narrower picture: its middle (16:9: 9 pixels off each side) */
@@ -583,7 +524,7 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 	follow_screen(out_width, out_height);    /* (a Fold opened or closed: its picture, from the next frame) */
 #endif
 #endif
-	scale = SDL_min((double)out_width / width, (double)out_height / S32_VIDEO_HEIGHT);
+	scale = SDL_min((double)out_width / width, (double)out_height / PICTURE_HEIGHT);
 #ifdef SDL_PLATFORM_IOS
 	{
 		/* (the picture between those sides: as wide as fits there) */
@@ -598,7 +539,7 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 		scale = floor(scale);    /* (OPTIONS > VIDEO > INTEGER SCALE: every pixel of the game's the same size) */
 #endif
 	shown.w = (int)(width * scale);
-	shown.h = (int)(S32_VIDEO_HEIGHT * scale);
+	shown.h = (int)(PICTURE_HEIGHT * scale);
 	shown.x = (out_width - shown.w) / 2;
 	shown.y = (out_height - shown.h) / 2;
 #ifdef SEGASONIC_TOUCH
@@ -610,47 +551,9 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 		touch_layout(out_width, out_height, room);
 	}
 #endif
-	SDL_RectToFRect(&source, &from);
-	SDL_RectToFRect(&shown, &to);
-	/* plain bilinear: the picture straight to the window, softened all the way */
-	SDL_SetTextureScaleMode(texture, settings.bilinear && !settings.crt ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
-	if (settings.bilinear && !settings.crt)
-	{
-		clear_screen(&shown, scale, out_width, out_height);
-		SDL_RenderTexture(renderer, texture, &from, &to);
-	}
-	else if (settings.smooth || settings.crt)
-	{
-		const int times = SDL_max(1, (int)scale);
-		const SDL_FRect whole = { 0.0f, 0.0f, (float)(width * times), (float)(S32_VIDEO_HEIGHT * times) };
-
-		if (!scaled || scaled_times != times)
-		{
-			if (scaled)
-				SDL_DestroyTexture(scaled);
-			scaled = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
-				S32_VIDEO_MAX_WIDTH * times, S32_VIDEO_HEIGHT * times);
-			SDL_SetTextureScaleMode(scaled, SDL_SCALEMODE_LINEAR);
-			SDL_SetTextureBlendMode(scaled, SDL_BLENDMODE_NONE);    /* (SDL 3 would blend a target with alpha) */
-			scaled_times = times;
-		}
-		SDL_SetRenderTarget(renderer, scaled);
-		SDL_RenderTexture(renderer, texture, &from, &whole);
-		SDL_SetRenderTarget(renderer, NULL);
-		clear_screen(&shown, scale, out_width, out_height);
-		SDL_RenderTexture(renderer, scaled, &whole, &to);
-		if (settings.crt)
-		{
-			make_crt_overlay(shown.w, shown.h);
-			if (crt_overlay)
-				SDL_RenderTexture(renderer, crt_overlay, NULL, &to);
-		}
-	}
-	else
-	{
-		clear_screen(&shown, scale, out_width, out_height);
-		SDL_RenderTexture(renderer, texture, &from, &to);
-	}
+	pixels_prepare(renderer, texture, &source, &shown, settings.pixels);
+	clear_screen(&shown, scale, out_width, out_height);
+	pixels_draw();
 #ifdef SEGASONIC_CONSOLE
 	count_fps();
 	draw_fps(&shown);
@@ -660,6 +563,9 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 #endif
 #ifdef SEGASONIC_CONSOLE
 	picture_shown = shown;    /* (the pause's choices under a finger or the mouse: pause_item_at) */
+#endif
+#ifdef SEGASONIC_WINDOW_TEST
+	window_test_present(renderer);
 #endif
 	if (!game_frame || !frame_behind())
 		SDL_RenderPresent(renderer);
@@ -723,7 +629,7 @@ static const prompt button_prompts[] = {
 #define PROMPT_CLEAR 0xFFFF00FFu    /* magenta: the sheet's see-through */
 
 static SDL_Surface *prompt_sheet;    /* input_prompts.bmp beside the executable, as ARGB */
-static uint32_t controls_picture[S32_VIDEO_MAX_WIDTH * S32_VIDEO_HEIGHT];
+static uint32_t controls_picture[PICTURE_MAX_WIDTH * PICTURE_HEIGHT];
 
 static void load_prompts(const char *base)
 {
@@ -757,10 +663,10 @@ static void draw_prompt(const prompt *icon, int x, int y)
 		{
 			const uint32_t color = sheet[(icon->row * PROMPT_SIZE + row) * pitch + icon->column * PROMPT_SIZE + column];
 
-			if ((color | 0xFF000000u) == PROMPT_CLEAR || y + row < 0 || y + row >= S32_VIDEO_HEIGHT
-				|| x + column >= S32_VIDEO_MAX_WIDTH)
+			if ((color | 0xFF000000u) == PROMPT_CLEAR || y + row < 0 || y + row >= PICTURE_HEIGHT
+				|| x + column >= PICTURE_MAX_WIDTH)
 				continue;
-			controls_picture[(y + row) * S32_VIDEO_MAX_WIDTH + x + column] = color | 0xFF000000u;
+			controls_picture[(y + row) * PICTURE_MAX_WIDTH + x + column] = color | 0xFF000000u;
 		}
 }
 
@@ -781,11 +687,11 @@ static const uint32_t *with_controls(const uint32_t *pixels)
 			icon = find_prompt(key_prompts, SDL_arraysize(key_prompts), bindings[action].keys[key]);
 			if (!icon || (first && first->row == icon->row && first->column == icon->column))
 				continue;    /* (no picture, or the first key's: Enter and the keypad's) */
-			draw_prompt(icon, s32_video_side() + (shown++ ? CONSOLE_CONTROLS_SECOND_X : CONSOLE_CONTROLS_KEYS_X), y);
+			draw_prompt(icon, picture_side() + (shown++ ? CONSOLE_CONTROLS_SECOND_X : CONSOLE_CONTROLS_KEYS_X), y);
 			first = first ? first : icon;
 		}
 		if ((icon = find_prompt(button_prompts, SDL_arraysize(button_prompts), bindings[action].buttons[0])) != NULL)
-			draw_prompt(icon, s32_video_side() + CONSOLE_CONTROLS_BUTTON_X, y);
+			draw_prompt(icon, picture_side() + CONSOLE_CONTROLS_BUTTON_X, y);
 	}
 	return controls_picture;
 }
@@ -797,7 +703,7 @@ static void draw_frame(void)
 #ifdef SEGASONIC_CONSOLE
 	console_draw_frame();
 #else
-	s32_video_draw_frame();
+	picture_draw_frame();
 #endif
 }
 
@@ -807,7 +713,7 @@ static void on_frame_shown(void)
 	const uint32_t *pixels;
 
 	draw_frame();
-	pixels = s32_video_frame(&width);
+	pixels = picture_frame(&width);
 #ifdef SEGASONIC_CONSOLE
 	if (prompt_sheet && console_controls_row(0) >= 0)
 		pixels = with_controls(pixels);
@@ -826,15 +732,12 @@ static void toggle_full_screen(void)
 }
 
 /* Smooth or sharp pixels (present) */
-static void set_smooth(bool smooth)
-{
-	(void)smooth;    /* (present picks the way each frame: the game's texture stays sharp) */
-}
-
 static void toggle_smooth(void)
 {
-	settings.smooth = !settings.smooth;
-	set_smooth(settings.smooth);
+	settings.pixels = settings.pixels == PIXELS_SMOOTH ? PIXELS_SHARP : PIXELS_SMOOTH;
+#ifdef SEGASONIC_CONSOLE
+	console_window_settings.pixels = settings.pixels;    /* (OPTIONS' line, and what it changes next) */
+#endif
 	settings_save();
 }
 
@@ -1044,9 +947,8 @@ static void tell_console_settings(void)
 {
 	console_window_settings.window_scale = (int)lround(settings.window_scale);
 	console_window_settings.full_screen = settings.full_screen;
-	console_window_settings.smooth = settings.smooth;
-	console_window_settings.bilinear = settings.bilinear;
-	console_window_settings.crt = settings.crt;
+	console_window_settings.pixels = settings.pixels;
+	console_window_settings.crt_arcade = pixels_has_arcade(renderer);
 	console_window_settings.wide = settings.wide;
 	console_window_settings.vsync = settings.vsync;
 	console_window_settings.integer_scale = settings.integer_scale;
@@ -1114,14 +1016,14 @@ static void apply_vsync(void)
 
 static void apply_settings(void)
 {
+	pixels_set_looks(settings.crt_soft_scanlines, settings.crt_soft_mask, settings.crt_soft_vignette,
+		settings.crt_arcade_curve, settings.crt_arcade_mask, settings.crt_arcade_glow);
 	apply_vsync();
 #ifdef SEGASONIC_HANDHELD
 	fix_settings();
-	set_smooth(settings.smooth);
 #else
 	const bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 
-	set_smooth(settings.smooth);
 	if (full != settings.full_screen)
 		SDL_SetWindowFullscreen(window, settings.full_screen);
 #ifndef SEGASONIC_TOUCH_TEST    /* (the touch controls' check: the window is a phone's screen, the shape it is given) */
@@ -1130,7 +1032,7 @@ static void apply_settings(void)
 		shown_scale = settings.window_scale;
 		shown_width = picture_width();
 		SDL_SetWindowSize(window, (int)(picture_width() * window_scale_that_fits()),
-			(int)(S32_VIDEO_HEIGHT * window_scale_that_fits()));
+			(int)(PICTURE_HEIGHT * window_scale_that_fits()));
 	}
 #endif
 #endif
@@ -1148,7 +1050,7 @@ static void android_event(const SDL_Event *event)
 {
 	touch_event(event);
 	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
-		save_eeprom();
+		save_saved();
 }
 #endif
 
@@ -1291,7 +1193,7 @@ static void present_waiting(void)
 
 	console_lan_waiting_text(true);
 	draw_frame();
-	pixels = s32_video_frame(&width);
+	pixels = picture_frame(&width);
 	memcpy(controls_picture, pixels, sizeof(controls_picture));
 	console_lan_waiting_text(false);
 	present(controls_picture, width, false);
@@ -1373,7 +1275,6 @@ static void on_controls_update(void)
 	const bool *keys = SDL_GetKeyboardState(NULL);
 	Uint32 mouse = SDL_GetMouseState(NULL, NULL);
 	bool mouse_down[PLAYERS];
-	s32_inputs *input = &s32_board.input;
 
 	read_events();
 #ifdef SEGASONIC_CONSOLE
@@ -1447,7 +1348,7 @@ static void on_controls_update(void)
 			console_back();
 		console_actions(actions_pressed(), actions_held());
 	}
-	s32_video_set_wide(console_wide_now());    /* (this frame's sprites and picture) */
+	picture_set_wide(console_wide_now());    /* (this frame's sprites and picture) */
 #endif
 	controls.service = keys[SDL_SCANCODE_9] != 0;
 	controls.test = keys[SDL_SCANCODE_F2] != 0;
@@ -1472,103 +1373,45 @@ static void on_controls_update(void)
 		lan_controls();    /* (MULTIPLAYER's game: every slot's controls from the network) */
 #endif
 
-	/* the board's ports are active low: a cleared bit is a pressed button */
-	input->port_a = (uint8_t)(0xff & ~(controls.button[0] ? 0x01 : 0) & ~(controls.button[2] ? 0x04 : 0));
-	input->port_b = (uint8_t)(0xff & ~(controls.button[1] ? 0x01 : 0));
-	input->port_e = (uint8_t)(0xff
+	/* the game's ports are active low: a cleared bit is a pressed button */
+	game_controls.port_a = (uint8_t)(0xff & ~(controls.button[0] ? 0x01 : 0) & ~(controls.button[2] ? 0x04 : 0));
+	game_controls.port_b = (uint8_t)(0xff & ~(controls.button[1] ? 0x01 : 0));
+	game_controls.port_e = (uint8_t)(0xff
 		& ~(controls.service ? 0x01 : 0) & ~(controls.test ? 0x02 : 0)
 		& ~(controls.coin[0] ? 0x04 : 0) & ~(controls.coin[1] ? 0x08 : 0) & ~(controls.coin[2] ? 0x40 : 0)
 		& ~(controls.start[0] ? 0x10 : 0) & ~(controls.start[1] ? 0x20 : 0) & ~(controls.start[2] ? 0x80 : 0));
 	for (int player = 0; player < PLAYERS; player++)
 	{
-		input->trackball_x[player] = (uint16_t)(input->trackball_x[player] + controls.roll_x[player]);
-		input->trackball_y[player] = (uint16_t)(input->trackball_y[player] + controls.roll_y[player]);
+		game_controls.trackball_x[player] = (uint16_t)(game_controls.trackball_x[player] + controls.roll_x[player]);
+		game_controls.trackball_y[player] = (uint16_t)(game_controls.trackball_y[player] + controls.roll_y[player]);
 		controls.roll_x[player] = controls.roll_y[player] = 0;
 	}
 }
 
 /* ---- the sound ---- */
 
-static void keep(resampler *chip, const int32_t *samples, size_t count)
-{
-	if (chip->count + count > chip->capacity)
-	{
-		chip->capacity = (chip->count + count) * 2;
-		chip->samples = (int32_t *)realloc(chip->samples, chip->capacity * 2 * sizeof(int32_t));
-	}
-	memcpy(chip->samples + chip->count * 2, samples, count * 2 * sizeof(int32_t));
-	chip->count += count;
-}
-
-/* the chip's output at the next output sample, between the two samples around it */
-static void sample_at(const resampler *chip, double position, double out[2])
-{
-	const size_t index = (size_t)position;
-	const double fraction = position - (double)index;
-
-	for (int side = 0; side < 2; side++)
-	{
-		const double here = chip->samples[index * 2 + side];
-		const double next = chip->samples[(index + 1) * 2 + side];
-		out[side] = here + (next - here) * fraction;
-	}
-}
-
-static void drop_used(resampler *chip)
-{
-	const size_t used = (size_t)chip->position;
-
-	if (!used)
-		return;
-	memmove(chip->samples, chip->samples + used * 2, (chip->count - used) * 2 * sizeof(int32_t));
-	chip->count -= used;
-	chip->position -= (double)used;
-}
-
-/* the frame's samples of the three chips, mixed as MAME's routes do (each YM3438 at 0.30, the RF5C68
-   at 0.40) at 48 kHz, at the settings' volume */
-
+/* The frame's sound to the device, at the settings' volume */
 static void play_frame(void)
 {
-	static int16_t mix[OUTPUT_RATE / 20 * 2];
-	size_t made = 0;
+	static int16_t samples[4096 * 2];
+	const size_t count = 2 * sound_layer_samples(game_time(), samples, 4096);
+	const int volume = (int)lround(settings.volume * 256.0);
 
-	sound_chips_end_frame(s32_board.cycles);
-	for (int chip = 0; chip < 3; chip++)
-	{
-		size_t count;
-		const int32_t *samples = sound_chips_frame_samples(chip, &count);
-		keep(&chips[chip], samples, count);
-	}
-	while (made < OUTPUT_RATE / 20)
-	{
-		double fm0[2], fm1[2], pcm[2];
-
-		if (chips[0].position + 1 >= (double)chips[0].count || chips[1].position + 1 >= (double)chips[1].count
-			|| chips[2].position + 1 >= (double)chips[2].count)
-			break;
-		sample_at(&chips[0], chips[0].position, fm0);
-		sample_at(&chips[1], chips[1].position, fm1);
-		sample_at(&chips[2], chips[2].position, pcm);
-		for (int side = 0; side < 2; side++)
+	if (volume != 256)
+		for (size_t index = 0; index < count; index++)
 		{
-			double value = settings.volume * (0.30 * (fm0[side] + fm1[side]) + 0.40 * pcm[side]);
-			mix[made * 2 + side] = (int16_t)(value > 32767 ? 32767 : (value < -32768 ? -32768 : value));
+			const int value = samples[index] * volume / 256;
+
+			samples[index] = (int16_t)(value > 32767 ? 32767 : (value < -32768 ? -32768 : value));
 		}
-		for (int chip = 0; chip < 3; chip++)
-			chips[chip].position += chips[chip].step;
-		made++;
-	}
-	for (int chip = 0; chip < 3; chip++)
-		drop_used(&chips[chip]);
-	if (audio && SDL_GetAudioStreamQueued(audio) < OUTPUT_RATE / 60 * 4 * QUEUE_FRAMES_MAX)
-		SDL_PutAudioStreamData(audio, mix, (int)(made * 2 * sizeof(int16_t)));
+	if (audio && SDL_GetAudioStreamQueued(audio) < SOUND_RATE / GAME_FRAME_RATE * 4 * QUEUE_FRAMES_MAX)
+		SDL_PutAudioStreamData(audio, samples, (int)(count * sizeof(int16_t)));
 }
 
 #ifdef SEGASONIC_CONSOLE
 /* ---- the console's pause ---- */
 
-static uint32_t pause_picture[S32_VIDEO_MAX_WIDTH * S32_VIDEO_HEIGHT];
+static uint32_t pause_picture[PICTURE_MAX_WIDTH * PICTURE_HEIGHT];
 
 /* The frame as it stands in grey, with "PAUSE" in the game's font in colour on top: the frame is drawn
    again with the word on the text layer, and the pixels that change are the word's */
@@ -1577,11 +1420,11 @@ static void draw_pause_picture(int *width)
 	const uint32_t *pixels;
 
 	draw_frame();
-	pixels = s32_video_frame(width);
+	pixels = picture_frame(width);
 	memcpy(pause_picture, pixels, sizeof(pause_picture));
 	console_pause_text(true);
 	draw_frame();
-	pixels = s32_video_frame(width);
+	pixels = picture_frame(width);
 	for (size_t i = 0; i < sizeof(pause_picture) / sizeof(pause_picture[0]); i++)
 	{
 		const uint32_t color = pause_picture[i];
@@ -1610,7 +1453,7 @@ static int pause_item_at(float x, float y)
 	if (picture_shown.w <= 0 || picture_shown.h <= 0)
 		return -1;
 	column = (x * out_width - picture_shown.x) / picture_shown.w;
-	row = (y * out_height - picture_shown.y) / picture_shown.h * S32_VIDEO_HEIGHT / 8.0;
+	row = (y * out_height - picture_shown.y) / picture_shown.h * PICTURE_HEIGHT / 8.0;
 	if (column < 0.25 || column > 0.75)
 		return -1;
 	for (int item = 0; item < CONSOLE_PAUSE_ITEMS; item++)
@@ -1737,7 +1580,10 @@ static void wait_for_frame(void)
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
 	uint64_t now = SDL_GetPerformanceCounter();
 
-	next_frame += frequency / S32_FRAME_RATE;
+#ifdef SEGASONIC_WINDOW_TEST
+	window_test_frame(window);
+#endif
+	next_frame += frequency / GAME_FRAME_RATE;
 	if (now > next_frame + frequency / 4)
 		next_frame = now;    /* far behind (the window was moved, the machine was busy): start over */
 	while ((now = SDL_GetPerformanceCounter()) < next_frame)
@@ -1880,18 +1726,13 @@ static void log_pace(bool frame_made)
    open), and the sound and the controls from nothing; the sound going again, which the pause stopped */
 static void restart(bool lan)
 {
-	save_eeprom();    /* (before a game: this device's own, read again after it) */
-	sound_chips_attach();
-	sound_cpu_power_on();
-	s32_init(game_program);
-	load_eeprom();
+	save_saved();    /* (before a game: this device's own, read again after it) */
+	game_restart();
+	load_saved();
 	if (lan)
 		console_lan_power_on();
 	else
 		console_menu_power_on();
-	program_reset();
-	for (int chip = 0; chip < 3; chip++)
-		chips[chip].count = 0, chips[chip].position = 0.0;
 	if (audio)
 	{
 		SDL_ClearAudioStream(audio);
@@ -1923,9 +1764,7 @@ static void on_frame_done(void)
 	{
 		settings.window_scale = console_window_settings.window_scale;
 		settings.full_screen = console_window_settings.full_screen;
-		settings.smooth = console_window_settings.smooth;
-		settings.bilinear = console_window_settings.bilinear;
-		settings.crt = console_window_settings.crt;
+		settings.pixels = console_window_settings.pixels;
 		settings.wide = console_window_settings.wide;
 		settings.vsync = console_window_settings.vsync;
 		settings.integer_scale = console_window_settings.integer_scale;
@@ -1960,9 +1799,9 @@ static void on_frame_done(void)
 		longjmp(finished, 1);
 	}
 #endif
-	if (program_frames() % 600 == 0)
-		save_eeprom();
-	if (program_frames() % 30 == 0 && settings_reread())
+	if (game_frames() % 600 == 0)
+		save_saved();
+	if (game_frames() % 30 == 0 && settings_reread())
 		apply_settings();
 	wait_for_frame();
 #ifdef SEGASONIC_HANDHELD
@@ -1970,15 +1809,28 @@ static void on_frame_done(void)
 #endif
 }
 
-static void on_irq_changed(bool asserted)
-{
-	program_irq_line(asserted);
-}
-
 static void on_log(const char *message)
 {
 	(void)message;
 }
+
+#ifdef SEGASONIC_CONSOLE
+/* The window's icon: the three characters' heads, from the game's assets (console_window_icon) */
+static void set_window_icon(void)
+{
+	static uint32_t icon_pixels[CONSOLE_ICON_SIZE * CONSOLE_ICON_SIZE];
+	SDL_Surface *icon = NULL;
+
+	if (console_window_icon(icon_pixels, game_sprites, GAME_SPRITES_SIZE))
+		icon = SDL_CreateSurfaceFrom(CONSOLE_ICON_SIZE, CONSOLE_ICON_SIZE, SDL_PIXELFORMAT_ARGB8888, icon_pixels,
+			CONSOLE_ICON_SIZE * 4);
+	if (icon)
+	{
+		SDL_SetWindowIcon(window, icon);
+		SDL_DestroySurface(icon);
+	}
+}
+#endif
 
 /* A window with what went wrong: the port has no console */
 static int fail(const char *what, const char *detail)
@@ -2386,6 +2238,47 @@ static void open_log(void)
 #endif
 }
 
+/* The window's renderer: SDL 3's GL one where SMOOTH's and the CRTs' shaders can be (gl_present.c), OpenGL's on Windows
+   (SDL's first is Direct3D 11's) and OpenGL ES 3's on the Switch, Android and ARM's Linux (SDL's GLES renderer asks for
+   OpenGL ES 2 unless asked for more; where there is no OpenGL ES 3, as on a Raspberry Pi 3, SDL's first); elsewhere, and
+   on the Anbernic's SDL 2, SDL's first that works; its software one the last. SDL_RENDER_DRIVER, where it is set,
+   chooses. As outrunners-port's; the GPU's mixer asks for the same contexts */
+static SDL_Renderer *create_renderer(void)
+{
+	SDL_Renderer *created = NULL;
+#ifndef SEGASONIC_SDL2_LAYER
+#if defined(SDL_PLATFORM_WINDOWS)
+	const char *preferred = "opengl";
+#elif defined(__SWITCH__) || defined(__ANDROID__) || (defined(__linux__) && (defined(__aarch64__) || defined(__arm__)))
+	const char *preferred = "opengles2";
+#else
+	const char *preferred = NULL;
+#endif
+	const char *const asked = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
+
+	if (asked && *asked)
+		preferred = strchr(asked, ',') ? NULL : asked;    /* (a list: SDL's own choosing) */
+	if (preferred && strcmp(preferred, "opengles2") == 0)
+	{
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+		created = SDL_CreateRenderer(window, preferred);
+		if (!created)
+			SDL_GL_ResetAttributes();
+	}
+	else if (preferred)
+		created = SDL_CreateRenderer(window, preferred);
+	if (!created)
+		created = SDL_CreateRenderer(window, NULL);
+	if (!created)
+		created = SDL_CreateRenderer(window, SDL_SOFTWARE_RENDERER);
+#else
+	created = SDL_CreateRenderer(window, NULL);    /* (the layer's: the GPU's, else the software one) */
+#endif
+	return created;
+}
+
 int main(int argc, char **argv)
 {
 	SDL_AudioSpec wanted;
@@ -2421,6 +2314,9 @@ int main(int argc, char **argv)
 #ifdef SEGASONIC_TOUCH_TEST
 	SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");    /* (a computer's check of the touch controls: the mouse a finger) */
 #endif
+#ifdef SEGASONIC_WINDOW_TEST
+	window_test_hints();
+#endif
 	add_mappings();
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
 		return fail("SDL could not start.", SDL_GetError());
@@ -2441,7 +2337,7 @@ int main(int argc, char **argv)
 #endif
 	saves = saves_folder();
 	snprintf(settings_path, sizeof(settings_path), "%s" FILE_NAME ".ini", saves ? saves : "");
-	snprintf(eeprom_path, sizeof(eeprom_path), "%s" FILE_NAME ".eeprom", saves ? saves : "");
+	snprintf(saved_path, sizeof(saved_path), "%s" FILE_NAME ".eeprom", saves ? saves : "");
 #ifdef SEGASONIC_CONSOLE
 	{
 		char controls_path[1024];
@@ -2539,37 +2435,18 @@ int main(int argc, char **argv)
 		| SDL_WINDOW_HIGH_PIXEL_DENSITY);
 #else
 	window = SDL_CreateWindow(WINDOW_TITLE, (int)(picture_width() * window_scale_that_fits()),
-		(int)(S32_VIDEO_HEIGHT * window_scale_that_fits()),
+		(int)(PICTURE_HEIGHT * window_scale_that_fits()),
 		SDL_WINDOW_RESIZABLE | (settings.full_screen ? SDL_WINDOW_FULLSCREEN : 0));
 #endif
-#ifdef SEGASONIC_CONSOLE
-	if (window)
-	{
-		/* the window's icon: the three characters' heads, from the game's assets (console_window_icon) */
-		static uint32_t icon_pixels[CONSOLE_ICON_SIZE * CONSOLE_ICON_SIZE];
-		SDL_Surface *icon = NULL;
-
-		if (console_window_icon(icon_pixels, game_sprites, GAME_SPRITES_SIZE, game_program))
-			icon = SDL_CreateSurfaceFrom(CONSOLE_ICON_SIZE, CONSOLE_ICON_SIZE, SDL_PIXELFORMAT_ARGB8888, icon_pixels,
-				CONSOLE_ICON_SIZE * 4);
-		if (icon)
-		{
-			SDL_SetWindowIcon(window, icon);
-			SDL_DestroySurface(icon);
-		}
-	}
-#endif
-	/* The platform's first renderer that starts, SDL's own in software the last of them. On Windows that is Direct3D
-	   11, SDL 3's first there (SDL 2's was Direct3D 9, and the game asked for 11 by a hint, which kept SDL from trying
-	   the others if it failed). SDL_RENDER_DRIVER in the environment still chooses; the log says which one came */
-	renderer = window ? SDL_CreateRenderer(window, NULL) : NULL;
+	/* SDL_RENDER_DRIVER in the environment still chooses; the log says which one came */
+	renderer = window ? create_renderer() : NULL;
 	if (renderer)
 		fprintf(stderr, "renderer: %s\n", SDL_GetRendererName(renderer));
 	texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
-		S32_VIDEO_MAX_WIDTH, S32_VIDEO_HEIGHT) : NULL;
+		PICTURE_MAX_WIDTH, PICTURE_HEIGHT) : NULL;
 	if (!texture)
 		return fail("The window could not be opened.", SDL_GetError());
-	fprintf(stderr, "window: %d x %d\n", picture_width(), S32_VIDEO_HEIGHT);
+	fprintf(stderr, "window: %d x %d\n", picture_width(), PICTURE_HEIGHT);
 #ifndef SEGASONIC_SDL2_LAYER
 	{
 		/* (the log: the screen's refresh, which VSYNC follows and frame_behind keeps the game's pace against) */
@@ -2590,13 +2467,16 @@ int main(int argc, char **argv)
 	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);    /* (SDL 3 makes its textures smooth, */
 	SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);      /* and blends those with alpha: the frames have none) */
 	apply_vsync();    /* (segasonic.ini's VSYNC, on at first) */
+#ifdef SEGASONIC_CONSOLE
+	console_window_settings.crt_arcade = pixels_has_arcade(renderer);    /* (PIXELS has CRT ARCADE where the GPU does it) */
+#endif
 #ifndef SEGASONIC_CONSOLE
 	SDL_SetWindowRelativeMouseMode(window, true);    /* (the arcade's trackball; the console's waits for a click) */
 #endif
 	show_mouse_speed();
 
 	SDL_zero(wanted);
-	wanted.freq = OUTPUT_RATE;
+	wanted.freq = SOUND_RATE;
 	wanted.format = SDL_AUDIO_S16;
 	wanted.channels = 2;
 	SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "1024");    /* (the device's buffer, as SDL 2's was asked for) */
@@ -2605,7 +2485,7 @@ int main(int argc, char **argv)
 		SDL_ResumeAudioStreamDevice(audio);    /* (a stream's device starts paused) */
 #ifndef SEGASONIC_SDL2_LAYER
 	{
-		/* (the log: where the sound goes, as the device plays it; SDL converts the game's 48 kHz to it. A player's
+		/* (the log: where the sound goes, as the device plays it; SDL converts the game's rate to it. A player's
 		   report of the music's speed, 27-11-2026, would have come with it) */
 		SDL_AudioSpec device;
 		int frames = 0;
@@ -2617,43 +2497,34 @@ int main(int argc, char **argv)
 			fprintf(stderr, "sound: none (%s)\n", SDL_GetError());
 	}
 #endif
-	chips[0].step = chips[1].step = FM_RATE / OUTPUT_RATE;
-	chips[2].step = PCM_RATE / OUTPUT_RATE;
-
-	/* the board, the video, the sound board and the game, as the headless runs set them up */
-	s32_board.irq_changed = on_irq_changed;
-	s32_board.controls_update = on_controls_update;
-	s32_board.log = on_log;
-	s32_board.frame_timing = true;
-	s32_board.sound_rom = game_sound;
-#ifdef SEGASONIC_CONSOLE
-	console_prepare_sprites(game_sprites, GAME_SPRITES_SIZE, game_program);    /* (the console's changes) */
-#endif
-	s32_video_init(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
-	s32_board.frame_shown = on_frame_shown;
-	/* the video's rows on the cores beside the game's (runtime/src/workers.c): the Switch's 1 and 2, up to
+	/* the picture, the sound and the game, as the headless runs set them up */
+	picture_init(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
+	/* the picture's rows on the cores beside the game's (runtime/src/picture_workers.c): the Switch's 1 and 2, up to
 	   three elsewhere (a handheld's four cores) */
 #ifdef __SWITCH__
-	s32_workers_start(2);
+	picture_workers_start(2);
 #else
-	s32_workers_start(SDL_min(SDL_GetNumLogicalCPUCores() - 1, 3));
+	picture_workers_start(SDL_min(SDL_GetNumLogicalCPUCores() - 1, 3));
 #endif
-	fprintf(stderr, "video: %d threads beside the game's\n", s32_workers_count());
-	sound_chips_attach();
-	sound_cpu_attach();
-	s32_init(game_program);
+	fprintf(stderr, "video: %d threads beside the game's\n", picture_workers_count());
+	sound_attach();
+	game_hooks.controls_update = on_controls_update;
+	game_hooks.frame_shown = on_frame_shown;
+	game_hooks.frame_done = on_frame_done;
+	game_hooks.log = on_log;
+	game_power_on();
 #ifdef SEGASONIC_CONSOLE
-	open_backdrop();    /* (from the program ROM and the tiles) */
+	console_prepare_sprites(game_sprites, GAME_SPRITES_SIZE);    /* (the console's changes: the game's tables are there since its power-on) */
+	open_backdrop();    /* (from the game's data and the tiles) */
+	set_window_icon();
 #endif
-	load_eeprom();
-	program_reset();
-	program_frame_done = on_frame_done;
+	load_saved();
 	next_frame = SDL_GetPerformanceCounter();
 
 	for (;;)
 	{
 		if (!setjmp(finished))
-			program_run();
+			game_run();
 #ifdef SEGASONIC_CONSOLE
 		if (lan_restart_wanted || menu_restart_wanted)
 		{
@@ -2667,7 +2538,7 @@ int main(int argc, char **argv)
 		break;
 	}
 
-	save_eeprom();
+	save_saved();
 #ifdef SEGASONIC_HANDHELD_KEYS
 	save_handheld_settings();
 	fflush(stderr);

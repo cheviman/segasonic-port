@@ -53,14 +53,16 @@
     },
     {
       "id": "pixels", "label": "Pixels", "group": "Picture",
-      "help": "Sharp keeps the arcade's square pixels; Smooth softens their edges; Bilinear is softer still; CRT adds a tube's scanlines and mask.",
+      "help": "Sharp keeps the arcade's square pixels; Smooth softens their edges; Bilinear is softer still; CRT adds a tube's scanlines and mask; CRT Soft is a lighter CRT; CRT Arcade works out a tube's beam, mask and glow, and needs a capable graphics chip.",
       "choices": [
-        { "label": "Sharp", "set": { "video/smooth": "no", "video/bilinear": "no", "video/crt": "no" } },
-        { "label": "Smooth", "set": { "video/smooth": "yes", "video/bilinear": "no", "video/crt": "no" } },
-        { "label": "Bilinear", "set": { "video/bilinear": "yes", "video/crt": "no" } },
-        { "label": "CRT", "set": { "video/crt": "yes" } }
+        { "label": "Sharp", "set": { "video/pixels": "sharp" } },
+        { "label": "Smooth", "set": { "video/pixels": "smooth" } },
+        { "label": "Bilinear", "set": { "video/pixels": "bilinear" } },
+        { "label": "CRT", "set": { "video/pixels": "crt" } },
+        { "label": "CRT Soft", "set": { "video/pixels": "crt_soft" } },
+        { "label": "CRT Arcade", "set": { "video/pixels": "crt_arcade" } }
       ],
-      "defaults": { "video/smooth": "no", "video/bilinear": "no", "video/crt": "no" }
+      "defaults": { "video/pixels": "sharp" }
     },
     {
       "id": "wide", "label": "Wide", "group": "Picture",

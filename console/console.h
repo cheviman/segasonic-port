@@ -24,9 +24,8 @@ typedef struct
 {
 	int window_scale;     /* 1-6: the window, in times the game's picture */
 	bool full_screen;
-	bool smooth;          /* smooth pixels (sharp bilinear), or sharp ones */
-	bool bilinear;        /* plain bilinear pixels, softer than smooth ones (over smooth) */
-	bool crt;             /* a CRT's look: scanlines and a phosphor mask over smooth pixels (over both) */
+	int pixels;           /* CONSOLE_PIXELS_*: the picture's pixels in the window */
+	bool crt_arcade;      /* the GPU draws CRT ARCADE: PIXELS has it */
 	int wide;             /* CONSOLE_WIDE_*: a wider picture, the stages wider (console_wide_now), the rest
 	                         between bars; 16:10 the same game, the window's middle narrower (the Steam Deck) */
 	bool vsync;           /* VSYNC: each frame shown at the screen's refresh (a computer's) */
@@ -47,6 +46,15 @@ typedef struct
 } console_window;
 
 extern console_window console_window_settings;
+
+/* PIXELS' kinds, in OPTIONS' order (the port's: ports/sdl/pixels.h) */
+#define CONSOLE_PIXELS_SHARP       0
+#define CONSOLE_PIXELS_SMOOTH      1    /* sharp bilinear: square pixels with soft edges */
+#define CONSOLE_PIXELS_BILINEAR    2    /* plain bilinear, softer */
+#define CONSOLE_PIXELS_CRT         3    /* a CRT's look: scanlines, a phosphor mask and a vignette over smooth pixels */
+#define CONSOLE_PIXELS_CRT_SOFT    4    /* the same, lighter */
+#define CONSOLE_PIXELS_CRT_ARCADE  5    /* a tube's beam, mask and glow: the last, where the GPU draws it ('crt_arcade') */
+#define CONSOLE_PIXELS_KINDS       6
 
 /* WIDE's kinds, as segasonic.ini names them ("off", "16:9", "16:10"; yes is 16:9) and OPTIONS shows them (OFF,
    16:10, 16:9: the narrower first). The game draws the same frame with either: the video's 416 pixels, of which

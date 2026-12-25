@@ -71,12 +71,19 @@ static void leave_now(void)
 		lan_leave(lan.device);
 }
 
+static lan_config config = { { 'S', 'S', 'O', 'N' }, LAN_GAME_VERSION, LAN_BEACON_PORT, CONSOLE_LAN_INPUT, LAN_DELAY,
+	0, LAN_LOCKSTEP };
+
+void console_lan_test(int beacon_port, int loss)
+{
+	if (beacon_port > 0)
+		config.beacon_port = (uint16_t)beacon_port;
+	config.loss = loss;
+}
+
 /* The device, opened when first wanted (its name OPTIONS' NAME, the settings') */
 static lan_device *device_of(void)
 {
-	static const lan_config config = { { 'S', 'S', 'O', 'N' }, LAN_GAME_VERSION, LAN_BEACON_PORT, CONSOLE_LAN_INPUT,
-		LAN_DELAY, 0, LAN_LOCKSTEP };
-
 	if (!lan.device)
 	{
 		lan.device = lan_open(&config, console_window_settings.name[0] ? console_window_settings.name
@@ -414,6 +421,34 @@ const char *console_lan_waiting(void)
 	return lan.playing && lan.waiting[0] ? lan.waiting : NULL;
 }
 
+/* (lan.problem, not lan_problem: the library gives a problem once, and it is console_lan_frame's to act on) */
+void console_lan_describe(char *text, size_t size)
+{
+	static const char *const roles[] = { "off", "searching", "joining", "in room", "playing" };
+	lan_member members[LAN_DEVICES];
+	const int count = lan.device ? lan_members(lan.device, members) : 0;
+	int at = snprintf(text, size, "%s%s", roles[lan_role_of(lan.device)], lan_hosting(lan.device) ? " (host)" : "");
+
+	if (lan_role_of(lan.device) == LAN_SEARCHING)
+	{
+		char room[40];
+
+		for (int index = 0; index < console_lan_room_count() && at > 0 && (size_t)at < size; index++)
+		{
+			console_lan_room_text(index, room, sizeof(room));
+			at += snprintf(text + at, size - (size_t)at, ", [%s]", room);
+		}
+	}
+	for (int index = 0; index < count && at > 0 && (size_t)at < size; index++)
+		at += snprintf(text + at, size - (size_t)at, ", %dP %s%s%s%s", members[index].first_slot + 1, members[index].name,
+			members[index].own ? " (this)" : "", members[index].gone ? " gone" : "",
+			members[index].heard ? "" : " unheard");
+	if (lan.waiting[0] && lan.playing && at > 0 && (size_t)at < size)
+		at += snprintf(text + at, size - (size_t)at, ", WAITING FOR %s", lan.waiting);
+	if (lan.problem && at > 0 && (size_t)at < size)
+		snprintf(text + at, size - (size_t)at, ", problem: %s", lan.problem);
+}
+
 #else
 
 /* (no LAN in this build: the page says so) */
@@ -451,5 +486,7 @@ bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSO
 }
 uint32_t console_lan_frame_number(void) { return 0; }
 const char *console_lan_waiting(void) { return NULL; }
+void console_lan_test(int beacon_port, int loss) { (void)beacon_port; (void)loss; }
+void console_lan_describe(char *text, size_t size) { snprintf(text, size, "no network"); }
 
 #endif

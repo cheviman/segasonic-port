@@ -180,6 +180,12 @@ void console_lan_waiting_text(bool shown);
 uint32_t console_lan_frame_number(void);
 uint64_t console_lan_state_hash(void);
 
+/* The headless runs' (tests/console/lan_check.py): another beacon port, so that several checks run at once on one
+   computer (0: the game's), and the percent of its datagrams this device loses; before MULTIPLAYER is opened. And what
+   the network is at, in a line, for their log */
+void console_lan_test(int beacon_port, int loss);
+void console_lan_describe(char *text, size_t size);
+
 #define CONSOLE_PAUSE_ITEMS     2
 #define CONSOLE_PAUSE_CONTINUE  0
 #define CONSOLE_PAUSE_EXIT      1

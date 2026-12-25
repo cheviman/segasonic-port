@@ -29,6 +29,11 @@
  *    --actions (the console build) presses the console's actions in the frames a file names, as the window
  *    port's keys do: the menus, OPTIONS, the map (tools/make_screenshots.py); and section+ and section-, the
  *    window's F8 and F7, move the camera to the stage's section after or before.
+ *    A LAN game between two or three of them on one computer (tests/console/lan_check.py runs them): --lan-name NAME
+ *    this one's player, --pace (its network is in real time), --lan-hashes FILE each frame's state as the devices
+ *    compare it, --lan-port N another beacon port than the game's (several games at once), --lan-loss N the percent of
+ *    its datagrams lost, and --lan-at FRAME:WHAT[:MS] something that happens to it in the game (lan_events). What the
+ *    network is at goes to the standard error, a line each time it changes.
  */
 #include "s32/machine.h"
 #include "s32/program.h"
@@ -56,7 +61,8 @@
 #include <string.h>
 
 #ifdef SEGASONIC_CONSOLE
-#define USAGE_ACTIONS " [--actions FILE]"
+#define USAGE_ACTIONS " [--actions FILE] [--pace] [--lan-name NAME] [--lan-hashes FILE] [--lan-port N]" \
+	" [--lan-loss PERCENT] [--lan-at FRAME:WHAT[:MS]]"
 #else
 #define USAGE_ACTIONS ""
 #endif
@@ -376,6 +382,8 @@ static void pace_frame(void)
 #ifdef SEGASONIC_CONSOLE
 static bool lan_restart_wanted;    /* program_run left for a LAN game's start or end (console_lan_reset_wanted) */
 static bool menu_restart_wanted;   /* --actions' exit, the pause's EXIT: program_run left for the main menu */
+
+static void lan_log(void);
 #endif
 
 static void on_frame_done(void)
@@ -411,6 +419,7 @@ static void on_frame_done(void)
 	if (pace)
 		pace_frame();
 #ifdef SEGASONIC_CONSOLE
+	lan_log();
 	if (console_lan_reset_wanted())
 	{
 		lan_restart_wanted = true;    /* (a LAN game's start or end: the board reset, main's) */
@@ -552,6 +561,84 @@ static bool lan_given;
 static s32_inputs lan_own;     /* player 1's controls as the script and the actions make them, apart from the board's */
 static s32_inputs lan_board;   /* the board's, every slot's, while the script and the actions make player 1's */
 
+/* --lan-at FRAME:WHAT[:MS]: before a LAN game's frame FRAME (0 its first), what may happen to a device in it:
+   "stall" stops it for MS milliseconds (a phone's game in the background, a device that starts late), "leave" is its
+   BACK, "quit" ends it with no word to the others (its power off), "diverge" changes its state behind the game's back,
+   which the others must find out */
+#define MAX_LAN_EVENTS 8
+#define LAN_DIVERGE_AT (0x20F0FCu % S32_WORK_RAM_SIZE)    /* the game's place in its random numbers (random_position) */
+enum { LAN_STALL, LAN_LEAVE, LAN_QUIT, LAN_DIVERGE, LAN_EVENTS };
+static const char *const lan_event_names[LAN_EVENTS] = { "stall", "leave", "quit", "diverge" };
+static struct
+{
+	uint32_t frame;
+	int what, ms;
+} lan_events[MAX_LAN_EVENTS];
+static int lan_event_count;
+
+static bool take_lan_event(const char *text)
+{
+	char name[16];
+	unsigned frame;
+	int ms = 0, what = 0;
+
+	if (lan_event_count == MAX_LAN_EVENTS || sscanf(text, "%u:%15[a-z]:%d", &frame, name, &ms) < 2)
+		return false;
+	while (what < LAN_EVENTS && strcmp(name, lan_event_names[what]) != 0)
+		what++;
+	if (what == LAN_EVENTS)
+		return false;
+	lan_events[lan_event_count].frame = frame;
+	lan_events[lan_event_count].what = what;
+	lan_events[lan_event_count++].ms = ms;
+	return true;
+}
+
+/* The log's: what the network is at, a line each time it changes (--lan-name's runs) */
+static void lan_log(void)
+{
+	static char last[256];
+	static double started = -1.0;
+	char now[256];
+
+	if (!lan_sound)
+		return;
+	if (started < 0.0)
+		started = seconds_now();
+	console_lan_describe(now, sizeof(now));
+	if (strcmp(now, last) == 0)
+		return;
+	memcpy(last, now, sizeof(last));
+	fprintf(stderr, "lan %8.3f frame %" PRIu64 ": %s\n", seconds_now() - started, VBLANKS_RUN, now);
+	fflush(stderr);
+}
+
+static void lan_frame_events(uint32_t frame)
+{
+	for (int index = 0; index < lan_event_count; index++)
+	{
+		if (lan_events[index].frame != frame)
+			continue;
+		fprintf(stderr, "lan event: %s at frame %" PRIu32 "\n", lan_event_names[lan_events[index].what], frame);
+		fflush(stderr);
+		switch (lan_events[index].what)
+		{
+		case LAN_STALL:
+			sleep_ms(lan_events[index].ms);
+			break;
+		case LAN_LEAVE:
+			console_lan_leave_game();
+			break;
+		case LAN_QUIT:
+			fclose(lan_hashes ? lan_hashes : stderr);
+			_Exit(0);
+		default:
+			s32_board.work_ram[LAN_DIVERGE_AT] ^= 1u;
+			break;
+		}
+	}
+}
+
 /* A LAN game's frame (the window port's lan_controls): player 1's controls, the script's and the actions', to the
    network (the trackball's turn since the last frame, its button and START), every slot's back onto the board's
    players; held a frame at a time till they come */
@@ -571,8 +658,10 @@ static void lan_controls(void)
 	lan_own = mine;
 	if (lan_given && lan_hashes)
 		fprintf(lan_hashes, "%" PRIu32 " %016" PRIx64 "\n", console_lan_frame_number(), console_lan_state_hash());
+	lan_frame_events(lan_given ? console_lan_frame_number() + 1u : 0u);
 	while (!console_lan_frame(own, slots))
 	{
+		lan_log();
 		sleep_ms(16);
 		if (++held > 60 * 30)
 		{
@@ -642,6 +731,9 @@ int main(int argc, char **argv)
 	const char *extract_source = NULL;
 	char beside[1024];
 	bool frames_given = false;
+#ifdef SEGASONIC_CONSOLE
+	int lan_port = 0, lan_loss = 0;
+#endif
 
 	for (int index = 1; index < argc; index++)
 	{
@@ -680,6 +772,18 @@ int main(int argc, char **argv)
 			lan_hashes = fopen(argv[++index], "w");
 			lan_sound = true;
 		}
+		else if (strcmp(argv[index], "--lan-port") == 0 && index + 1 < argc)
+			lan_port = atoi(argv[++index]);
+		else if (strcmp(argv[index], "--lan-loss") == 0 && index + 1 < argc)
+			lan_loss = atoi(argv[++index]);
+		else if (strcmp(argv[index], "--lan-at") == 0 && index + 1 < argc)
+		{
+			if (!take_lan_event(argv[++index]))
+			{
+				fprintf(stderr, "%s: not FRAME:stall:MS, FRAME:leave, FRAME:quit or FRAME:diverge\n", argv[index]);
+				return 1;
+			}
+		}
 #endif
 		else if (strcmp(argv[index], "--pace") == 0)
 			pace = true;
@@ -707,6 +811,9 @@ int main(int argc, char **argv)
 			return 1;
 		}
 	}
+#ifdef SEGASONIC_CONSOLE
+	console_lan_test(lan_port, lan_loss);
+#endif
 #ifdef SEGASONIC_SCAFFOLD
 	(void)assets_path;
 	(void)beside;

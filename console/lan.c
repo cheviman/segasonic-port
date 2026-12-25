@@ -171,6 +171,12 @@ void console_lan_name_changed(void)
 	}
 }
 
+/* The network in use: rooms looked for, a room, its game */
+bool console_lan_open(void)
+{
+	return lan_role_of(lan.device) != LAN_OFF;
+}
+
 bool console_lan_searching(void)
 {
 	return lan_role_of(lan.device) == LAN_SEARCHING;
@@ -570,6 +576,7 @@ bool console_lan_host(void) { return false; }
 void console_lan_search(void) { }
 void console_lan_leave(void) { }
 void console_lan_name_changed(void) { }
+bool console_lan_open(void) { return false; }
 bool console_lan_searching(void) { return false; }
 bool console_lan_in_room(void) { return false; }
 bool console_lan_joining(void) { return false; }

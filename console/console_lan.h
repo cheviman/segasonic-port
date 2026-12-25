@@ -17,7 +17,8 @@
 
 #define CONSOLE_LAN_CODE_LENGTH 4      /* a room's code: its letters (console_lan_code_letters) */
 
-/* The rooms: HOST (with a code when ROOM CODE is ON; false: no network), JOIN's search, out of a room; NAME changed (the device opened again) */
+/* The rooms: HOST (with a code when ROOM CODE is ON; false: no network), JOIN's search, out of a room; NAME changed
+   (the device opened again) */
 bool console_lan_host(void);
 void console_lan_search(void);
 void console_lan_leave(void);

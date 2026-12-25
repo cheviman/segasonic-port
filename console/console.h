@@ -168,6 +168,7 @@ void console_lan_power_on(void);
    come back, the frame's; false while they have not come: the game holds there (the port shows the frame again,
    with console_lan_waiting's name after a third of a second), and asks again */
 bool console_lan_playing(void);
+bool console_lan_open(void);    /* (its network in use: rooms looked for, a room, its game; Android's Wi-Fi is told) */
 bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSOLE_LAN_SLOTS][CONSOLE_LAN_INPUT]);
 const char *console_lan_waiting(void);
 

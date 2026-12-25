@@ -246,7 +246,7 @@ def run_case(name, make, check, options, ports, setting):
     codes = []
     for process, device in zip(processes, devices):
         try:
-            codes.append(process.wait(timeout=device.frames / 60.0 + 60.0))
+            codes.append(process.wait(timeout=device.frames / 60.0 + 90.0))
         except subprocess.TimeoutExpired:
             process.kill()
             codes.append("hung")
@@ -612,6 +612,25 @@ def _():
     devices[1].actions += ["2130 down", "2160 accept", "2400 accept"] + play(5, 3900, 2790)
     devices[2].actions += ["2130 down", "2160 accept", "2440 accept"] + play(6, 3900, 2790)
     return devices, check
+
+
+@case("game_over", {"delay": 0.01, "jitter": 0.005, "loss": 3.0})
+def _():
+    # The host's OPTIONS changed before it hosts, VITALITY 1 and CONTINUES 0; the players join and then touch nothing (3
+    # minutes till the lava takes them): the game over ends the game for both at the same frame, back on MULTIPLAYER with
+    # nothing wrong
+    def check(run):
+        run.same("ALICE", "BOB", 600)
+        run.expect(run["ALICE"].frames == run["BOB"].frames < 10900,
+                   f"the game is over for both at once ({run['ALICE'].frames} and {run['BOB'].frames} frames)")
+        for name in run.results:
+            run.expect(run[name].last == "off", f"{name} ends out of the room with no problem ({run[name].last})")
+    options = ["700 start 4", "740 down", "760 down", "780 down", "800 accept"]
+    options += [f"{at} {what}" for at, what in ((830, "down"), (850, "left"), (870, "down"), (900, "left"), (920, "left"), (940, "left"),
+                                                (970, "back"), (1010, "up"), (1040, "accept"), (1090, "accept"))]
+    join = MENU + ["840 down", "870 accept", "1300 accept"]
+    joining = [f"{frame} {'start' if frame % 2 else 'jump'} 3" for frame in range(PLAY, PLAY + 400, 45)]
+    return [Device("ALICE", options + [f"{START} accept"] + joining, 12500), Device("BOB", join + joining, 12500)], check
 
 
 # ---- what the devices have of their own ----

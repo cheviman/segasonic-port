@@ -20,11 +20,13 @@ static const void *test_pattern(uint32_t at)
 	return data_link(ram_test_patterns[4u - at / RAM_TEST_RUN % 4u]);
 }
 
+/* the byte a test writes 'at' bytes into it */
 static uint8_t test_pattern_byte(uint32_t at)
 {
 	return program_byte_at((const uint8_t *)test_pattern(at) + at % RAM_TEST_RUN);
 }
 
+/* the colour the palette's test writes 'at' colours into a half */
 static uint16_t test_pattern_color(uint32_t at)
 {
 	return ((const uint16_t *)test_pattern(at))[at % RAM_TEST_RUN];
@@ -36,6 +38,7 @@ static uint16_t test_pattern_color(uint32_t at)
 /* what stands for the RAM under test: there is no board to test */
 static uint16_t tested_ram[0x10000];
 
+/* What a test writes: length bytes of the patterns. */
 static void fill_ram_with_patterns(uint32_t length)
 {
 	uint8_t *ram = (uint8_t *)tested_ram;
@@ -119,6 +122,7 @@ static void leave_patterns_in_video_ram(void)
 			video_tile_word(video_cell_numbered(cell), test_pattern_byte(cell * 2u) | test_pattern_byte(cell * 2u + 1u) << 8);
 }
 
+/* The palette as its test leaves it, the half that starts at first_colour. */
 static void leave_patterns_in_palette_half(uint32_t first_colour)
 {
 	for (uint32_t at = 0; at < PALETTE_TEST_COLOURS; at++)

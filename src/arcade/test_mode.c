@@ -110,6 +110,7 @@ static void leave_test_screen(void)
 		return_to_test_menu();
 }
 
+/* No colour offset, neither of the two: the picture with its own colours. */
 static void clear_color_offsets(void)
 {
 	game->color_offset_red = 0u;

@@ -3,6 +3,8 @@
 **100% decompiled.** Sega's 1993 arcade game *SegaSonic The Hedgehog* (System 32: V60 + Z80) as native, portable C,
 verified frame by frame against the original in state, picture and sound.
 
+![Every function of the game and its sound program, by file, sized by its lines of C](docs/treemap.png)
+
 <p align="center">
   <img src="docs/screenshots/title.png" width="32%" alt="Title screen">
   <img src="docs/screenshots/intro.png" width="32%" alt="The intro: Mighty, Ray and Sonic in front of Eggman's machine">
@@ -25,7 +27,7 @@ This repository stays the faithful reference: the game to play, built on it, goe
 
 | | |
 |---|---|
-| The program's functions decompiled, named and commented | all: 2,296 functions of C |
+| Functions decompiled, named and commented | 2,394 of 2,394 |
 | Bytes of the program ROMs accounted for | 786,432 of 786,432 |
 | Scenarios identical to the original (state, picture, sound) | 98 of 98, 1.5 million frames ([how it is checked](docs/details.md#how-it-is-verified)) |
 | The same scenarios on a big-endian processor (PowerPC) | 98 of 98 (picture and sound) |

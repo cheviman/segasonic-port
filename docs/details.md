@@ -124,7 +124,7 @@ arcade/   the cabinet's own: coins and credits, the memory tests, the operator's
 
 `tools/noise_report.py` counts what is left of the CPU, the board and the decompiler, against
 `tools/noise_baseline.txt`. There is no `goto`, no name made from an address or a register, no function without a
-comment, no memory reached by a computed address and no place of the board's memory. What it still counts, in 57 of 2,291
+comment, no memory reached by a computed address and no place of the board's memory. What it still counts, in 57 of 2,297
 functions: records of a table reached by a number of bytes (`record_at(table, offset)`), which is how the game's data
 says them; 11 numbers whose low half alone changes; and 11 places where the sound program walks past a record, as the
 original does.

@@ -146,7 +146,7 @@ void pixels_set_looks(double soft_scanlines, double soft_mask, double soft_vigne
 bool pixels_has_arcade(SDL_Renderer *of)
 {
 #ifndef SEGASONIC_SDL2_LAYER
-	return gl_present_open(of) && gl_present_has_arcade();
+	return of && gl_present_open(of) && gl_present_has_arcade();    /* (no renderer yet: not known) */
 #else
 	(void)of;
 	return false;

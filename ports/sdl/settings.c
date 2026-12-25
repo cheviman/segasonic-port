@@ -16,6 +16,7 @@
  */
 #include "settings.h"
 
+#include "pixels.h"
 #include "port_sdl.h"
 
 #include <stdio.h>
@@ -37,12 +38,16 @@ port_settings settings = {
 	.window_scale = 3.0,
 	.full_screen = false,
 #ifdef SEGASONIC_HANDHELD
-	.smooth = true,           /* (a device's screen: smooth pixels at first, OPTIONS > VIDEO > PIXELS) */
+	.pixels = PIXELS_SMOOTH,  /* (a device's screen: smooth pixels at first, OPTIONS > VIDEO > PIXELS) */
 #else
-	.smooth = false,
+	.pixels = PIXELS_SHARP,
 #endif
-	.bilinear = false,
-	.crt = false,
+	.crt_soft_scanlines = 25.0,
+	.crt_soft_mask = 92.0,
+	.crt_soft_vignette = 10.0,
+	.crt_arcade_curve = 0.0,
+	.crt_arcade_mask = 40.0,
+	.crt_arcade_glow = 10.0,
 	.wide = 0,
 	.vsync = true,
 	.integer_scale = false,
@@ -73,6 +78,9 @@ typedef struct entry
 
 /* WIDE's names (CONSOLE_WIDE_*'s order: yes, as the file had it before 16:10, is 16:9) */
 static const char *const wide_names[] = { "off", "16:9", "16:10" };
+
+/* PIXELS' names (PIXELS_*'s order) */
+static const char *const pixels_names[PIXELS_KINDS] = { "sharp", "smooth", "bilinear", "crt", "crt_soft", "crt_arcade" };
 
 static const entry entries[] = {
 	{ "mouse", "speed",
@@ -110,15 +118,29 @@ static const entry entries[] = {
 	{ "video", "full_screen",
 		"yes: full screen (F11 or Alt+Enter change it)",
 		NULL, &settings.full_screen, 0.0, 0.0 },
-	{ "video", "smooth",
-		"yes: smooth pixels; no: sharp ones (F3 changes it)",
-		NULL, &settings.smooth, 0.0, 0.0 },
-	{ "video", "bilinear",
-		"yes: plain bilinear pixels, softer than smooth ones (it goes over smooth)",
-		NULL, &settings.bilinear, 0.0, 0.0 },
-	{ "video", "crt",
-		"yes: a CRT's look, scanlines and a phosphor mask over smooth pixels (it goes over smooth and bilinear)",
-		NULL, &settings.crt, 0.0, 0.0 },
+	{ "video", "pixels",
+		"the picture's pixels (OPTIONS > VIDEO > PIXELS): sharp; smooth, square with soft edges (F3 goes between these\n"
+		"two); bilinear, softer; crt, a tube's scanlines and mask; crt_soft, a lighter one; or crt_arcade, a tube's\n"
+		"beam, mask and glow worked out, for a capable GPU",
+		NULL, NULL, 0.0, 0.0, &settings.pixels, pixels_names, PIXELS_KINDS },
+	{ "video", "crt_soft_scanlines",
+		"crt_soft's look, each from 0 to 100: how much its scanlines darken, ...",
+		&settings.crt_soft_scanlines, NULL, 0.0, 100.0 },
+	{ "video", "crt_soft_mask",
+		"... what the other two colours of each column of the mask keep (100: no mask) ...",
+		&settings.crt_soft_mask, NULL, 0.0, 100.0 },
+	{ "video", "crt_soft_vignette",
+		"... and how much the corners darken",
+		&settings.crt_soft_vignette, NULL, 0.0, 100.0 },
+	{ "video", "crt_arcade_curve",
+		"crt_arcade's tube, each from 0 to 100: the glass's curve (0: flat), ...",
+		&settings.crt_arcade_curve, NULL, 0.0, 100.0 },
+	{ "video", "crt_arcade_mask",
+		"... how much the mask takes from the other colours ...",
+		&settings.crt_arcade_mask, NULL, 0.0, 100.0 },
+	{ "video", "crt_arcade_glow",
+		"... and the light that spreads around the bright parts",
+		&settings.crt_arcade_glow, NULL, 0.0, 100.0 },
 	{ "video", "vsync",
 		"yes: each frame shown at the screen's refresh, with no tearing (the game keeps its own pace: a frame a\n"
 		"frame late is left out); no: as soon as it is drawn (OPTIONS > VIDEO > VSYNC)",
@@ -157,6 +179,22 @@ static const entry entries[] = {
 };
 
 #define ENTRIES (sizeof(entries) / sizeof(entries[0]))
+
+/* PIXELS as 1.5.0 and those before wrote it, a flag for each kind, the last yes over the others: read where the file
+   has no 'pixels', and left out, with the comments they came with, when the file is written again */
+static const struct
+{
+	const char *key;
+	const char *comment;
+	int pixels;
+} old_pixels[] = {
+	{ "smooth", "; yes: smooth pixels; no: sharp ones (F3 changes it)", PIXELS_SMOOTH },
+	{ "bilinear", "; yes: plain bilinear pixels, softer than smooth ones (it goes over smooth)", PIXELS_BILINEAR },
+	{ "crt", "; yes: a CRT's look, scanlines and a phosphor mask over smooth pixels (it goes over smooth and bilinear)",
+		PIXELS_CRT },
+};
+
+#define OLD_PIXELS ((int)(sizeof(old_pixels) / sizeof(old_pixels[0])))
 
 static char path[1024];
 static long long seen_time = -1;    /* when the file was last read or written, and its size then */
@@ -222,6 +260,15 @@ static void parse(char *line, char *section, size_t section_size, char **key, ch
 	if (comment_of(*value))
 		*comment_of(*value) = '\0';
 	*value = trim(*value);
+}
+
+/* The old flag of PIXELS a setting is (old_pixels), or -1 */
+static int old_pixels_flag(const char *section, const char *key)
+{
+	for (int flag = 0; flag < OLD_PIXELS; flag++)
+		if (!SDL_strcasecmp(section, "video") && !SDL_strcasecmp(key, old_pixels[flag].key))
+			return flag;
+	return -1;
 }
 
 static bool is_any(const char *text, const char *const *words)
@@ -311,6 +358,8 @@ static bool read_file(void)
 	char line[LINE_LENGTH];
 	char section[64] = "";
 	int number = 0;
+	bool old_flags[OLD_PIXELS] = { false };
+	bool old_file = false, has_pixels = false;    /* (it has flags of old_pixels'; it has 'pixels') */
 
 	if (!input)
 		return false;
@@ -324,12 +373,29 @@ static bool read_file(void)
 		if (!key)
 			continue;
 		setting = find(section, key);
+		if (!setting && old_pixels_flag(section, key) >= 0)
+		{
+			const entry flag = { section, key, "", NULL, &old_flags[old_pixels_flag(section, key)], 0.0, 0.0 };
+
+			old_file = true;
+			if (!take(&flag, value))
+				SDL_Log("%s:%d: '%s' is not a value of %s", path, number, value, key);
+			continue;
+		}
+		has_pixels = has_pixels || (setting && setting->choice == &settings.pixels);
 		if (!setting)
 			SDL_Log("%s:%d: [%s] has no setting '%s'", path, number, section, key);
 		else if (!take(setting, value))
 			SDL_Log("%s:%d: '%s' is not a value of %s", path, number, value, key);
 	}
 	fclose(input);
+	if (old_file && !has_pixels)
+	{
+		settings.pixels = PIXELS_SHARP;
+		for (int flag = 0; flag < OLD_PIXELS; flag++)
+			if (old_flags[flag])
+				settings.pixels = old_pixels[flag].pixels;
+	}
 	remember_stamp();
 	return true;
 }
@@ -378,6 +444,14 @@ static void write_missing(FILE *output, const char *section, bool *missing)
 			write_entry(output, &entries[index]);
 			missing[index] = false;
 		}
+}
+
+static bool is_old_comment(const char *text)
+{
+	for (int flag = 0; flag < OLD_PIXELS; flag++)
+		if (!strcmp(text, old_pixels[flag].comment))
+			return true;
+	return false;
 }
 
 static void free_lines(char **lines, size_t count)
@@ -451,12 +525,16 @@ void settings_save(void)
 			blanks++;
 			continue;
 		}
+		if (is_old_comment(text))
+			continue;
 		if (*text == '[')
 			write_missing(output, section, missing);
 		for (; blanks; blanks--)
 			fputc('\n', output);
 		parse(text, section, sizeof(section), &key, &value);
 		setting = key ? find(section, key) : NULL;
+		if (key && old_pixels_flag(section, key) >= 0)
+			continue;
 		if (setting)
 		{
 			char *comment = comment_of(strchr(lines[index], '=') + 1);

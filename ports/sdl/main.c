@@ -499,12 +499,6 @@ static int ios_side_inset(int out_width)
 }
 #endif
 
-/* PIXELS' kind (pixels.h) */
-static int pixels_kind(void)
-{
-	return settings.crt ? PIXELS_CRT : settings.bilinear ? PIXELS_BILINEAR : settings.smooth ? PIXELS_SMOOTH : PIXELS_SHARP;
-}
-
 /* A game's frame a whole frame's time behind the game's pace (a screen a little slower than the board's 60 a
    second, or the machine busy) is not shown with VSYNC, so that it does not wait for the screen's refresh: the
    game, and its sound, keep their pace, a frame left out now and then (as outrunners-port's and TMNT's) */
@@ -569,7 +563,7 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 		touch_layout(out_width, out_height, room);
 	}
 #endif
-	pixels_prepare(renderer, texture, &source, &shown, pixels_kind());
+	pixels_prepare(renderer, texture, &source, &shown, settings.pixels);
 	clear_screen(&shown, scale, out_width, out_height);
 	pixels_draw();
 #ifdef SEGASONIC_CONSOLE
@@ -752,7 +746,10 @@ static void toggle_full_screen(void)
 /* Smooth or sharp pixels (present) */
 static void toggle_smooth(void)
 {
-	settings.smooth = !settings.smooth;
+	settings.pixels = settings.pixels == PIXELS_SMOOTH ? PIXELS_SHARP : PIXELS_SMOOTH;
+#ifdef SEGASONIC_CONSOLE
+	console_window_settings.pixels = settings.pixels;    /* (OPTIONS' line, and what it changes next) */
+#endif
 	settings_save();
 }
 
@@ -962,9 +959,8 @@ static void tell_console_settings(void)
 {
 	console_window_settings.window_scale = (int)lround(settings.window_scale);
 	console_window_settings.full_screen = settings.full_screen;
-	console_window_settings.smooth = settings.smooth;
-	console_window_settings.bilinear = settings.bilinear;
-	console_window_settings.crt = settings.crt;
+	console_window_settings.pixels = settings.pixels;
+	console_window_settings.crt_arcade = pixels_has_arcade(renderer);
 	console_window_settings.wide = settings.wide;
 	console_window_settings.vsync = settings.vsync;
 	console_window_settings.integer_scale = settings.integer_scale;
@@ -1032,6 +1028,8 @@ static void apply_vsync(void)
 
 static void apply_settings(void)
 {
+	pixels_set_looks(settings.crt_soft_scanlines, settings.crt_soft_mask, settings.crt_soft_vignette,
+		settings.crt_arcade_curve, settings.crt_arcade_mask, settings.crt_arcade_glow);
 	apply_vsync();
 #ifdef SEGASONIC_HANDHELD
 	fix_settings();
@@ -1842,9 +1840,7 @@ static void on_frame_done(void)
 	{
 		settings.window_scale = console_window_settings.window_scale;
 		settings.full_screen = console_window_settings.full_screen;
-		settings.smooth = console_window_settings.smooth;
-		settings.bilinear = console_window_settings.bilinear;
-		settings.crt = console_window_settings.crt;
+		settings.pixels = console_window_settings.pixels;
 		settings.wide = console_window_settings.wide;
 		settings.vsync = console_window_settings.vsync;
 		settings.integer_scale = console_window_settings.integer_scale;
@@ -2551,6 +2547,9 @@ int main(int argc, char **argv)
 	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);    /* (SDL 3 makes its textures smooth, */
 	SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);      /* and blends those with alpha: the frames have none) */
 	apply_vsync();    /* (segasonic.ini's VSYNC, on at first) */
+#ifdef SEGASONIC_CONSOLE
+	console_window_settings.crt_arcade = pixels_has_arcade(renderer);    /* (PIXELS has CRT ARCADE where the GPU does it) */
+#endif
 #ifndef SEGASONIC_CONSOLE
 	SDL_SetWindowRelativeMouseMode(window, true);    /* (the arcade's trackball; the console's waits for a click) */
 #endif

@@ -571,6 +571,10 @@ static const char *const option_names[OPTION_COUNT] = {
 	"INTEGER SCALE", "FPS", "VOLUME", "CONTROLS", "TRACKBALL", "SOUND TEST", "STAGE SELECT", "BACK"
 };
 
+static const char *const pixels_names[CONSOLE_PIXELS_KINDS] = {
+	"< SHARP >", "< SMOOTH >", "< BILINEAR >", "< CRT >", "< CRT SOFT >", "< CRT ARCADE >"
+};
+
 /* WIDE's values in OPTIONS' order (the narrower first), and their names there */
 static const int wide_order[CONSOLE_WIDE_KINDS] = { CONSOLE_WIDE_OFF, CONSOLE_WIDE_16_10, CONSOLE_WIDE_16_9 };
 static const char *const wide_names[CONSOLE_WIDE_KINDS] = { "< OFF >", "< 16:9 >", "< 16:10 >" };
@@ -689,8 +693,8 @@ static void option_value(int option, char *text)
 		strcpy(text, console_window_settings.fps ? "< ON  >" : "< OFF >");
 		return;
 	case OPTION_PIXELS:
-		strcpy(text, console_window_settings.crt ? "< CRT >" : console_window_settings.bilinear ? "< BILINEAR >"
-			: console_window_settings.smooth ? "< SMOOTH >" : "< SHARP >");
+		strcpy(text, pixels_names[console_window_settings.pixels > 0 && console_window_settings.pixels
+			< CONSOLE_PIXELS_KINDS ? console_window_settings.pixels : CONSOLE_PIXELS_SHARP]);
 		return;
 	case OPTION_SOUND_TEST:
 		strcpy(text, "< ");
@@ -845,13 +849,12 @@ static void change_option(int option, int step)
 		console_window_settings.changed = true;
 		break;
 	case OPTION_PIXELS:
-		/* SHARP, SMOOTH, BILINEAR, CRT, round */
-		pixels = console_window_settings.crt ? 3 : console_window_settings.bilinear ? 2
-			: console_window_settings.smooth ? 1 : 0;
-		pixels = (pixels + step + 4) % 4;
-		console_window_settings.smooth = pixels == 1;
-		console_window_settings.bilinear = pixels == 2;
-		console_window_settings.crt = pixels == 3;
+		/* (its kinds round, CRT ARCADE among them where the GPU draws it; from it on a GPU that does not, drawn as CRT:
+		   SHARP or CRT SOFT) */
+		pixels = console_window_settings.crt_arcade ? CONSOLE_PIXELS_KINDS : CONSOLE_PIXELS_CRT_ARCADE;
+		console_window_settings.pixels = console_window_settings.pixels >= pixels
+			? (step > 0 ? CONSOLE_PIXELS_SHARP : CONSOLE_PIXELS_CRT_SOFT)
+			: (console_window_settings.pixels + step + pixels) % pixels;
 		console_window_settings.changed = true;
 		break;
 	case OPTION_VOLUME:

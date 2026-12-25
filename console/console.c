@@ -1320,7 +1320,8 @@ static void room_page(int step)
 	}
 	erase_line(LAN_START_ROW);
 	if (host)
-		write_centered(LAN_START_ROW, console_lan_can_start() ? "START" : "START: 2 OR 3 PLAYERS",
+		write_centered(LAN_START_ROW, console_lan_can_start() ? "START"
+				: (members < 2 ? "START: 2 OR 3 PLAYERS" : "START: WAITING FOR A PLAYER"),
 			lan_choice == 0 ? MENU_CHOSEN : MENU_TEXT);
 	else if ((lan_blink & 32u) == 0u)
 		write_centered(LAN_START_ROW, "THE HOST STARTS", MENU_TEXT);

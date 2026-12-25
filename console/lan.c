@@ -239,13 +239,19 @@ void console_lan_member_text(int index, char *text, size_t size)
 			index == 0 ? " HOST" : "", members[index].own ? " YOU" : "", members[index].heard ? "" : " WAITING");
 }
 
-/* The host's START: two or three devices (the cabinet's players) */
+/* The host's START: two or three devices (the cabinet's players), every one heard: a game begun with one unheard held
+   for it 3 seconds and went on with its player standing still (outrunners-port's console_network_can_start) */
 bool console_lan_can_start(void)
 {
-	const int members = console_lan_member_count();
+	lan_member members[LAN_DEVICES];
+	const int count = lan.device ? lan_members(lan.device, members) : 0;
 
-	return lan_hosting(lan.device) && lan_role_of(lan.device) == LAN_IN_ROOM && members > 1
-		&& members <= CONSOLE_LAN_SLOTS;
+	if (!lan_hosting(lan.device) || lan_role_of(lan.device) != LAN_IN_ROOM || count < 2 || count > CONSOLE_LAN_SLOTS)
+		return false;
+	for (int index = 0; index < count; index++)
+		if (!members[index].heard)
+			return false;
+	return true;
 }
 
 /* The host's START: its settings that change the play, sent to every device (the EEPROM as the board has it now:

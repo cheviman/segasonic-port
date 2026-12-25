@@ -50,7 +50,7 @@ MAKERS = {"VIDEO_TEXT_CELL": ("video_text_cell", "text"), "VIDEO_TEXT_PLACE": ("
           "VIDEO_BITMAP_8BPP": ("video_bitmap_pixel", None)}
 MADE = {name.rstrip("()"): kind for name, kind in MAKERS.values() if kind}
 KINDS = ("text", "cell", "line", "colour", "sprite", "setting")
-COINS = ("system/coins.c",)
+COINS = ("arcade/coins.c",)
 
 
 def place_type(kind):

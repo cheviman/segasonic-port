@@ -18,6 +18,10 @@ import re
 
 import video_checks
 import video_draw_rules
+import fold_rules
+import tail_cycle_rules
+import video_bitmap_rules
+import video_work_rules
 
 PLANES = ("PLANE_0", "PLANE_1", "PLANE_2", "PLANE_3", "PLANE_TEXT", "PLANE_BITMAP", "OUTSIDE_PLANE_0",
           "OUTSIDE_PLANE_1", "OUTSIDE_PLANE_2", "OUTSIDE_PLANE_3", "OUTSIDE_BITMAP", "WINDOWS_PLANE_0",
@@ -96,6 +100,64 @@ def mode_statement(operator, operand):
     return f"video_mode_clear({modes(~value & 0xFFFF)});"
 
 
+def bits_of(value, names):
+    """A constant of a setting's bits by the names of 'names' [(mask, name)], or None where a bit has none."""
+    found, left = [], value
+    for mask, name in names:
+        if value & mask == mask:
+            found.append(name)
+            left &= ~mask
+    return " | ".join(found) if found and not left else None
+
+
+def line_effects(value):
+    table = value >> 10
+    names = [(1 << 0, "VIDEO_LINES_SCROLL(2u)"), (1 << 1, "VIDEO_LINES_SCROLL(3u)"),
+             (1 << 2, "VIDEO_LINES_SELECT(2u)"), (1 << 3, "VIDEO_LINES_SELECT(3u)"),
+             (1 << 4, "VIDEO_LINES_WINDOW(2u)"), (1 << 5, "VIDEO_LINES_WINDOW(3u)")]
+    named = bits_of(value & 0x3FF, names) if value & 0x3FF else ""
+    if named is None or not table:
+        return None
+    return f"VIDEO_LINES_TABLE({table}u)" + (" | " + named if named else "")
+
+
+def mixing(value):
+    if value & ~0x3FF:
+        return None
+    return f"VIDEO_MIXING(0x{value & 0xF:X}u, {value >> 4 & 0xF}u, {value >> 8 & 3}u)"
+
+
+def plane_windows(value):
+    return bits_of(value, [(1 << 4 * plane + window, f"VIDEO_PLANE_WINDOW({plane}u, {window}u)")
+                           for plane in range(4) for window in range(4)]) if value else None
+
+
+# a call's constant setting word, by its fields: (the call up to the word, the word's naming)
+WORDS = (
+    (r"video_line_effects\(", line_effects),
+    (r"video_plane_windows\(", plane_windows),
+    (r"video_plane_pages\(\w+, ", lambda value: "VIDEO_PLANE_PAGES(%s)" % ", ".join(f"{value >> at & 0x7F}u" for at in (0, 8, 16, 24))
+     if not value & ~0x7F7F7F7F else None),
+    (r"video_text_source\(", lambda value: f"VIDEO_TEXT_SOURCE(0x{value >> 4 & 0x1F:X}u, {value & 7}u)"
+     if not value & ~0x1F7 else None),
+    (r"video_backdrop_table(?:_set|_clear)?\(", lambda value: f"VIDEO_BACKDROP_BANK({value >> 9}u)"
+     if value and not value & ~0x1E00 else None),
+    (r"video_plane_mixing\(\w+, ", mixing),
+)
+
+
+def named_words(statement):
+    """The calls' setting words by their fields' names (video/layer.h)."""
+    for call, name in WORDS:
+        def replaced(found, name=name):
+            named = name(constant(found[2]))
+            return found[0] if named is None else f"{found[1]}{named});"
+        statement = re.sub(rf"({call})((?:0x[0-9A-F]+|\d+)u)\);", replaced, statement)
+    # (a priority, or a shadow bit, on a word the program's table has)
+    statement = re.sub(r"(video_plane_mixing\(\w+, [\w\[\]]+) \| 0xFu\);", r"\1 | VIDEO_MIXING(0xFu, 0u, 0u));", statement)
+    return re.sub(r"(video_plane_mixing\(\w+, [\w\[\]]+) \+ 0x200u\);", r"\1 + VIDEO_MIXING(0u, 0u, 2u));", statement)
+
+
 def write_statement(width, register, value):
     """The call for io_write<width>(register, value), or None for a register the rules do not take."""
     modify = re.fullmatch(rf"io_read{width}\({register}\) ([|&]) (.+)", value)
@@ -161,7 +223,7 @@ def reads(line):
 # statements of the video memory's and the mixer's that are no write of one register: (function, the C, the call)
 STATEMENTS = (
     ("apply_video_registers", r"move_halfwords\(VIDEO_RAM \+ 0x1FF10u, (\w+), 0x20u\);", r"video_scrolls_send((const struct video_scrolls *)&game->video_registers_latched);"),
-    ("irq_vblank_start", r"move_halfwords\(MIXER_REGISTERS \+ 0x30u, (\w+), 0x10u\);", r"video_blending_send((const struct video_blending *)&game->mixer_text_blend);"),
+    ("vblank_start", r"move_halfwords\(MIXER_REGISTERS \+ 0x30u, (\w+), 0x10u\);", r"video_blending_send((const struct video_blending *)&game->mixer_text_blend);"),
     ("init_mixer", r"move_halfwords_backward\(MIXER_REGISTERS, mixer_defaults_ADDRESS, 0x28u\);",
      r"video_mixing_defaults((const struct video_mixing_table *)mixer_defaults_data);"),
     ("set_stage_layer_mixing", r"mixer_register = mixer_nbg0;", r"plane = VIDEO_PLANE_0;"),
@@ -179,7 +241,7 @@ STATEMENTS = (
 
 def fills(line):
     """A clear of tile map pages: set_halfwords over whole pages of the video memory."""
-    found = re.search(r"set_halfwords\(VIDEO_RAM(?: \+ 0x([0-9A-F]+)u)?, 0x([0-9A-F]+)u, (\w+)\);", line)
+    found = re.search(r"set_halfwords\(VIDEO_RAM(?: \+ 0x([0-9A-F]+)u)?, 0x([0-9A-F]+)u, (\*?\w+)\);", line)
     if found is None:
         return line
     start, count = int(found[1] or "0", 16), int(found[2], 16)
@@ -195,6 +257,10 @@ def rewrite(function, text):
     result = apply(function, text)
     try:
         video_checks.removed_statements(function, text, result)
+    except SystemExit as fault:
+        faults.append(str(fault))
+    try:
+        result = video_work_rules.rewrite(function, result)    # (work memory, after the check of the board's)
     except SystemExit as fault:
         faults.append(str(fault))
     called.update(re.findall(r"\b(video_\w+)\(", result))
@@ -233,7 +299,7 @@ def apply(function, text):
             call = write_statement(write[1], write[2], write[3])
             if call is not None:
                 statement = call.replace("\n", "\n" + indent)
-        statement = reads(statement)
+        statement = named_words(reads(statement))
         # the bitmap window's right and bottom written through the video registers' address
         statement = statement.replace(
             "mem_write32(video_base + 0x84u, clip_right_bottom);",
@@ -279,10 +345,15 @@ def check():
     video_checks.declared(called)
     if faults:
         raise SystemExit("\n".join(faults))
+    video_work_rules.check()
 
 
 def clean_ram(out_dir):
-    """ram.h without the addresses of the registers no C names any more."""
+    """The bitmap's rules over the written C (video_bitmap_rules.py), then ram.h without the addresses of the
+    registers no C names any more."""
+    video_bitmap_rules.apply(out_dir)
+    tail_cycle_rules.apply(out_dir)
+    fold_rules.apply(out_dir)
     code = "\n".join(re.sub(r"/\*.*?\*/", "", path.read_text(encoding="ascii"), flags=re.S)
                      for path in out_dir.rglob("*.c") if "sound" not in path.relative_to(out_dir).parts[:1])
     path = out_dir / "ram.h"

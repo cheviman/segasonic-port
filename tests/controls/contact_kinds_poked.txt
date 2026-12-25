@@ -16,34 +16,20 @@
 #   touchable).
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 0C
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0xC
 3500  press start1
-3560  poke 20B000 00
-3560  poke 20B001 01
-3560  poke 20B002 96
-3560  poke 20B003 07
-3560  poke 20B004 BE
-3560  poke 20B005 0A
-3560  poke 20B006 00
-3560  poke 20B007 00
-3560  poke 20B008 27
-3560  poke 20B009 99
-3560  poke 20B00A 08
-3560  poke 20B00B 00
-3560  poke 20B00C FF
-3560  poke 20B00D FF
-3561  poke 20F0DA 00
-3561  poke 20F0DB B0
-3561  poke 20F0DC 20
-3561  poke 20F0DD 00
-3610  poke 20840E 40
-3610  poke 20840F 00
-3611  poke 204B47 08
-3612  poke 204B47 21
-3613  poke 204B47 0F
-3614  poke 204B47 10
-3615  poke 204B47 16
-3616  poke 204B47 25
+3560  made B000 0100
++0    made B002 0796
++0    made B004 0ABE
++0    set made[B008] = quicksand_start()
++0    made B00C FFFF
+3561  set handler_spawn_cursor = made_up+0xB000
+3610  set players[0].invulnerable_timer = 0x40
+3611  set objects[120].kind = 0x8
+3612  set objects[120].kind = 0x21
+3613  set objects[120].kind = 0xF
+3614  set objects[120].kind = 0x10
+3615  set objects[120].kind = 0x16
+3616  set objects[120].kind = 0x25
 3700  end

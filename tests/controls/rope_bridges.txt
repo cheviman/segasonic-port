@@ -8,196 +8,94 @@
 # falls. Player 1's vitality (204FDE) is refilled every 120 frames.
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 10
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0x10
 3500  press start1
-3620  poke 204FDE 18
-3700  poke 20B000 00
-3700  poke 20B001 00
-3700  poke 20B002 02
-3700  poke 20B003 00
-3700  poke 20B004 80
-3700  poke 20B005 00
-3700  poke 20B006 20
-3700  poke 20B007 04
-3700  poke 20B008 00
-3700  poke 20B009 00
-3700  poke 20B00A 04
-3700  poke 20B00B 00
-3700  poke 20B00C 16
-3700  poke 20B00D 00
-3700  poke 20B00E 00
-3700  poke 20B00F 00
-3700  poke 20B010 00
-3700  poke 20B011 00
-3700  poke 20B012 D0
-3700  poke 20B013 FC
-3700  poke 20B014 40
-3700  poke 20B015 05
-3700  poke 20B016 30
-3700  poke 20B017 00
-3700  poke 20B018 00
-3700  poke 20B019 00
-3700  poke 20B01A 03
-3700  poke 20B01B 00
-3700  poke 20B01C 80
-3700  poke 20B01D 00
-3700  poke 20B01E 20
-3700  poke 20B01F 04
-3700  poke 20B020 00
-3700  poke 20B021 00
-3700  poke 20B022 04
-3700  poke 20B023 00
-3700  poke 20B024 16
-3700  poke 20B025 00
-3700  poke 20B026 00
-3700  poke 20B027 00
-3700  poke 20B028 01
-3700  poke 20B029 00
-3700  poke 20B02A D0
-3700  poke 20B02B FC
-3700  poke 20B02C 70
-3700  poke 20B02D 04
-3700  poke 20B02E 18
-3700  poke 20B02F 00
-3700  poke 20B030 00
-3700  poke 20B031 00
-3700  poke 20B032 02
-3700  poke 20B033 00
-3700  poke 20B034 80
-3700  poke 20B035 00
-3700  poke 20B036 20
-3700  poke 20B037 04
-3700  poke 20B038 00
-3700  poke 20B039 00
-3700  poke 20B03A 04
-3700  poke 20B03B 00
-3700  poke 20B03C 16
-3700  poke 20B03D 00
-3700  poke 20B03E 00
-3700  poke 20B03F 00
-3700  poke 20B040 03
-3700  poke 20B041 00
-3700  poke 20B042 00
-3700  poke 20B043 FB
-3700  poke 20B044 40
-3700  poke 20B045 04
-3700  poke 20B046 00
-3700  poke 20B047 00
-3700  poke 20B048 00
-3700  poke 20B049 00
-3700  poke 20B04A 03
-3700  poke 20B04B 00
-3700  poke 20B04C 80
-3700  poke 20B04D 00
-3700  poke 20B04E 20
-3700  poke 20B04F 04
-3700  poke 20B050 00
-3700  poke 20B051 00
-3700  poke 20B052 04
-3700  poke 20B053 00
-3700  poke 20B054 16
-3700  poke 20B055 00
-3700  poke 20B056 00
-3700  poke 20B057 00
-3700  poke 20B058 02
-3700  poke 20B059 00
-3700  poke 20B05A 3C
-3700  poke 20B05B FD
-3700  poke 20B05C 09
-3700  poke 20B05D 05
-3700  poke 20B05E 18
-3700  poke 20B05F 00
-3700  poke 20B060 00
-3700  poke 20B061 00
-3700  poke 20B062 02
-3700  poke 20B063 00
-3700  poke 20B064 00
-3700  poke 20B065 00
-3700  poke 20B066 20
-3700  poke 20B067 04
-3700  poke 20B068 00
-3700  poke 20B069 00
-3700  poke 20B06A 02
-3700  poke 20B06B 00
-3700  poke 20B06C 16
-3700  poke 20B06D 00
-3700  poke 20B06E 00
-3700  poke 20B06F 00
-3700  poke 20B070 02
-3700  poke 20B071 00
-3700  poke 20B072 44
-3700  poke 20B073 FD
-3700  poke 20B074 A0
-3700  poke 20B075 04
-3700  poke 20B076 30
-3700  poke 20B077 00
-3700  poke 20B078 FF
-3700  poke 20B079 FF
-3701  poke 20F08C 00
-3701  poke 20F08D B0
-3701  poke 20F08E 20
-3701  poke 20F08F 00
-3740  poke 204FDE 18
-3795  poke 20B147 0F
-3795  poke 20B14E 7C
-3795  poke 20B14F FC
-3795  poke 20B152 40
-3795  poke 20B153 05
-3795  poke 20B247 0F
-3795  poke 20B24E 44
-3795  poke 20B24F FD
-3795  poke 20B252 70
-3795  poke 20B253 04
-3795  poke 20B347 0F
-3795  poke 20B34E 00
-3795  poke 20B34F FB
-3795  poke 20B352 E8
-3795  poke 20B353 03
-3795  poke 20B447 0F
-3795  poke 20B44E 7E
-3795  poke 20B44F FD
-3795  poke 20B452 78
-3795  poke 20B453 05
-3796  poke 203550 08
-3796  poke 203594 00
-3796  poke 203595 B1
-3796  poke 203370 08
-3796  poke 2033B4 00
-3796  poke 2033B5 B2
-3796  poke 2030F0 08
-3796  poke 203134 00
-3796  poke 203135 B3
-3796  poke 202C90 08
-3796  poke 202CD4 00
-3796  poke 202CD5 B4
-3860  poke 204FDE 18
-3870  poke 20B800 02
-3870  poke 20B801 00
-3870  poke 20B802 A0
-3870  poke 20B803 9C
-3870  poke 20B804 00
-3870  poke 20B805 10
-3870  poke 20B806 00
-3870  poke 20B807 00
-3870  poke 20B808 E0
-3870  poke 20B809 81
-3870  poke 20B80A A0
-3870  poke 20B80B 9C
-3870  poke 20B80C 00
-3870  poke 20B80D 10
-3870  poke 20B80E 42
-3870  poke 20B80F 21
-3870  poke 20B810 E0
-3870  poke 20B811 81
-3881  poke 202B24 00
-3881  poke 202B25 B8
-3881  poke 202B26 20
-3881  poke 202B27 00
-3900  poke 20E62C FF
-3980  poke 204FDE 18
-4100  poke 204FDE 18
-4220  poke 204FDE 18
-4340  poke 204FDE 18
+3620  set objects[127].health = 0x18
+3700  made B002 02
++0    made B004 80
++0    made B006 00000420
++0    made B00A 0004
++0    made B00C 0016
++0    made B012 FCD0
++0    made B014 0540
++0    made B016 0030
++0    made B01A 03
++0    made B01C 80
++0    made B01E 00000420
++0    made B022 0004
++0    made B024 0016
++0    made B028 0001
++0    made B02A FCD0
++0    made B02C 0470
++0    made B02E 0018
++0    made B032 02
++0    made B034 80
++0    made B036 00000420
++0    made B03A 0004
++0    made B03C 0016
++0    made B040 0003
++0    made B042 FB00
++0    made B044 0440
++0    made B04A 03
++0    made B04C 80
++0    made B04E 00000420
++0    made B052 0004
++0    made B054 0016
++0    made B058 0002
++0    made B05A FD3C
++0    made B05C 0509
++0    made B05E 0018
++0    made B062 02
++0    made B066 00000420
++0    made B06A 0002
++0    made B06C 0016
++0    made B070 0002
++0    made B072 FD44
++0    made B074 04A0
++0    made B076 0030
++0    made B078 FFFF
+3701  set bridge_spawn_cursor = made_up+0xB000
+3795  set objects[1].kind = 0xF
++0    set objects[1].x = 0xFC7C0000
++0    set objects[1].y = 0x5400000
++0    set objects[2].kind = 0xF
++0    set objects[2].x = 0xFD440000
++0    set objects[2].y = 0x4700000
++0    set objects[3].kind = 0xF
++0    set objects[3].x = 0xFB000000
++0    set objects[3].y = 0x3E80000
++0    set objects[4].kind = 0xF
++0    set objects[4].x = 0xFD7E0000
++0    set objects[4].y = 0x5780000
+3796  set objects[71].flags_low_byte = 0x8
++0    set objects[71].flags = 0x8
++0    set objects[71].fireball_lane_timer_2 = 0x80
++0    set objects[71].platform = &objects[4]
++0    set objects[78].flags_low_byte = 0x8
++0    set objects[78].flags = 0x8
++0    set objects[78].fireball_lane_timer_2 = 0xE0
++0    set objects[78].platform = &objects[3]
++0    set objects[82].flags_low_byte = 0x8
++0    set objects[82].flags = 0x8
++0    set objects[82].fireball_lane_timer_2 = 0x40
++0    set objects[82].platform = &objects[2]
++0    set objects[85].flags_low_byte = 0x8
++0    set objects[85].flags = 0x8
++0    set objects[85].fireball_lane_timer_2 = 0xA0
++0    set objects[85].platform = &objects[1]
+3870  made B200 0002
++0    made B202 9CA0
++0    made B204 1000
++0    made B208 81E0
++0    made B20A 9CA0
++0    made B20C 1000
++0    made B20E 42
++0    made B20F 21
++0    made B210 81E0
+3881  set objects[69].part_list = made_up+0xB200
++0    set objects[69].sprite_frame = 0xB800
++0    set objects[69].sprite_palette = 0x20
+3900  set rope_bridge_collapsing = 0xFF
+3980  set objects[127].health = 0x18
 4400  end

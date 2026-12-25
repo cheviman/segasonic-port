@@ -9,18 +9,14 @@
  *    license:BSD-3-Clause
  *    The picture as the game sees it: four tile planes (0 and 1 zoomed about a centre, 2 and 3 with a line table),
  *    a text plane, a bitmap plane, a backdrop colour, sprites, windows that cut the planes, a palette and the
- *    priorities and blending between them. The game (src/) sets them by these calls; runtime/src/video_layer.c is
- *    the PC's back-end, which writes the board's video for the frame by frame comparison. A port gives them to its
- *    own hardware (Saturn: the planes to VDP2, the sprites and polygons to VDP1).
+ *    priorities and blending between them. The game (src/) sets them by these calls;
+ *    runtime/src/video_layer_native.c keeps the picture's state, by what each thing is. A port draws it, or gives
+ *    each frame's lists (video/frame.h) to its own hardware (Saturn: the planes to VDP2, the sprites and polygons to
+ *    VDP1).
  *
- *    With SONIC_VIDEO_NATIVE a place is what it means (a cell by page, row and column, a colour by its number, a
- *    sprite entry by its place in the lists) and runtime/src/video_layer_native.c keeps the picture's own state.
- *    The numbers the game's state holds places as are made and read in video/place_numbers.h only.
- *
- *    What the game writes into the video's memories it writes at a "place": a palette and a colour, a page, a column
- *    and a row, a sprite of a list. The game keeps places (they are cursors: a number only this layer reads) and moves
- *    them by the layer's steps (video_text_right, video_cell_down...). Still by the board's memory in src/:
- *    the memory tests of the test mode (arcade/) and the credit texts.
+ *    What the game draws it draws at a "place": a palette and a colour, a page, a column and a row, a sprite of a
+ *    list. The game keeps places (they are cursors: a number only this layer reads, video/place_numbers.h) and moves
+ *    them by the layer's steps (video_text_right, video_cell_down...).
  */
 #ifndef VIDEO_LAYER_H
 #define VIDEO_LAYER_H
@@ -68,7 +64,7 @@ enum { VIDEO_WINDOW_OF_BITMAP = 4 };
 /* the tables the calls below take, as the game and its data keep them */
 struct video_scrolls                                    /* what the game latches for the next VBLANK */
 {
-	struct { uint16_t x_fraction, x, y_fraction, y; } plane[4];
+	struct { uint32_t x, y; } plane[4];                 /* pixels and 16 bits of fraction */
 	struct { uint16_t x, y; } center[4];
 	uint16_t pages[4][2];                               /* quadrants 0 and 1, then 2 and 3, a byte each */
 };
@@ -88,7 +84,7 @@ struct video_mixing_table                               /* the program's default
 	uint16_t unused;
 	struct video_blending blending;
 };
-struct video_registers_table                            /* the program's defaults (video_register_defaults) */
+struct video_registers_table                            /* the program's defaults (video_setting_defaults) */
 {
 	uint16_t mode;
 	uint16_t hidden_planes;
@@ -162,7 +158,6 @@ void video_pages_fill(uint32_t first, uint32_t count, uint32_t cell);
 void video_sprites_flip(uint16_t flip);
 void video_sprites_wide(uint16_t wide);
 void video_sprite_list_show(uint16_t list);
-uint8_t video_sprites_status(void);
 
 /* ---- places ---- */
 /* each kind its own type, read by this layer only ('at'); the game keeps one where its state or its data hold a
@@ -172,10 +167,50 @@ typedef struct { uint32_t at; } video_cell_place;       /* a cell of the tile ma
 typedef struct { uint32_t at; } video_line_place;       /* an entry of a line table */
 typedef struct { uint32_t at; } video_colour_place;     /* a colour of the palette */
 typedef struct { uint32_t at; } video_sprite_place;     /* an entry of a sprite list */
-typedef struct { uint32_t at; } video_setting_place;    /* a setting of the sprite chip */
 
 /* ..._place_of(number) and ..._number(place): between a place and the number the game's state holds it as */
 #include "video/place_numbers.h"
+
+/* ---- a place on the bitmap plane, one byte of it: what video_bitmap_pixel and game->bitmap_address give. The C steps
+   it in bytes and by these calls ---- */
+typedef uint32_t video_pixel;
+
+#define VIDEO_BITMAP_ROW_BITS  9u
+#define VIDEO_BITMAP_ROW       0x200u       /* bytes from a pixel to the one below, at 8 bpp */
+#define VIDEO_BITMAP_ROW_4BPP  0x100u       /* the same at 4 bpp, two pixels a byte */
+
+static inline video_pixel video_pixel_at(video_pixel from, uint32_t x, uint32_t y)
+{
+	return from + x + y * VIDEO_BITMAP_ROW;
+}
+
+/* 'column' in bytes */
+static inline video_pixel video_pixel_at_4bpp(video_pixel from, uint32_t column, uint32_t y)
+{
+	return from + column + y * VIDEO_BITMAP_ROW_4BPP;
+}
+
+static inline video_pixel video_pixel_below(video_pixel from, uint32_t rows)
+{
+	return from + rows * VIDEO_BITMAP_ROW;
+}
+
+/* along its 64 KB page, which the step does not leave: the original adds in 16 bits there */
+static inline video_pixel video_pixel_right(video_pixel from, uint32_t bytes)
+{
+	return (from & 0xFFFF0000u) | (uint16_t)(from + bytes);
+}
+
+static inline video_pixel video_pixel_left(video_pixel from, uint32_t bytes)
+{
+	return video_pixel_right(from, 0u - bytes);
+}
+
+/* 'column' bytes into the row that starts 'row' bytes from 'from' (the column added in 16 bits, as above) */
+static inline video_pixel video_pixel_in(video_pixel from, uint32_t row, uint32_t column)
+{
+	return from + video_pixel_right(row, column);
+}
 
 /* a palette is sixteen colours; a tile map page is 32 columns by 16 rows; the text plane 64 columns by 32 rows */
 video_colour_place video_colour_of(uint32_t palette, uint32_t colour);
@@ -188,16 +223,10 @@ video_text_place video_text_cell(uint32_t column, uint32_t row);
 video_text_place video_text_named(uint32_t offset);                  /* a text cell the program's data names */
 video_sprite_place video_sprite_lists(void);                         /* where the sprite lists start */
 video_sprite_place video_sprite_list(video_sprite_place first, uint32_t number);
-video_setting_place video_sprite_settings(void);                     /* the sprite chip's four settings */
-uint32_t video_bitmap_pixel(uint32_t x, uint32_t y);                 /* a pixel of the 8 bpp bitmap */
+video_pixel video_bitmap_pixel(uint32_t x, uint32_t y);                 /* a pixel of the 8 bpp bitmap */
 
 /* ---- the steps of a place ---- */
-#ifdef SONIC_VIDEO_NATIVE
 #define VIDEO_PLACE_UNIT 1u     /* a place counts entries: words of a map, colours */
-#else
-#define VIDEO_PLACE_UNIT 2u     /* the comparison's places count bytes */
-#endif
-static inline void video_sprite_setting_next(video_setting_place *setting) { setting->at += VIDEO_PLACE_UNIT; }
 static inline void video_colour_next(video_colour_place *place) { place->at += VIDEO_PLACE_UNIT; }
 static inline void video_colour_step(video_colour_place *place, uint32_t colours) { place->at += colours * VIDEO_PLACE_UNIT; }
 static inline void video_text_right(video_text_place *place) { place->at += VIDEO_PLACE_UNIT; }
@@ -253,6 +282,25 @@ static inline uint32_t video_colour_number_after(uint32_t number, uint32_t colou
 #define VIDEO_SCREEN_FLIPPED         2u
 #define VIDEO_SPRITES_FLIPPED        3u
 
+/* ---- the settings' words the calls take, by their fields ---- */
+/* video_line_effects: planes 2 and 3 scrolled, or their lines picked, and windows 2 and 3 cut, line by line, from
+   the tables of a block of the tile memory */
+#define VIDEO_LINES_SCROLL(plane)    (1u << ((plane) - 2u))
+#define VIDEO_LINES_SELECT(plane)    (1u << (plane))
+#define VIDEO_LINES_WINDOW(window)   (1u << ((window) + 2u))
+#define VIDEO_LINES_TABLE(block)     ((uint32_t)(block) << 10)
+/* video_plane_windows: the window cuts the plane */
+#define VIDEO_PLANE_WINDOW(plane, window)  (1u << (4u * (plane) + (window)))
+/* video_plane_pages: the pages of the plane's four quadrants */
+#define VIDEO_PLANE_PAGES(first, second, third, fourth) \
+	((uint32_t)(first) | ((uint32_t)(second) << 8) | ((uint32_t)(third) << 16) | ((uint32_t)(fourth) << 24))
+/* video_text_source: the text's page and its font */
+#define VIDEO_TEXT_SOURCE(page, font)      (((uint32_t)(page) << 4) | (font))
+/* video_backdrop_table: the colours the backdrop is of */
+#define VIDEO_BACKDROP_BANK(bank)          ((uint32_t)(bank) << 9)
+/* video_plane_mixing: the plane's priority, its colours' bank and how its blends shift */
+#define VIDEO_MIXING(priority, bank, shift)  ((uint32_t)(priority) | ((uint32_t)(bank) << 4) | ((uint32_t)(shift) << 8))
+
 /* ---- sprites ---- */
 /* A sprite of the list: the frame's pixels (source_width by source_height), drawn 'width' by 'height' at x, y in
    'palette'. 'flags' is the object's sprite_flags word (flips, what kind of entry); 'height' carries the frame's
@@ -290,7 +338,7 @@ void video_sprite_add(video_sprite_place *entry, const struct video_sprite *spri
 void video_sprite_add_clip(video_sprite_place *entry, const struct video_sprite_clip *clip);
 void video_sprite_add_origin(video_sprite_place *entry, uint16_t x, uint16_t y);      /* the origin of those that follow */
 void video_sprite_list_end(video_sprite_place entry, uint16_t command);
-void video_sprite_setting(video_setting_place setting, uint16_t value);
+void video_sprites_set_up(const uint8_t settings[4]);    /* 0, how much shows through a sprite drawn through a table (two), wide */
 
 /* ---- what the game writes at a place ---- */
 void video_colour_put(video_colour_place place, uint16_t colour);
@@ -311,23 +359,25 @@ void video_colour_pairs_from(video_colour_place *place, const uint32_t *pairs, u
 void video_cells_from(video_cell_place *place, const uint16_t *cells, uint32_t count);
 /* 'count' halfwords of the program's data or work from 'source' copied to the palette, the tile memory or the
    sprite lists; hand back where the two ended */
-void video_program_colours(uint32_t source, video_colour_place dest, uint32_t count, video_colour_place *dest_end,
-	uint32_t *source_end);
-void video_program_cells(uint32_t source, video_cell_place dest, uint32_t count, video_cell_place *dest_end,
-	uint32_t *source_end);
-void video_program_sprites(uint32_t source, video_sprite_place dest, uint32_t count, video_sprite_place *dest_end,
-	uint32_t *source_end);
-void video_colours_copy(video_colour_place dest, uint32_t source, uint32_t count);
+video_colour_place video_program_colours(const void *source, video_colour_place dest, uint32_t count);
+video_cell_place video_program_cells(const void *source, video_cell_place dest, uint32_t count);
+video_sprite_place video_program_sprites(const void *source, video_sprite_place dest, uint32_t count);
 
 /* the video's settings back to their defaults, those of the program's table among them */
 void video_registers_default(const struct video_registers_table *defaults);
 
+/* ---- the picture unpacker's marks: a bit for each pixel it has written, kept in the sprite memory (where the list
+   drawn shows them as it would). 'at' is a byte of the marks ---- */
+void video_picture_marks_clear(uint32_t value);                 /* all 0x1C00 halfwords of them */
+uint8_t video_picture_marks(uint32_t at);                       /* eight marks, the first pixel's in bit 0 */
+void video_picture_mark(uint32_t at, int bit);
+
 /* ---- the bitmap plane's pixels, at a place (game->bitmap_address): one, two or four bytes of them ---- */
-uint8_t video_bitmap_read8(uint32_t place);
-uint16_t video_bitmap_read16(uint32_t place);
-uint32_t video_bitmap_read32(uint32_t place);
-void video_bitmap_write8(uint32_t place, uint8_t pixels);
-void video_bitmap_write16(uint32_t place, uint16_t pixels);
-void video_bitmap_write32(uint32_t place, uint32_t pixels);
+uint8_t video_bitmap_read8(video_pixel place);
+uint16_t video_bitmap_read16(video_pixel place);
+uint32_t video_bitmap_read32(video_pixel place);
+void video_bitmap_write8(video_pixel place, uint8_t pixels);
+void video_bitmap_write16(video_pixel place, uint16_t pixels);
+void video_bitmap_write32(video_pixel place, uint32_t pixels);
 
 #endif

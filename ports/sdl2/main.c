@@ -1,10 +1,10 @@
 /**
  *    Name:        main.c
  *    Description: the game in a window: SDL2 shows its frames, plays its sound, reads the controls and keeps
- *                 the pace, around the same game and board the headless runs check
+ *                 the pace, around the same game the headless runs check
  *    Version:     0.1.0
  *    Created:     13-10-2026
- *    Modified:    20-10-2026
+ *    Modified:    24-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -15,12 +15,12 @@
  *    What it writes goes beside it on Windows, elsewhere to the user's folder for the game (saves_folder).
  *    With no pack there the first run makes one from the player's ROM set (first_run.c).
  *
- *    The game (src/) and the board (runtime/) run as they are: this file only wraps them. Where the board
- *    has its hooks, the port does its part: when VBLANK starts the video draws the frame and the port puts
- *    it on the screen; when the board reads the controls the port hands it the keyboard, the mouse and the
+ *    The game (src/, runtime/) runs as it is: this file only wraps it. Where the game has its hooks
+ *    (game/port.h), the port does its part: when the vertical blank starts the picture is drawn and the port
+ *    puts it on the screen; when the controls are read the port hands over the keyboard, the mouse and the
  *    game controllers; when the game finishes a frame the port takes the frame's samples, mixes them to
- *    48 kHz and queues them, and waits for the frame's time (60 a second) to pass. The EEPROM (the game's
- *    settings, bookkeeping) is kept in sonic.eeprom; the window's own settings (mouse, keys, picture,
+ *    48 kHz and queues them, and waits for the frame's time (60 a second) to pass. The game's settings,
+ *    bookkeeping and ranking are kept in sonic.eeprom; the window's own settings (mouse, keys, picture,
  *    volume) in sonic.ini (settings.c), which the game reads again whenever it is saved.
  *
  *    Controls (player 1; MAME's keys where it has them):
@@ -37,16 +37,13 @@
  *    Game controllers, one per player: the left stick is the trackball, A the button, Start the start,
  *    Back a coin.
  */
-#include "s32/machine.h"
-#include "s32/program.h"
-#include "s32/video.h"
+#include "game/port.h"
+#include "video/picture.h"
 #include "game/data.h"
 #include "first_run.h"
-#include "sound/chips.h"
-#ifndef SONIC_SOUND_TIMED
 #include "sound/layer.h"
 #include "sound/sampler.h"
-#endif
+#include "sound/schedule.h"
 
 #include "settings.h"
 
@@ -63,10 +60,6 @@
 #define QUEUE_FRAMES_MAX   6          /* audio queued beyond this many frames is dropped */
 #define ASSETS_FILE        "segasonic.assets"    /* the game's assets pack (tools/make_pack.py) */
 
-#ifdef SONIC_SOUND_TIMED
-static const double FM_RATE = S32_SOUND_CLOCK / 144.0;
-static const double PCM_RATE = S32_PCM_CLOCK / 384.0;
-#endif
 
 static jmp_buf finished;
 static SDL_Window *window;
@@ -80,7 +73,7 @@ static bool hand_moved;
 static double ball[2];                /* counts a frame the ball turns */
 static uint64_t next_frame;           /* performance counter value the next frame waits for */
 static double shown_scale;            /* the window's scale as it was last set */
-static char eeprom_path[1024];
+static char saved_path[1024];
 
 /* What the controls say, gathered between frames */
 static struct
@@ -105,7 +98,7 @@ typedef struct resampler
 	size_t capacity;
 } resampler;
 
-static resampler chips[3];
+static resampler sampled;               /* the game's sampler's samples */
 
 /* ---- files ---- */
 
@@ -132,27 +125,28 @@ static uint8_t *load_file(const char *path, size_t *size)
 	return data;
 }
 
-static void save_eeprom(void)
+static void save_what_is_kept(void)
 {
+	uint8_t bytes[GAME_SAVED_BYTES];
 	FILE *output;
 
-	if (!s32_board.eeprom.dirty)
+	if (!game_saved_changed())
 		return;
-	output = fopen(eeprom_path, "wb");
+	output = fopen(saved_path, "wb");
 	if (!output)
 		return;
-	fwrite(s32_board.eeprom.data, 1, sizeof(s32_board.eeprom.data), output);
+	game_saved_get(bytes);
+	fwrite(bytes, 1, sizeof bytes, output);
 	fclose(output);
-	s32_board.eeprom.dirty = false;
 }
 
-static void load_eeprom(void)
+static void load_what_is_kept(void)
 {
 	size_t size;
-	uint8_t *data = load_file(eeprom_path, &size);
+	uint8_t *data = load_file(saved_path, &size);
 
-	if (data && size == sizeof(s32_board.eeprom.data))
-		memcpy(s32_board.eeprom.data, data, size);
+	if (data)
+		game_saved_put(data, size);
 	free(data);
 }
 
@@ -164,14 +158,14 @@ static void on_frame_shown(void)
 	const uint32_t *pixels;
 	SDL_Rect source;
 
-	s32_video_draw_frame();
-	pixels = s32_video_frame(&width);
-	SDL_UpdateTexture(texture, NULL, pixels, S32_VIDEO_MAX_WIDTH * (int)sizeof(uint32_t));
+	picture_draw_frame();
+	pixels = picture_frame(&width);
+	SDL_UpdateTexture(texture, NULL, pixels, PICTURE_MAX_WIDTH * (int)sizeof(uint32_t));
 	source.x = 0;
 	source.y = 0;
 	source.w = width;
-	source.h = S32_VIDEO_HEIGHT;
-	SDL_RenderSetLogicalSize(renderer, width, S32_VIDEO_HEIGHT);
+	source.h = PICTURE_HEIGHT;
+	SDL_RenderSetLogicalSize(renderer, width, PICTURE_HEIGHT);
 	SDL_RenderClear(renderer);
 	SDL_RenderCopy(renderer, texture, &source, NULL);
 	SDL_RenderPresent(renderer);
@@ -263,7 +257,7 @@ static void apply_settings(void)
 	if (settings.window_scale != shown_scale)
 	{
 		shown_scale = settings.window_scale;
-		SDL_SetWindowSize(window, (int)(320 * shown_scale), (int)(S32_VIDEO_HEIGHT * shown_scale));
+		SDL_SetWindowSize(window, (int)(320 * shown_scale), (int)(PICTURE_HEIGHT * shown_scale));
 	}
 	show_mouse_speed();
 }
@@ -279,7 +273,7 @@ static void read_events(void)
 			case SDL_QUIT:
 				longjmp(finished, 1);
 			case SDL_MOUSEMOTION:
-				/* the board's X counts the other way (MAME reverses it) */
+				/* the cabinet's X counts the other way (MAME reverses it) */
 				hand[0] -= event.motion.xrel * settings.mouse_speed;
 				hand[1] += event.motion.yrel * settings.mouse_speed;
 				hand_moved = true;
@@ -322,12 +316,12 @@ static void read_events(void)
 	}
 }
 
-/* the state of every control once a frame, where the board reads them */
+/* the state of every control once a frame, where the game reads them */
 static void on_controls_update(void)
 {
 	const Uint8 *keys = SDL_GetKeyboardState(NULL);
 	const Uint32 mouse = SDL_GetMouseState(NULL, NULL);
-	s32_inputs *input = &s32_board.input;
+	struct game_controls *input = &game_controls;
 
 	read_events();
 	roll_ball((mouse & SDL_BUTTON_RMASK) != 0);
@@ -355,7 +349,7 @@ static void on_controls_update(void)
 		controls.coin[player] |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK) != 0;
 	}
 
-	/* the board's ports are active low: a cleared bit is a pressed button */
+	/* the ports are active low: a cleared bit is a pressed button */
 	input->port_a = (uint8_t)(0xff & ~(controls.button[0] ? 0x01 : 0) & ~(controls.button[2] ? 0x04 : 0));
 	input->port_b = (uint8_t)(0xff & ~(controls.button[1] ? 0x01 : 0));
 	input->port_e = (uint8_t)(0xff
@@ -372,112 +366,71 @@ static void on_controls_update(void)
 
 /* ---- the sound ---- */
 
-static void keep(resampler *chip, const int32_t *samples, size_t count)
+static void keep(resampler *from, const int32_t *samples, size_t count)
 {
-	if (chip->count + count > chip->capacity)
+	if (from->count + count > from->capacity)
 	{
-		chip->capacity = (chip->count + count) * 2;
-		chip->samples = (int32_t *)realloc(chip->samples, chip->capacity * 2 * sizeof(int32_t));
+		from->capacity = (from->count + count) * 2;
+		from->samples = (int32_t *)realloc(from->samples, from->capacity * 2 * sizeof(int32_t));
 	}
-	memcpy(chip->samples + chip->count * 2, samples, count * 2 * sizeof(int32_t));
-	chip->count += count;
+	memcpy(from->samples + from->count * 2, samples, count * 2 * sizeof(int32_t));
+	from->count += count;
 }
 
-/* the chip's output at the next output sample, between the two samples around it */
-static void sample_at(const resampler *chip, double position, double out[2])
+/* its value at the next output sample, between the two samples around it */
+static void sample_at(const resampler *from, double position, double out[2])
 {
 	const size_t index = (size_t)position;
 	const double fraction = position - (double)index;
 
 	for (int side = 0; side < 2; side++)
 	{
-		const double here = chip->samples[index * 2 + side];
-		const double next = chip->samples[(index + 1) * 2 + side];
+		const double here = from->samples[index * 2 + side];
+		const double next = from->samples[(index + 1) * 2 + side];
 		out[side] = here + (next - here) * fraction;
 	}
 }
 
-static void drop_used(resampler *chip)
+static void drop_used(resampler *from)
 {
-	const size_t used = (size_t)chip->position;
+	const size_t used = (size_t)from->position;
 
 	if (!used)
 		return;
-	memmove(chip->samples, chip->samples + used * 2, (chip->count - used) * 2 * sizeof(int32_t));
-	chip->count -= used;
-	chip->position -= (double)used;
+	memmove(from->samples, from->samples + used * 2, (from->count - used) * 2 * sizeof(int32_t));
+	from->count -= used;
+	from->position -= (double)used;
 }
 
-#ifdef SONIC_SOUND_TIMED
-/* the frame's samples of the three chips, mixed as MAME's routes do (each YM3438 at 0.30, the RF5C68
-   at 0.40) at 48 kHz, at the settings' volume */
-static void play_frame(void)
-{
-	static int16_t mix[OUTPUT_RATE / 20 * 2];
-	size_t made = 0;
-
-	sound_chips_end_frame(s32_board.cycles);
-	for (int chip = 0; chip < 3; chip++)
-	{
-		size_t count;
-		const int32_t *samples = sound_chips_frame_samples(chip, &count);
-		keep(&chips[chip], samples, count);
-	}
-	while (made < OUTPUT_RATE / 20)
-	{
-		double fm0[2], fm1[2], pcm[2];
-
-		if (chips[0].position + 1 >= (double)chips[0].count || chips[1].position + 1 >= (double)chips[1].count
-			|| chips[2].position + 1 >= (double)chips[2].count)
-			break;
-		sample_at(&chips[0], chips[0].position, fm0);
-		sample_at(&chips[1], chips[1].position, fm1);
-		sample_at(&chips[2], chips[2].position, pcm);
-		for (int side = 0; side < 2; side++)
-		{
-			double value = settings.volume * (0.30 * (fm0[side] + fm1[side]) + 0.40 * pcm[side]);
-			mix[made * 2 + side] = (int16_t)(value > 32767 ? 32767 : (value < -32768 ? -32768 : value));
-		}
-		for (int chip = 0; chip < 3; chip++)
-			chips[chip].position += chips[chip].step;
-		made++;
-	}
-	for (int chip = 0; chip < 3; chip++)
-		drop_used(&chips[chip]);
-	if (audio && SDL_GetQueuedAudioSize(audio) < (Uint32)(OUTPUT_RATE / 60 * 4 * QUEUE_FRAMES_MAX))
-		SDL_QueueAudio(audio, mix, (Uint32)(made * 2 * sizeof(int16_t)));
-}
-#else
 /* the frame's samples of the game's sampler (sound/sampler.h, already mixed) at 48 kHz, at the settings' volume */
 static void play_frame(void)
 {
 	static int16_t mix[OUTPUT_RATE / 20 * 2];
 	static int16_t taken[4096 * 2];
 	static int32_t widened[4096 * 2];
-	const size_t count = sound_layer_samples(s32_board.cycles, taken, 4096);
+	const size_t count = sound_layer_samples(game_time(), taken, 4096);
 	size_t made = 0;
 
 	for (size_t index = 0; index < count * 2; index++)
 		widened[index] = taken[index];
-	keep(&chips[0], widened, count);
-	while (made < OUTPUT_RATE / 20 && chips[0].position + 1 < (double)chips[0].count)
+	keep(&sampled, widened, count);
+	while (made < OUTPUT_RATE / 20 && sampled.position + 1 < (double)sampled.count)
 	{
 		double sample[2];
 
-		sample_at(&chips[0], chips[0].position, sample);
+		sample_at(&sampled, sampled.position, sample);
 		for (int side = 0; side < 2; side++)
 		{
 			const double value = settings.volume * sample[side];
 			mix[made * 2 + side] = (int16_t)(value > 32767 ? 32767 : (value < -32768 ? -32768 : value));
 		}
-		chips[0].position += chips[0].step;
+		sampled.position += sampled.step;
 		made++;
 	}
-	drop_used(&chips[0]);
+	drop_used(&sampled);
 	if (audio && SDL_GetQueuedAudioSize(audio) < (Uint32)(OUTPUT_RATE / 60 * 4 * QUEUE_FRAMES_MAX))
 		SDL_QueueAudio(audio, mix, (Uint32)(made * 2 * sizeof(int16_t)));
 }
-#endif
 
 /* ---- the frame ---- */
 
@@ -486,7 +439,7 @@ static void wait_for_frame(void)
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
 	uint64_t now = SDL_GetPerformanceCounter();
 
-	next_frame += frequency / S32_FRAME_RATE;
+	next_frame += frequency / GAME_FRAME_RATE;
 	if (now > next_frame + frequency / 4)
 		next_frame = now;    /* far behind (the window was moved, the machine was busy): start over */
 	while ((now = SDL_GetPerformanceCounter()) < next_frame)
@@ -500,16 +453,11 @@ static void wait_for_frame(void)
 static void on_frame_done(void)
 {
 	play_frame();
-	if (program_frames() % 600 == 0)
-		save_eeprom();
-	if (program_frames() % 30 == 0 && settings_reread())
+	if (game_frames() % 600 == 0)
+		save_what_is_kept();
+	if (game_frames() % 30 == 0 && settings_reread())
 		apply_settings();
 	wait_for_frame();
-}
-
-static void on_irq_changed(bool asserted)
-{
-	program_irq_line(asserted);
 }
 
 static void on_log(const char *message)
@@ -528,7 +476,7 @@ static int fail(const char *what, const char *detail)
 	return 1;
 }
 
-/* Where the game keeps what it writes (its settings, the EEPROM): beside the executable on Windows, as it
+/* Where the game keeps what it writes (its settings, what the cabinet keeps): beside the executable on Windows, as it
    always was; elsewhere the user's own folder for the game (SDL_GetPrefPath: ~/.local/share/SegaSonic,
    ~/Library/Application Support/SegaSonic), as the executable's may not be written (an .app, /usr/bin).
    The caller frees it (SDL_free) */
@@ -568,7 +516,7 @@ int main(int argc, char **argv)
 	base = SDL_GetBasePath();
 	saves = saves_folder();
 	snprintf(settings_path, sizeof(settings_path), "%ssonic.ini", saves ? saves : "");
-	snprintf(eeprom_path, sizeof(eeprom_path), "%ssonic.eeprom", saves ? saves : "");
+	snprintf(saved_path, sizeof(saved_path), "%ssonic.eeprom", saves ? saves : "");
 	assets = load_assets(base, saves, assets_path, sizeof(assets_path));
 	if (assets != GAME_DATA_LOADED)
 	{
@@ -596,13 +544,13 @@ int main(int argc, char **argv)
 	settings_open(settings_path);
 	shown_scale = settings.window_scale;
 	window = SDL_CreateWindow("SegaSonic The Hedgehog", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		(int)(320 * shown_scale), (int)(S32_VIDEO_HEIGHT * shown_scale),
+		(int)(320 * shown_scale), (int)(PICTURE_HEIGHT * shown_scale),
 		SDL_WINDOW_RESIZABLE | (settings.full_screen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
 	renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED) : NULL;
 	if (window && !renderer)
 		renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 	texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
-		S32_VIDEO_MAX_WIDTH, S32_VIDEO_HEIGHT) : NULL;
+		PICTURE_MAX_WIDTH, PICTURE_HEIGHT) : NULL;
 	if (!texture)
 		return fail("The window could not be opened.", SDL_GetError());
 	SDL_RenderSetIntegerScale(renderer, SDL_FALSE);
@@ -618,35 +566,23 @@ int main(int argc, char **argv)
 	audio = SDL_OpenAudioDevice(NULL, 0, &wanted, NULL, 0);
 	if (audio)
 		SDL_PauseAudioDevice(audio, 0);
-#ifdef SONIC_SOUND_TIMED
-	chips[0].step = chips[1].step = FM_RATE / OUTPUT_RATE;
-	chips[2].step = PCM_RATE / OUTPUT_RATE;
-#else
-	chips[0].step = SAMPLER_RATE / OUTPUT_RATE;    /* the first resampler is the sampler's */
-#endif
+	sampled.step = SAMPLER_RATE / OUTPUT_RATE;
 
-	/* the board, the video, the sound board and the game, as the headless runs set them up */
-	s32_board.irq_changed = on_irq_changed;
-	s32_board.controls_update = on_controls_update;
-	s32_board.log = on_log;
-	s32_board.frame_timing = true;
-	s32_board.sound_rom = game_sound;
-	s32_video_init(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
-	s32_board.frame_shown = on_frame_shown;
-#ifdef SONIC_SOUND_TIMED
-	sound_chips_attach();
-#endif
-	sound_cpu_attach();
-	s32_init(game_program);
-	load_eeprom();
-	program_reset();
-	program_frame_done = on_frame_done;
+	/* the picture, the sound and the game, as the headless runs set them up */
+	picture_init(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
+	sound_attach();
+	game_hooks.controls_update = on_controls_update;
+	game_hooks.frame_shown = on_frame_shown;
+	game_hooks.frame_done = on_frame_done;
+	game_hooks.log = on_log;
+	game_power_on();
+	load_what_is_kept();
 	next_frame = SDL_GetPerformanceCounter();
 
 	if (!setjmp(finished))
-		program_run();
+		game_run();
 
-	save_eeprom();
+	save_what_is_kept();
 	if (audio)
 		SDL_CloseAudioDevice(audio);
 	SDL_Quit();

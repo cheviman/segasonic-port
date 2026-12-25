@@ -1,20 +1,17 @@
 /**
  *    Name:        video_layer_native.c
- *    Description: the video layer (video/layer.h) on the picture's own state (video/native.h), no board memory
+ *    Description: the video layer (video/layer.h) on the picture's own state (video/native.h)
  *    Version:     0.1.0
  *    Created:     22-12-2026
  *    Modified:    22-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    Behavior of the palette's formats follows MAME's sega/segas32_v.cpp, as runtime/src/machine.c. No board address
- *    or register here: the places are indices (video/place_numbers.h has the numbers the game's state holds them
- *    as), the settings are written by name, and runtime/src/video_board.c is the board's map of the state for what
- *    still reads and writes by address.
+ *    Behavior of the palette's formats follows MAME's sega/segas32_v.cpp. The places are indices (video/place_numbers.h
+ *    has the numbers the game's state holds them as) and the settings are written by name.
  */
 #include "game/platform.h"
 #include "game/support.h"
-#include "s32/machine.h"
 #include "video/layer.h"
 #include "video/native.h"
 
@@ -149,8 +146,18 @@ void video_state_put_cell(uint32_t index, uint16_t word)
 {
 	index &= 0xFFFFu;
 	store_cell(index, word);
-	if (index >= VIDEO_SETTINGS_FIRST_WORD)
-		video_board_setting(index, word);
+}
+
+/* the mixer all ones until the game sets it */
+void video_power_on(void)
+{
+	uint32_t number;
+
+	memset(&video_state, 0, sizeof video_state);
+	video_state_set_mode(0x8000u, true);
+	store_cell(VIDEO_SETTINGS_FIRST_WORD, 0x8000u);
+	for (number = 0; number < sizeof(struct video_mixing_table) / sizeof(uint16_t); number++)
+		video_state_put_mixer(number, 0xFFFFu);
 }
 
 /* ---- the settings as a plane sees them ---- */
@@ -379,13 +386,6 @@ video_sprite_place video_sprite_list(video_sprite_place first, uint32_t number)
 	return place;
 }
 
-video_setting_place video_sprite_settings(void)
-{
-	video_setting_place place = { 1u };
-
-	return place;
-}
-
 uint32_t video_bitmap_pixel(uint32_t x, uint32_t y)
 {
 	return video_bitmap_number(x, y);
@@ -487,18 +487,23 @@ void video_scrolls_send(const struct video_scrolls *scrolls)
 	{
 		struct video_plane *plane = &video_state.settings.plane[index];
 
-		plane->scroll_x_fraction = scrolls->plane[index].x_fraction;
-		plane->scroll_x = scrolls->plane[index].x;
-		plane->scroll_y_fraction = scrolls->plane[index].y_fraction;
-		plane->scroll_y = scrolls->plane[index].y;
+		plane->scroll_x_fraction = (uint16_t)scrolls->plane[index].x;
+		plane->scroll_x = (uint16_t)(scrolls->plane[index].x >> 16);
+		plane->scroll_y_fraction = (uint16_t)scrolls->plane[index].y;
+		plane->scroll_y = (uint16_t)(scrolls->plane[index].y >> 16);
 		plane->center_x = scrolls->center[index].x;
 		plane->center_y = scrolls->center[index].y;
 		video_state_set_pages(index, 0u, scrolls->pages[index][0]);
 		video_state_set_pages(index, 1u, scrolls->pages[index][1]);
+		setting_seen_as_cell(CELL_OF_SCROLLS + 4u * index, plane->scroll_x_fraction);
+		setting_seen_as_cell(CELL_OF_SCROLLS + 4u * index + 1u, plane->scroll_x);
+		setting_seen_as_cell(CELL_OF_SCROLLS + 4u * index + 2u, plane->scroll_y_fraction);
+		setting_seen_as_cell(CELL_OF_SCROLLS + 4u * index + 3u, plane->scroll_y);
+		setting_seen_as_cell(CELL_OF_CENTERS + 2u * index, plane->center_x);
+		setting_seen_as_cell(CELL_OF_CENTERS + 2u * index + 1u, plane->center_y);
+		setting_seen_as_cell(CELL_OF_PAGES + 2u * index, scrolls->pages[index][0]);
+		setting_seen_as_cell(CELL_OF_PAGES + 2u * index + 1u, scrolls->pages[index][1]);
 	}
-	/* (the table is in the cells' order from the scrolls on) */
-	for (index = 0; index < sizeof(*scrolls) / sizeof(uint16_t); index++)
-		setting_seen_as_cell(CELL_OF_SCROLLS + index, ((const uint16_t *)scrolls)[index]);
 }
 
 void video_window_set(uint32_t window, uint32_t edge, uint16_t value)
@@ -645,46 +650,38 @@ void video_colour_pairs_from(video_colour_place *place, const uint32_t *pairs, u
 
 /* ---- the copies out of the program's data or work ---- */
 
-void video_program_colours(uint32_t source, video_colour_place dest, uint32_t count, video_colour_place *dest_end,
-	uint32_t *source_end)
+video_colour_place video_program_colours(const void *source, video_colour_place dest, uint32_t count)
 {
+	const uint16_t *values = (const uint16_t *)source;
 	uint32_t index;
 
 	for (index = 0; index < count; index++)
-		video_state_put_colour((colour_of(dest) + index) & 0x7FFFu, mem_read16(source + 2u * index), 0xFFFFu);
-	dest_end->at = dest.at + count;
-	*source_end = source + 2u * count;
+		video_state_put_colour((colour_of(dest) + index) & 0x7FFFu, read_unaligned16(&values[index]), 0xFFFFu);
+	dest.at += count;
+	return dest;
 }
 
-void video_program_cells(uint32_t source, video_cell_place dest, uint32_t count, video_cell_place *dest_end,
-	uint32_t *source_end)
+video_cell_place video_program_cells(const void *source, video_cell_place dest, uint32_t count)
 {
+	const uint16_t *values = (const uint16_t *)source;
 	uint32_t index;
 
 	for (index = 0; index < count; index++)
-		video_state_put_cell(cell_of(dest) + index, mem_read16(source + 2u * index));
-	dest_end->at = dest.at + count;
-	*source_end = source + 2u * count;
+		video_state_put_cell(cell_of(dest) + index, read_unaligned16(&values[index]));
+	dest.at += count;
+	return dest;
 }
 
 /* (whole entries of eight words) */
-void video_program_sprites(uint32_t source, video_sprite_place dest, uint32_t count, video_sprite_place *dest_end,
-	uint32_t *source_end)
+video_sprite_place video_program_sprites(const void *source, video_sprite_place dest, uint32_t count)
 {
+	const uint16_t *values = (const uint16_t *)source;
 	uint32_t index;
 
 	for (index = 0; index < count; index++)
-		video_state_put_list(entry_number(dest) * 8u + index, mem_read16(source + 2u * index), 0xFFFFu);
-	dest_end->at = dest.at + count / 8u;
-	*source_end = source + 2u * count;
-}
-
-void video_colours_copy(video_colour_place dest, uint32_t source, uint32_t count)
-{
-	video_colour_place dest_end;
-	uint32_t source_end;
-
-	video_program_colours(source, dest, count, &dest_end, &source_end);
+		video_state_put_list(entry_number(dest) * 8u + index, read_unaligned16(&values[index]), 0xFFFFu);
+	dest.at += count / 8u;
+	return dest;
 }
 
 /* ---- the mixer ---- */
@@ -754,22 +751,22 @@ uint32_t video_words_fill(video_cell_place place, uint32_t count, uint32_t value
 
 void video_sprites_flip(uint16_t flip)
 {
-	s32_sprites_set_flip((uint8_t)flip);
+	video_state.settings.sprites.flip = (uint8_t)(flip & 3u);
 }
 
 void video_sprites_wide(uint16_t wide)
 {
-	s32_sprites_set_wide((uint8_t)wide);
+	video_state.settings.sprites.wide = bit(wide, 0);
 }
 
-uint8_t video_sprites_status(void)
+void video_sprites_set_up(const uint8_t settings[4])
 {
-	return s32_sprites_status();
-}
+	struct video_sprite_settings *sprites = &video_state.settings.sprites;
 
-void video_sprite_setting(video_setting_place setting, uint16_t value)
-{
-	s32_sprites_set_setting((setting.at - 1u) & 3u, (uint8_t)value);
+	sprites->see_through[0] = settings[1] & 3u;
+	sprites->see_through[1] = settings[2] & 3u;
+	sprites->shadows = bit(settings[2], 0);
+	sprites->wide = bit(settings[3], 0);
 }
 
 /* ---- sprites ---- */
@@ -889,6 +886,29 @@ void video_text_clear(void)
 }
 
 /* ---- the bitmap's pixels: bytes of the tile memory, the low pixel first ---- */
+
+/* the marks: the sprite memory's words from the 0x80th on, a byte each half */
+#define MARKS_FIRST_WORD  0x80u
+
+void video_picture_marks_clear(uint32_t value)
+{
+	uint32_t word;
+
+	for (word = 0; word < 0x1C00u; word++)
+		video_state_put_list(MARKS_FIRST_WORD + word, (uint16_t)value, 0xFFFFu);
+}
+
+uint8_t video_picture_marks(uint32_t at)
+{
+	return (uint8_t)(video_list_word(MARKS_FIRST_WORD + (at >> 1)) >> (8u * (at & 1u)));
+}
+
+void video_picture_mark(uint32_t at, int bit)
+{
+	const uint16_t mark = (uint16_t)(1u << (8u * (at & 1u) + (uint32_t)bit));
+
+	video_state_put_list(MARKS_FIRST_WORD + (at >> 1), mark, mark);
+}
 
 uint8_t video_bitmap_read8(uint32_t place)
 {

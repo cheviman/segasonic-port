@@ -3,553 +3,404 @@
  *    Description: stage 0x11, the ending: the runners, the tower and the explosions, the flash to white, the credits (portraits, name plates, scrolling blocks), Eggman flying away and the three running across
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    22-12-2026
+ *    Modified:    23-12-2026
  *    Author:      Sebastian Toyos
  *
- *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
- *    tools/decompile.py, with the names of symbols.txt.
+ *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
  */
 #include "game.h"
 
-/* Builds the ending by ending_scene_step: 0 sets up the screen (display off for 0x10 frames, layers and
-   palettes, sound 0x94, colour offsets 0x20, pages and scrolls, clip rectangle 1 cleared, six vram
-   scripts) and goes to 1; 1 spawns the tower, the horizon, the three runners and the road (then 2); 2
-   and 3 do nothing. */
-void build_ending_scene(uint32_t *p_write_index_address, uint32_t *p_tile_bank_bits, uint32_t *p_color, uint32_t *p_row_pairs_left, uint32_t *p_blocks_per_row, uint32_t *p_scene_actor)
+/* ending_scene_step */
+enum scene_phase
 {
-	uint32_t scene_actor = *p_scene_actor;
-	uint8_t is_8bpp = 0, sound_id = 0;
-	uint32_t ignored = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, script = 0;
+	SCENE_SET_UP,
+	SCENE_SPAWN,
+	SCENE_RUNNING
+};
 
-	is_8bpp = (uint8_t)(game->ending_scene_step * 3u);
+/* the steps of ending_eggman_fly_away once the machine is small */
+enum leaving_phase
+{
+	TWINKLE_START,
+	TWINKLE_GROW,
+	TWINKLE_SHRINK,
+	TWINKLE_FREE,
+	CIRCLE_SET_UP,
+	CIRCLE_OPEN,
+	CIRCLE_DONE,
+	TWINKLE_START_2
+};
+
+#define PUFFS            8      /* of the smoke behind Eggman's machine */
+#define HALF_SCREEN      112    /* lines */
+
+/* One object of the first scene: a new one at handler; with none free, the handler and the set-up go to
+   last, the one before. Returns the one set up. */
+static struct object *spawn_ending_first_scene_object(struct object *last, handler_function handler)
+{
+	struct object *object = object_or_held(allocate_object_outside_loop(), last);
+
+	object->handler = handler;
+	init_ending_scene_object(object);
+	return object;
+}
+
+/* Starts an object of the ending at handler, its started flag clear, and hands it back; with none free,
+   object (the last one made) gets them. */
+static struct object *start_ending_object(struct object *object, handler_function handler)
+{
+	object = object_or_held(allocate_object_outside_loop(), object);
+	object->handler = handler;
+	object->flags_low_byte = 0;
+	return object;
+}
+
+/* One step of the fade running, with the second colour offsets following the first. */
+static void update_ending_fade(void)
+{
+	update_fade();
+	game->color_offset_2_red = game->color_offset_red;
+	game->color_offset_2_blue = game->color_offset_blue;
+	game->color_offset_2_green = game->color_offset_green;
+}
+
+/* The ending's screen: display off for 16 frames, layers and palettes, every sound stopped, colour offsets 32,
+   pages and scrolls, the portrait's window closed and the six pictures (layer scripts). */
+static void set_up_ending_screen(void)
+{
+	int i;
+
+	video_display_off();
+	game->display_off_frames = 16;
+	set_stage_layer_mixing();
+	clear_sprite_buckets();
+	clear_bitmap_layer(0, 0);
+	init_video_settings();
+	load_stage_palette_set();
+	queue_sound(SOUND_STOP_ALL);
+	game->color_offset_red = 32;
+	game->color_offset_blue = 32;
+	game->color_offset_green = 32;
+	video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_BITMAP);
+	game->ground_layer_pages[0] = 0x100;
+	game->ground_layer_pages[1] = 0x302;
+	game->middle_layer_pages[0] = 0x100F;
+	game->middle_layer_pages[1] = 0x1211;
+	game->front_layer_pages[0] = 0xB0A;
+	game->front_layer_pages[1] = 0xD0C;
+	game->far_layer_pages[0] = 0x605;
+	game->far_layer_pages[1] = 0x807;
+	game->ground_layer_scroll_x_int = 0;
+	game->ground_layer_scroll_y_int = 0;
+	game->middle_layer_scroll_x_int = 0;
+	game->middle_layer_scroll_y_int = 0;
+	game->front_layer_scroll_x = 0;
+	game->front_layer_scroll_y = 0;
+	game->far_layer_scroll_x = 0;
+	game->far_layer_scroll_y = 0;
+	game->ending_scene_step = SCENE_SPAWN;
+	game->ending_first_scene_done = 0;
+	game->mixer_text_blend &= 0xBFFF;
+	game->mixer_ground_layer_blend &= 0xBFFF;
+	game->mixer_middle_layer_blend &= 0xBFFF;
+	game->mixer_front_layer_blend &= 0xBFFF;
+	game->mixer_far_layer_blend &= 0xBFFF;
+	game->mixer_bitmap_blend &= 0xBFFF;
+	game->mixer_sprite_control &= 0x7FFF;
+	video_mode_clear(VIDEO_MODE_PLANE_2_OFF);
+	video_mode_clear(VIDEO_MODE_PLANE_3_OFF);
+	video_mode_clear(VIDEO_MODE_ZOOM_Y_APART);
+	video_plane_zoom_x(0, 0x200);
+	video_plane_zoom_y(0, 0x200);
+	video_plane_zoom_x(1, 0x200);
+	video_plane_zoom_y(1, 0x200);
+	game->ground_layer_center_x = 0;
+	game->ground_layer_center_y = 0;
+	game->middle_layer_center_x = 0;
+	game->middle_layer_center_y = 0;
+	video_window_set(1, VIDEO_WINDOW_LEFT, 0);
+	video_window_set(1, VIDEO_WINDOW_RIGHT, 0);
+	video_window_set(1, VIDEO_WINDOW_TOP, 0);
+	video_window_set(1, VIDEO_WINDOW_BOTTOM, 0);
+	{
+		const void *const scripts[6] = { blue_sky_script_data, aerial_city_script_data, sonic_head_pattern_script_data,
+			ending_eggman_machine_script_data, ending_logo_script_data, ending_bars_script_data };
+
+		for (i = 0; i < 6; i++)
+			run_layer_script(scripts[i]);
+	}
+	game->ground_layer_pages[0] = 0x707;
+	game->ground_layer_pages[1] = 0x808;
+	game->middle_layer_pages[0] = 0x101;
+	game->middle_layer_pages[1] = 0x101;
+	game->front_layer_pages[0] = 0x505;
+	game->front_layer_pages[1] = 0x505;
+}
+
+/* Builds the ending by ending_scene_step: the screen, then the tower, the horizon, the three runners and
+   the road. */
+void build_ending_scene(void)
+{
+	struct object *last = NULL;
+
 	switch (game->ending_scene_step)
 	{
-	case 0:
-		video_display_off();
-		game->display_off_frames = 0x10u;
-		*p_color = set_stage_layer_mixing();
-		clear_sprite_buckets();
-		clear_bitmap_layer(is_8bpp, &ignored, p_color, &ignored_3, p_row_pairs_left, p_blocks_per_row, &ignored_4);
-		init_video_registers();
-		load_stage_palette_set(p_tile_bank_bits, &scene_actor);
-		sound_id = 0x94u;
-		queue_sound(sound_id, &ignored, p_write_index_address);
-		game->color_offset_red = 0x20u;
-		game->color_offset_blue = 0x20u;
-		game->color_offset_green = 0x20u;
-		video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_BITMAP);
-		set_halves32(&game->nbg0_pages, 0x3020100u);
-		set_halves32(&game->nbg1_pages, 0x1211100Fu);
-		set_halves32(&game->nbg2_pages, 0xD0C0B0Au);
-		set_halves32(&game->nbg3_pages, 0x8070605u);
-		game->nbg0_scroll_x_int = 0u;
-		game->nbg0_scroll_y_int = 0u;
-		game->nbg1_scroll_x_int = 0u;
-		game->nbg1_scroll_y_int = 0u;
-		game->nbg2_scroll_x = 0u;
-		game->nbg2_scroll_y = 0u;
-		game->nbg3_scroll_x = 0u;
-		game->nbg3_scroll_y = 0u;
-		game->ending_scene_step = 1u;
-		game->ending_first_scene_done = 0u;
-		game->mixer_text_blend &= 0xBFFFu;
-		game->mixer_nbg0_blend &= 0xBFFFu;
-		game->mixer_nbg1_blend &= 0xBFFFu;
-		game->mixer_nbg2_blend &= 0xBFFFu;
-		game->mixer_nbg3_blend &= 0xBFFFu;
-		game->mixer_bitmap_blend &= 0xBFFFu;
-		set_halves32(&game->mixer_sprite_control, program_halves32(&game->mixer_sprite_control) & (~0x8000u));
-		video_mode_clear(VIDEO_MODE_PLANE_2_OFF);
-		video_mode_clear(VIDEO_MODE_PLANE_3_OFF);
-		video_mode_clear(VIDEO_MODE_ZOOM_Y_APART);
-		video_plane_zoom_x(0u, 0x200u);
-		video_plane_zoom_y(0u, 0x200u);
-		video_plane_zoom_x(1u, 0x200u);
-		video_plane_zoom_y(1u, 0x200u);
-		game->nbg0_center_x = 0u;
-		game->nbg0_center_y = 0u;
-		game->nbg1_center_x = 0u;
-		game->nbg1_center_y = 0u;
-		video_window_set(1u, VIDEO_WINDOW_LEFT, 0u);
-		video_window_set(1u, VIDEO_WINDOW_RIGHT, 0u);
-		video_window_set(1u, VIDEO_WINDOW_TOP, 0u);
-		video_window_set(1u, VIDEO_WINDOW_BOTTOM, 0u);
-		script = blue_sky_script_ADDRESS;
-		run_vram_script(&ignored, &script, &scene_actor);
-		script = aerial_city_script_ADDRESS;
-		run_vram_script(&ignored, &script, &scene_actor);
-		script = sonic_head_pattern_script_ADDRESS;
-		run_vram_script(&ignored, &script, &scene_actor);
-		script = ending_eggman_machine_script_ADDRESS;
-		run_vram_script(&ignored, &script, &scene_actor);
-		script = ending_logo_script_ADDRESS;
-		run_vram_script(&ignored, &script, &scene_actor);
-		script = ending_bars_script_ADDRESS;
-		run_vram_script(&ignored, &script, &scene_actor);
-		set_halves32(&game->nbg0_pages, 0x8080707u);
-		set_halves32(&game->nbg1_pages, 0x1010101u);
-		set_halves32(&game->nbg2_pages, 0x5050505u);
+	case SCENE_SET_UP:
+		set_up_ending_screen();
 		break;
-	case 1:
-		{
-			struct object unwritten;
-			struct object *made_scene_actor = &unwritten;
-			allocate_object_outside_loop(&ignored_5, &made_scene_actor);
-			if (made_scene_actor != &unwritten)
-				scene_actor = address_of(made_scene_actor);
-		}
-		object_set_handler(OBJECT(scene_actor), FUNCTION_ending_tower_animate);
-		init_ending_scene_object(pointer_if_any(scene_actor));
-		{
-			struct object unwritten;
-			struct object *made_scene_actor = &unwritten;
-			allocate_object_outside_loop(&ignored_5, &made_scene_actor);
-			if (made_scene_actor != &unwritten)
-				scene_actor = address_of(made_scene_actor);
-		}
-		object_set_handler(OBJECT(scene_actor), FUNCTION_ending_horizon_show);
-		init_ending_scene_object(pointer_if_any(scene_actor));
-		{
-			struct object unwritten;
-			struct object *made_scene_actor = &unwritten;
-			allocate_object_outside_loop(&ignored_5, &made_scene_actor);
-			if (made_scene_actor != &unwritten)
-				scene_actor = address_of(made_scene_actor);
-		}
-		object_set_handler(OBJECT(scene_actor), FUNCTION_ending_sonic_run_forward);
-		init_ending_scene_object(pointer_if_any(scene_actor));
-		{
-			struct object unwritten;
-			struct object *made_scene_actor = &unwritten;
-			allocate_object_outside_loop(&ignored_5, &made_scene_actor);
-			if (made_scene_actor != &unwritten)
-				scene_actor = address_of(made_scene_actor);
-		}
-		object_set_handler(OBJECT(scene_actor), FUNCTION_ending_ray_run_forward);
-		init_ending_scene_object(pointer_if_any(scene_actor));
-		{
-			struct object unwritten;
-			struct object *made_scene_actor = &unwritten;
-			allocate_object_outside_loop(&ignored_5, &made_scene_actor);
-			if (made_scene_actor != &unwritten)
-				scene_actor = address_of(made_scene_actor);
-		}
-		object_set_handler(OBJECT(scene_actor), FUNCTION_ending_mighty_run_forward);
-		init_ending_scene_object(pointer_if_any(scene_actor));
-		{
-			struct object unwritten;
-			struct object *made_scene_actor = &unwritten;
-			allocate_object_outside_loop(&ignored_5, &made_scene_actor);
-			if (made_scene_actor != &unwritten)
-				scene_actor = address_of(made_scene_actor);
-		}
-		object_set_handler(OBJECT(scene_actor), FUNCTION_ending_road_scroll);
-		init_ending_scene_object(pointer_if_any(scene_actor));
-		break;
-	case 2:
-	case 3:
+	case SCENE_SPAWN:
+		if (game->free_object_count == 0)
+			break;
+		last = spawn_ending_first_scene_object(last, ending_tower_animate);
+		last = spawn_ending_first_scene_object(last, ending_horizon_show);
+		last = spawn_ending_first_scene_object(last, ending_sonic_run_forward);
+		last = spawn_ending_first_scene_object(last, ending_ray_run_forward);
+		last = spawn_ending_first_scene_object(last, ending_mighty_run_forward);
+		spawn_ending_first_scene_object(last, ending_road_scroll);
 		break;
 	}
-	*p_scene_actor = scene_actor;
 }
 
-/* Clears the flags_low_byte (started), step and timer of object, a new scene object, and sets
-   ending_scene_step to 2. */
+/* Clears the started flag, step and timer of object, a new scene object, and the scene is running. */
 void init_ending_scene_object(struct object *object)
 {
-	object->flags_low_byte = 0u;
-	object->step = 0u;
+	object->flags_low_byte = 0;
+	object->step = 0;
 	object->timer = 0;
-	game->ending_scene_step = 2u;
+	game->ending_scene_step = SCENE_RUNNING;
 }
 
-/* The tower behind the runners: the first frame runs cloudy_horizon_script and turns NBG3 on; sprite and
+/* The tower behind the runners: the first frame runs cloudy_horizon_script and turns the far layer on; sprite and
    palette from ending_tower_frames by its timer (standing, then collapsing), layer 7, and every frame
-   run_timed_spawns_2 starts the debris, blasts, explosion and flash on time. Removed at the end of the
+   run_tower_spawns starts the debris, blasts, explosion and flash on time. Removed at the end of the
    list. */
 void ending_tower_animate(void)
 {
-	uint32_t ignored = 0, script = 0, spawned_object = 0;
-	const struct ending_tower_frame *frame_record = NULL;
+	const struct ending_tower_frame *frame = ending_tower_frames_data;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		script = cloudy_horizon_script_ADDRESS;
-		run_vram_script(&ignored, &script, &spawned_object);
+		run_layer_script(cloudy_horizon_script_data);
 		video_planes_show(VIDEO_PLANE_3);
-		set_halves32(&game->nbg3_pages, 0u);
-		current_object->ending.list_index = 0u;
+		game->far_layer_pages[0] = 0;
+		game->far_layer_pages[1] = 0;
+		current_object->ending.list_index = 0;
 		current_object->timer = 0;
-		current_object->ending.started++;
+		current_object->flags_low_byte = 1;
 	}
-	current_object->sprite_layer = 7u;
-	current_object->screen_x = 0xA0;
-	current_object->screen_y = 0x6B;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_flags = 0u;
-	frame_record = ending_tower_frames_data;
-	for (;;)
+	current_object->sprite_layer = 7;
+	current_object->screen_x = 160;
+	current_object->screen_y = 107;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_flags = 0;
+	while (frame->end_time != -1 && current_object->timer >= frame->end_time)
+		frame++;
+	if (frame->end_time != -1)
 	{
-		if ((uint16_t)frame_record->end_time == 0xFFFFu)
-		{
-			if (frame_record->sprite_palette != 0xFFFFu)
-			{
-				current_object->timer++;
-				run_timed_spawns_2(spawned_object);
-				return;
-			}
-			delete_current_object();
-			return;
-		}
-		if (current_object->timer < frame_record->end_time)
-			break;
-		frame_record = frame_record + 1;
+		current_object->sprite_frame = frame->sprite_frame;
+		current_object->sprite_palette = frame->sprite_palette;
+		queue_sprite_in_layer();
 	}
-	current_object->sprite_frame = frame_record->sprite_frame;
-	current_object->sprite_palette = frame_record->sprite_palette;
-	queue_sprite_in_layer();
-	if (frame_record->sprite_palette != 0xFFFFu)
+	if (frame->sprite_palette == 0xFFFF)
 	{
-		current_object->timer++;
-		run_timed_spawns_2(spawned_object);
+		delete_current_object();
 		return;
 	}
-	delete_current_object();
+	current_object->timer++;
+	run_tower_spawns();
 }
 
-/* A burning chunk flying off the tower top (from the tower's timed list): sound 0xB on its first frame,
+/* A burning chunk of the tower: a rumble on its first frame, then it follows path with these sprite flags. */
+static void fly_ending_debris(const struct debris_path_step *path, uint16_t flags)
+{
+	if (current_object->flags_low_byte == 0)
+	{
+		queue_sound(SOUND_RUMBLE);
+		current_object->flags_low_byte = 1;
+		current_object->timer = 0;
+	}
+	current_object->sprite_flags = flags;
+	animate_ending_debris(path);
+}
+
+/* A burning chunk flying off the tower top (from the tower's timed list): a rumble on its first frame,
    then animate_ending_debris along ending_debris_1_path with sprite flags 9. */
 void ending_debris_1_fly(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const void *path = NULL;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 0xBu;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		current_object->ending.started++;
-		current_object->timer = 0;
-	}
-	path = ending_debris_1_path_data;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_flags |= 9u;
-	animate_ending_debris(path);
+	fly_ending_debris(ending_debris_1_path_data, 9);
 }
 
-/* The second chunk: sound 0xB, then animate_ending_debris along ending_debris_2_path with sprite flags
-   0xA. */
+/* The second chunk: a rumble, then animate_ending_debris along ending_debris_2_path, hanging from its
+   place. */
 void ending_debris_2_fly(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const void *path = NULL;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 0xBu;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		current_object->ending.started++;
-		current_object->timer = 0;
-	}
-	path = ending_debris_2_path_data;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_flags |= 0xAu;
-	animate_ending_debris(path);
+	fly_ending_debris(ending_debris_2_path_data, SPRITE_ANCHOR_HANGING);
 }
 
-/* The third chunk: sound 0xB, then animate_ending_debris along ending_debris_3_path with sprite flags 9. */
+/* The third chunk: a rumble, then animate_ending_debris along ending_debris_3_path with sprite flags 9. */
 void ending_debris_3_fly(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const void *path = NULL;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 0xBu;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		current_object->ending.started++;
-		current_object->timer = 0;
-	}
-	path = ending_debris_3_path_data;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_flags |= 9u;
-	animate_ending_debris(path);
+	fly_ending_debris(ending_debris_3_path_data, 9);
 }
 
-/* A blast at the tower's base (from the tower's timed list): sound 0xA and start_ending_blast on its
-   first frame, at (0x90, 0xA0), animate_tower_blast. */
+/* A blast at the tower's base, at x, y: its sound on the first frame. */
+static void show_tower_blast(int16_t x, int16_t y)
+{
+	if (current_object->flags_low_byte == 0)
+	{
+		queue_sound(SOUND_BLAST);
+		start_ending_blast();
+	}
+	current_object->screen_x = x;
+	current_object->screen_y = y;
+	animate_tower_blast();
+}
+
+/* A blast at the tower's base (from the tower's timed list): its sound and start_ending_blast on its
+   first frame, at 144,160, animate_tower_blast. */
 void ending_tower_blast_1(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 0xAu;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0x90;
-	current_object->screen_y = 0xA0;
-	animate_tower_blast();
+	show_tower_blast(144, 160);
 }
 
-/* The second tower blast, at (0xA1, 0x98): as ending_tower_blast_1. */
+/* The second tower blast, at 161,152: as ending_tower_blast_1. */
 void ending_tower_blast_2(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 0xAu;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0xA1;
-	current_object->screen_y = 0x98;
-	animate_tower_blast();
+	show_tower_blast(161, 152);
 }
 
-/* The third tower blast, at (0xAE, 0xA0): as ending_tower_blast_1. */
+/* The third tower blast, at 174,160: as ending_tower_blast_1. */
 void ending_tower_blast_3(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 0xAu;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0xAE;
-	current_object->screen_y = 0xA0;
-	animate_tower_blast();
+	show_tower_blast(174, 160);
 }
 
-/* A blast along the horizon (from the tower's timed list): sound 9 and start_ending_blast on its first
-   frame, at (0x35, 0xAA), animate_horizon_blast. */
+/* A blast along the horizon, at x, y: its sound on the first frame. */
+static void show_horizon_blast(int16_t x, int16_t y)
+{
+	if (current_object->flags_low_byte == 0)
+	{
+		queue_sound(SOUND_FIRE);
+		start_ending_blast();
+	}
+	current_object->screen_x = x;
+	current_object->screen_y = y;
+	animate_horizon_blast();
+}
+
+/* A blast along the horizon (from the tower's timed list): its sound and start_ending_blast on its first
+   frame, at 53,170, animate_horizon_blast. */
 void ending_horizon_blast_1(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0x35;
-	current_object->screen_y = 0xAA;
-	animate_horizon_blast();
+	show_horizon_blast(53, 170);
 }
 
-/* The second horizon blast, at (0x52, 0xA8): as ending_horizon_blast_1. */
+/* The second horizon blast, at 82,168: as ending_horizon_blast_1. */
 void ending_horizon_blast_2(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0x52;
-	current_object->screen_y = 0xA8;
-	animate_horizon_blast();
+	show_horizon_blast(82, 168);
 }
 
-/* The third horizon blast, at (0x73, 0xA5): as ending_horizon_blast_1. */
+/* The third horizon blast, at 115,165: as ending_horizon_blast_1. */
 void ending_horizon_blast_3(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0x73;
-	current_object->screen_y = 0xA5;
-	animate_horizon_blast();
+	show_horizon_blast(115, 165);
 }
 
-/* The fourth horizon blast, at (0x93, 0xA0): as ending_horizon_blast_1. */
+/* The fourth horizon blast, at 147,160: as ending_horizon_blast_1. */
 void ending_horizon_blast_4(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0x93;
-	current_object->screen_y = 0xA0;
-	animate_horizon_blast();
+	show_horizon_blast(147, 160);
 }
 
-/* The fifth horizon blast, at (0xAD, 0x9E): as ending_horizon_blast_1. */
+/* The fifth horizon blast, at 173,158: as ending_horizon_blast_1. */
 void ending_horizon_blast_5(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0xAD;
-	current_object->screen_y = 0x9E;
-	animate_horizon_blast();
+	show_horizon_blast(173, 158);
 }
 
-/* The sixth horizon blast, at (0xC6, 0xA2): as ending_horizon_blast_1. */
+/* The sixth horizon blast, at 198,162: as ending_horizon_blast_1. */
 void ending_horizon_blast_6(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0xC6;
-	current_object->screen_y = 0xA2;
-	animate_horizon_blast();
+	show_horizon_blast(198, 162);
 }
 
-/* The seventh horizon blast, at (0xCF, 0xAF): as ending_horizon_blast_1. */
+/* The seventh horizon blast, at 207,175: as ending_horizon_blast_1. */
 void ending_horizon_blast_7(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0xCF;
-	current_object->screen_y = 0xAF;
-	animate_horizon_blast();
+	show_horizon_blast(207, 175);
 }
 
-/* The eighth horizon blast, at (0xE4, 0xAC): as ending_horizon_blast_1. */
+/* The eighth horizon blast, at 228,172: as ending_horizon_blast_1. */
 void ending_horizon_blast_8(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started == 0u)
-	{
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		start_ending_blast();
-	}
-	current_object->screen_x = 0xE4;
-	current_object->screen_y = 0xAC;
-	animate_horizon_blast();
+	show_horizon_blast(228, 172);
 }
 
-/* The ninth horizon blast: as ending_horizon_blast_1, but only its first frame is at (0xF8, 0xB0); later
-   frames are at (0xE4, 0xAC), the eighth blast's spot. */
+/* The ninth horizon blast: as ending_horizon_blast_1, but only its first frame is at 248,176; later
+   frames are at 228,172, the eighth blast's spot. */
 void ending_horizon_blast_9(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started != 0u)
-	{
-		current_object->screen_x = 0xE4;
-		current_object->screen_y = 0xAC;
-		animate_horizon_blast();
-		return;
-	}
-	sound_id = 9u;
-	queue_sound(sound_id, &ignored, &ignored_2);
-	start_ending_blast();
-	current_object->screen_x = 0xF8;
-	current_object->screen_y = 0xB0;
-	animate_horizon_blast();
+	if (current_object->flags_low_byte != 0)
+		show_horizon_blast(228, 172);
+	else
+		show_horizon_blast(248, 176);
 }
 
 /* Starts a blast: started 1, frame_index 0, timer 0. */
 void start_ending_blast(void)
 {
-	current_object->start_ending_blast.started = 1u;
-	current_object->start_ending_blast.frame_index = 0u;
+	current_object->flags_low_byte = 1;
+	current_object->ending.frame_index = 0;
 	current_object->timer = 0;
 }
 
-/* The big explosion at the tower (from its timed list): at (0xA1, 0x62) in layer 9 with a second-pool
-   part kept in speed_x, sound 7; frames from ending_big_explosion_frames and the part's from
-   ending_big_explosion_frames_2, the next every 6 frames; at the 0xFFFF end the part is freed and it is
+/* The big explosion at the tower (from its timed list): at 161,98 in layer 9 with a second piece and its sound; frames from ending_big_explosion_frames and the part's from
+   ending_big_explosion_frames_2, the next every 6 frames; at the list's end the part is freed and it is
    removed. */
 void ending_big_explosion(void)
 {
-	struct object *object = NULL;
-	uint8_t sound_id = 0;
-	uint16_t speed_x = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-	const struct ending_explosion_frame *frame_record = NULL, *second_frame_record = NULL;
+	struct object *part = NULL;
+	const struct ending_explosion_frame *frames = ending_big_explosion_frames_data, *part_frames = ending_big_explosion_frames_2_data;
+	const struct ending_explosion_frame *frame = NULL, *part_frame = NULL;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.frame_index = 0u;
+		current_object->ending.frame_index = 0;
 		current_object->timer = 0;
-		current_object->ending.started = 1u;
-		current_object->step = 0u;
-		current_object->screen_x = 0xA1;
-		current_object->screen_y = 0x62;
-		current_object->sprite_layer = 9u;
-		current_object->sprite_scale = 0x100u;
-		current_object->sprite_palette = 0x1100u;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->speed_x = address_of(object);
-		current_object = object;
-		current_object->screen_x = 0xA1;
-		current_object->screen_y = 0x62;
-		current_object->sprite_layer = 9u;
-		current_object->sprite_scale = 0x100u;
-		current_object->sprite_palette = 0x1100u;
-		sound_id = 7u;
-		queue_sound(sound_id, &ignored_3, &ignored_2);
+		current_object->flags_low_byte = 1;
+		current_object->step = 0;
+		current_object->screen_x = 161;
+		current_object->screen_y = 98;
+		current_object->sprite_layer = 9;
+		current_object->sprite_scale = 0x100;
+		current_object->sprite_palette = 0x1100;
+		part = allocate_piece();
+		current_object->ending.parts[0] = part;
+		part->screen_x = 161;
+		part->screen_y = 98;
+		part->sprite_layer = 9;
+		part->sprite_scale = 0x100;
+		part->sprite_palette = 0x1100;
+		queue_sound(SOUND_EXPLOSION);
 	}
 	current_object = object_cursor;
-	frame_record = record_at(ending_big_explosion_frames_data, current_object->ending.frame_index * 4u);
-	second_frame_record = record_at(ending_big_explosion_frames_2_data, current_object->ending.frame_index * 4u);
-	if (frame_record->sprite_frame == 0xFFFFu)
+	frame = &frames[current_object->ending.frame_index];
+	part_frame = &part_frames[current_object->ending.frame_index];
+	if (frame->sprite_frame == 0xFFFF)
 	{
-		speed_x = (uint16_t)object_cursor->speed_x;
-		free_object_2(speed_x);
+		free_piece(object_cursor->ending.parts[0]);
 		delete_current_object();
 		return;
 	}
-	current_object->sprite_frame = frame_record->sprite_frame;
-	current_object->sprite_flags = frame_record->sprite_flags;
+	current_object->sprite_frame = frame->sprite_frame;
+	current_object->sprite_flags = frame->sprite_flags;
 	queue_sprite_in_layer();
-	if (second_frame_record->sprite_frame != 0xFFFFu)
+	if (part_frame->sprite_frame != 0xFFFF)
 	{
-		current_object = pointer_if_any(current_object->speed_x);
-		current_object->sprite_frame = second_frame_record->sprite_frame;
-		current_object->sprite_flags = second_frame_record->sprite_flags;
+		current_object = current_object->ending.parts[0];
+		current_object->sprite_frame = part_frame->sprite_frame;
+		current_object->sprite_flags = part_frame->sprite_flags;
 		queue_sprite_in_layer();
 		current_object = object_cursor;
 	}
@@ -562,20 +413,17 @@ void ending_big_explosion(void)
 }
 
 /* The flash to white (from the tower's timed list): mixer_offset_select 0x80FF and the second colour
-   offsets up from 0 by 1 every 3 frames; at 0x1F it sets ending_first_scene_done, starts
+   offsets up from 0 by 1 every 3 frames; at 31 it sets ending_first_scene_done, starts
    ending_credits_fade_in and is removed. */
 void ending_flash_to_white(void)
 {
-	uint32_t ignored = 0;
-	struct object *object = NULL;
-
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started = 1u;
-		game->mixer_offset_select = 0x80FFu;
-		game->color_offset_2_red = 0u;
-		game->color_offset_2_blue = 0u;
-		game->color_offset_2_green = 0u;
+		current_object->flags_low_byte = 1;
+		game->mixer_offset_select = 0x80FF;
+		game->color_offset_2_red = 0;
+		game->color_offset_2_blue = 0;
+		game->color_offset_2_green = 0;
 		current_object->timer = 0;
 	}
 	current_object->timer++;
@@ -586,1043 +434,623 @@ void ending_flash_to_white(void)
 		game->color_offset_2_green++;
 		current_object->timer = 0;
 	}
-	if (game->color_offset_2_red != 0x1Fu)
+	if (game->color_offset_2_red != 31)
 		return;
-	game->ending_first_scene_done = 1u;
-	allocate_object_outside_loop(&ignored, &object);
-	object_set_handler(object, FUNCTION_ending_credits_fade_in);
-	object->ending.started = 0u;
+	game->ending_first_scene_done = 1;
+	start_ending_object(NULL, ending_credits_fade_in);
 	delete_current_object();
 }
 
-/* Draws the next ending_horizon_blast_frames frame (draw_ending_blast_frame); removed at the 0xFFFF end. */
+/* Draws the next ending_horizon_blast_frames frame (draw_ending_blast_frame); removed at the list's end. */
 void animate_horizon_blast(void)
 {
-	const uint16_t *frame_entry = NULL;
+	const uint16_t *frames = ending_horizon_blast_frames_data;
+	const uint16_t *frame = &frames[current_object->ending.frame_index];
 
-	frame_entry = record_at(ending_horizon_blast_frames_data, current_object->animate_horizon_blast.frame_index * 2u);
-	if (frame_entry[0] != 0xFFFFu)
+	if (*frame == 0xFFFF)
 	{
-		draw_ending_blast_frame(address_of(frame_entry));
+		delete_current_object();
 		return;
 	}
-	delete_current_object();
+	draw_ending_blast_frame(frame);
 }
 
-/* Unused: the same code as draw_ending_blast_frame. */
-void draw_ending_blast_frame_copy(uint32_t frame_entry)
-{
-	current_object->sprite_frame = ENDING_SPRITE_FRAMES(frame_entry)[0];
-	current_object->sprite_layer = 6u;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_palette = 0x10B0u;
-	queue_sprite_in_layer();
-	current_object->timer++;
-	if (current_object->timer >= 6)
-	{
-		current_object->draw_ending_blast_frame.frame_index++;
-		current_object->timer = 0;
-	}
-}
-
-/* Draws the next ending_tower_blast_frames frame (draw_ending_blast_frame); removed at the 0xFFFF end. */
+/* Draws the next ending_tower_blast_frames frame (draw_ending_blast_frame); removed at the list's end. */
 void animate_tower_blast(void)
 {
-	const uint16_t *frame_entry = NULL;
+	const uint16_t *frames = ending_tower_blast_frames_data;
+	const uint16_t *frame = &frames[current_object->ending.frame_index];
 
-	frame_entry = record_at(ending_tower_blast_frames_data, current_object->animate_tower_blast.frame_index * 2u);
-	if (frame_entry[0] != 0xFFFFu)
+	if (*frame == 0xFFFF)
 	{
-		draw_ending_blast_frame(address_of(frame_entry));
+		delete_current_object();
 		return;
 	}
-	delete_current_object();
+	draw_ending_blast_frame(frame);
 }
 
-/* Draws the blast frame at frame_entry (layer 6, palette 0x10B0, scale 0x100) and steps frame_index
+/* Draws the blast frame (layer 6, palette 0x10B0, scale 0x100) and steps frame_index
    every 6 frames. */
-void draw_ending_blast_frame(uint32_t frame_entry)
+void draw_ending_blast_frame(const uint16_t *frame)
 {
-	current_object->sprite_frame = ENDING_SPRITE_FRAMES(frame_entry)[0];
-	current_object->sprite_layer = 6u;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_palette = 0x10B0u;
+	current_object->sprite_frame = *frame;
+	current_object->sprite_layer = 6;
+	current_object->sprite_flags = 0;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_palette = 0x10B0;
 	queue_sprite_in_layer();
 	current_object->timer++;
 	if (current_object->timer >= 6)
 	{
-		current_object->draw_ending_blast_frame.frame_index++;
+		current_object->ending.frame_index++;
 		current_object->timer = 0;
 	}
 }
 
 /* Moves a piece of debris along path: the first record whose end_time is above the object's timer gives
-   its screen x, y and sprite (palette 0x10C0, layer 6); removed at the 0xFFFF record. Only timer_low
-   (timer's low byte) counts up, so timer wraps at 0x100. */
+   its screen x, y and sprite (palette 0x10C0, layer 6); removed at the list's end. Only the timer's
+   low byte counts up, so it wraps at 256. */
 void animate_ending_debris(const struct debris_path_step *path)
 {
-	current_object->animate_ending_debris.timer_low++;
+	current_object->timer_low++;
 	for (;;)
 	{
-		if ((uint16_t)path->end_time == 0xFFFFu)
+		if (path->end_time == -1)
 		{
 			delete_current_object();
 			return;
 		}
 		if (current_object->timer < path->end_time)
 			break;
-		path = path + 1;
+		path++;
 	}
-	current_object->sprite_palette = 0x10C0u;
-	current_object->sprite_layer = 6u;
+	current_object->sprite_palette = 0x10C0;
+	current_object->sprite_layer = 6;
 	current_object->screen_x = path->screen_x;
 	current_object->screen_y = path->screen_y;
 	current_object->sprite_frame = path->sprite_frame;
-	current_object->sprite_scale = 0x100u;
+	current_object->sprite_scale = 0x100;
 	queue_sprite_in_layer();
 }
 
 /* One step of timed_spawns_2 for the tower: once the next record's time is reached (the object's timer)
    it starts an object whose handler is the record's offset from ending_debris_1_fly, and moves on
-   (list_index); the 0xFFFF end does nothing. object is only scratch. */
-void run_timed_spawns_2(uint32_t object)
+   (list_index); the list's end does nothing. */
+void run_tower_spawns(void)
 {
-	uint32_t ignored = 0;
-	struct object *object_2 = NULL;
-	const struct timed_spawn *spawn_record = NULL;
+	struct object *object = NULL;
+	const struct timed_spawn *spawns = timed_spawns_2_data;
+	const struct timed_spawn *spawn = &spawns[current_object->ending.list_index];
 
-	spawn_record = record_at(timed_spawns_2_data, current_object->run_timed_spawns.list_index * 4u);
-	current_object->z = spawn_record->handler_offset;
-	if (current_object->z_fraction != 0xFFFFu && spawn_record->time <= current_object->timer)
+	current_object->z = spawn->handler_offset;
+	if (spawn->handler_offset != 0xFFFF && spawn->time <= current_object->timer)
 	{
-		allocate_object_outside_loop(&ignored, &object_2);
-		current_object->z += function_address(FUNCTION_ending_debris_1_fly);
-		object_2->handler = current_object->z;
-		object_2->flags_low_byte = 0u;
-		current_object->run_timed_spawns.list_index++;
+		object = allocate_object_outside_loop();
+		object->handler = timed_spawns_2_handlers[current_object->ending.list_index];
+		object->flags_low_byte = 0;
+		current_object->ending.list_index++;
 	}
 }
 
-/* The dark hills under the tower (sprite 0x9AC0, palette 0x10F0, layer 5) at (0x9E, 0xBE); after 0x258
+/* The dark hills under the tower (sprite 0x9AC0, palette 0x10F0, layer 5) at 158,190; after 600
    frames it starts ending_dust_cloud_rise once; removed once ending_first_scene_done is 1. */
 void ending_horizon_show(void)
 {
-	uint32_t ignored = 0;
-	struct object *object = NULL;
-
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started++;
+		current_object->flags_low_byte = 1;
 		current_object->timer = 0;
 	}
-	if (game->ending_first_scene_done == 1u)
+	if (game->ending_first_scene_done == 1)
 	{
 		delete_current_object();
 		return;
 	}
-	current_object->sprite_layer = 5u;
-	current_object->screen_x = 0x9E;
-	current_object->screen_y = 0xBE;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_frame = 0x9AC0u;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_palette = 0x10F0u;
+	current_object->sprite_layer = 5;
+	current_object->screen_x = 158;
+	current_object->screen_y = 190;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_frame = 0x9AC0;
+	current_object->sprite_flags = 0;
+	current_object->sprite_palette = 0x10F0;
 	queue_sprite_in_layer();
 	current_object->timer++;
-	if ((int16_t)current_object->flags_low <= 1 && current_object->timer >= 0x258)
+	if (current_object->flags_low_byte == 1 && current_object->timer >= 600)
 	{
-		allocate_object_outside_loop(&ignored, &object);
-		object_set_handler(object, FUNCTION_ending_dust_cloud_rise);
-		object->ending.started = 0u;
-		current_object->ending.started = 2u;
+		start_ending_object(NULL, ending_dust_cloud_rise);
+		current_object->flags_low_byte = 2;
 	}
 }
 
-/* The dust cloud along the horizon after the collapse: at x 0x9E (palette 0x10D0, layer 6), every 7
-   frames the next (screen y, sprite) of ending_dust_cloud_frames, whose place it keeps in z; removed
+/* The dust cloud along the horizon after the collapse: at x 158 (palette 0x10D0, layer 6), every 7
+   frames the next (screen y, sprite) of ending_dust_cloud_frames; removed
    once ending_first_scene_done is 1. */
 void ending_dust_cloud_rise(void)
 {
-	const struct dust_cloud_frame *frame_pointer = NULL;
+	const struct dust_cloud_frame *frame = NULL;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		object_set_z(current_object, ending_dust_cloud_frames_data);
-		current_object->ending.started = 1u;
+		current_object->ending.frame = ending_dust_cloud_frames_data;
+		current_object->flags_low_byte = 1;
 		current_object->timer = 0;
 	}
-	if (game->ending_first_scene_done == 1u)
+	if (game->ending_first_scene_done == 1)
 	{
 		delete_current_object();
 		return;
 	}
 	current_object->timer++;
-	current_object->sprite_layer = 6u;
-	current_object->screen_x = 0x9E;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_palette = 0x10D0u;
-	frame_pointer = rom_pointer(current_object->z);
-	if ((uint16_t)frame_pointer->screen_y != 0xFFFFu && current_object->timer >= 7)
+	current_object->sprite_layer = 6;
+	current_object->screen_x = 158;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_flags = 0;
+	current_object->sprite_palette = 0x10D0;
+	frame = current_object->ending.frame;
+	if (frame->screen_y != -1 && current_object->timer >= 7)
 	{
-		current_object->screen_y = frame_pointer->screen_y;
-		current_object->sprite_frame = frame_pointer->sprite_frame;
-		current_object->z = address_of(&frame_pointer->sprite_frame) + 2u;
+		current_object->screen_y = frame->screen_y;
+		current_object->sprite_frame = frame->sprite_frame;
+		current_object->ending.frame = frame + 1;
 		current_object->timer = 0;
 	}
 	queue_sprite_in_layer();
 }
 
-/* Sonic, the centre runner of the first scene: at x 0xA0 from y 0xC0, scale 0x40, palette 0x130, 1 pixel
-   up every 0x20 frames; animate_ending_runner with ending_sonic_run_frames. */
+/* the first frame of a runner of the first scene: small, at y 192 */
+static void start_runner_forward(void)
+{
+	current_object->flags_low_byte = 1;
+	current_object->ending.frame_index = 0;
+	current_object->sprite_scale = 0x40;
+	current_object->screen_y = 192;
+	current_object->timer = 0;
+	current_object->ending_cycle_count = 0;
+}
+
+/* whether this is the frame, one in 32, on which a runner of the first scene moves */
+static bool runner_forward_moves(void)
+{
+	current_object->ending_cycle_count++;
+	if (current_object->ending_cycle_count != 32)
+		return false;
+	current_object->ending_cycle_count = 0;
+	return true;
+}
+
+/* Sonic, the centre runner of the first scene: at x 160, palette 0x130, 1 pixel up every 32 frames, with
+   ending_sonic_run_frames. */
 void ending_sonic_run_forward(void)
 {
-	const uint8_t *frame_entry = NULL;
+	const uint16_t *frames = ending_sonic_run_frames_data;
+	const uint16_t *frame = NULL;
 
-	if (current_object->ending.started == 0u)
-	{
-		current_object->ending.started++;
-		current_object->ending.frame_index = 0u;
-		current_object->sprite_scale = 0x40u;
-		current_object->screen_y = 0xC0;
-		current_object->timer = 0;
-		current_object->ending.cycle_count = 0;
-	}
-	frame_entry = (const uint8_t *)ending_sonic_run_frames_data + (int32_t)(current_object->ending.frame_index * 2u);
-	current_object->sprite_palette = 0x130u;
-	current_object->sprite_layer = 0u;
-	current_object->screen_x = 0xA0;
-	current_object->ending.cycle_count++;
-	if ((uint16_t)current_object->ending.cycle_count == 0x20u)
-	{
+	if (current_object->flags_low_byte == 0)
+		start_runner_forward();
+	frame = &frames[current_object->ending.frame_index];
+	current_object->sprite_palette = 0x130;
+	current_object->sprite_layer = 0;
+	current_object->screen_x = 160;
+	if (runner_forward_moves())
 		current_object->screen_y--;
-		current_object->ending.cycle_count = 0;
-	}
-	animate_ending_runner(frame_entry);
+	animate_ending_runner(frame);
 }
 
-/* Ray, the left runner of the first scene: from (0x90, 0xC0) at scale 0x40, palette 0x140, 2 pixels left
-   and 1 up every 0x20 frames; animate_ending_runner with ending_ray_run_frames. */
+/* Ray, the left runner of the first scene: from x 144, palette 0x140, 2 pixels left and 1 up every 32
+   frames, with ending_ray_run_frames. */
 void ending_ray_run_forward(void)
 {
-	const uint8_t *frame_entry = NULL;
+	const uint16_t *frames = ending_ray_run_frames_data;
+	const uint16_t *frame = NULL;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started++;
-		current_object->ending.frame_index = 0u;
-		current_object->sprite_scale = 0x40u;
-		current_object->screen_y = 0xC0;
-		current_object->screen_x = 0x90;
-		current_object->timer = 0;
-		current_object->ending.cycle_count = 0;
+		start_runner_forward();
+		current_object->screen_x = 144;
 	}
-	frame_entry = (const uint8_t *)ending_ray_run_frames_data + (int32_t)(current_object->ending.frame_index * 2u);
-	current_object->sprite_palette = 0x140u;
-	current_object->sprite_layer = 1u;
-	current_object->ending.cycle_count++;
-	if ((uint16_t)current_object->ending.cycle_count == 0x20u)
+	frame = &frames[current_object->ending.frame_index];
+	current_object->sprite_palette = 0x140;
+	current_object->sprite_layer = 1;
+	if (runner_forward_moves())
 	{
-		current_object->screen_x--;
-		current_object->screen_x--;
+		current_object->screen_x -= 2;
 		current_object->screen_y--;
-		current_object->ending.cycle_count = 0;
 	}
-	animate_ending_runner(frame_entry);
+	animate_ending_runner(frame);
 }
 
-/* Mighty, the right runner of the first scene: from (0xB0, 0xC0) at scale 0x40, palette 0x150, 2 pixels
-   right and 1 up every 0x20 frames; animate_ending_runner with ending_mighty_run_frames. */
+/* Mighty, the right runner of the first scene: from x 176, palette 0x150, 2 pixels right and 1 up every 32
+   frames, with ending_mighty_run_frames. */
 void ending_mighty_run_forward(void)
 {
-	const uint8_t *frame_entry = NULL;
+	const uint16_t *frames = ending_mighty_run_frames_data;
+	const uint16_t *frame = NULL;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started++;
-		current_object->ending.frame_index = 0u;
-		current_object->sprite_scale = 0x40u;
-		current_object->screen_y = 0xC0;
-		current_object->screen_x = 0xB0;
-		current_object->timer = 0;
-		current_object->ending.cycle_count = 0;
+		start_runner_forward();
+		current_object->screen_x = 176;
 	}
-	frame_entry = (const uint8_t *)ending_mighty_run_frames_data + (int32_t)(current_object->ending.frame_index * 2u);
-	current_object->sprite_palette = 0x150u;
-	current_object->sprite_layer = 1u;
-	current_object->ending.cycle_count++;
-	if ((uint16_t)current_object->ending.cycle_count == 0x20u)
+	frame = &frames[current_object->ending.frame_index];
+	current_object->sprite_palette = 0x150;
+	current_object->sprite_layer = 1;
+	if (runner_forward_moves())
 	{
-		current_object->screen_x++;
-		current_object->screen_x++;
+		current_object->screen_x += 2;
 		current_object->screen_y--;
-		current_object->ending.cycle_count = 0;
 	}
-	animate_ending_runner(frame_entry);
+	animate_ending_runner(frame);
 }
 
-/* The road under the runners (palette 0x12B0, layer 2) at (0x9F, 0xD4): the next of the 5
+/* The road under the runners (palette 0x12B0, layer 2) at 159,212: the next of the 5
    ending_road_frames every frame; removed once ending_first_scene_done is 1. */
 void ending_road_scroll(void)
 {
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started++;
-		current_object->ending.frame_index = 0u;
-		current_object->sprite_scale = 0x100u;
-		current_object->screen_y = 0xD4;
-		current_object->screen_x = 0x9F;
-		current_object->sprite_layer = 2u;
-		current_object->sprite_flags = 0u;
-		current_object->sprite_palette = 0x12B0u;
+		current_object->flags_low_byte = 1;
+		current_object->ending.frame_index = 0;
+		current_object->sprite_scale = 0x100;
+		current_object->screen_y = 212;
+		current_object->screen_x = 159;
+		current_object->sprite_layer = 2;
+		current_object->sprite_flags = 0;
+		current_object->sprite_palette = 0x12B0;
 		current_object->timer = 0;
-		current_object->ending.cycle_count = 0;
+		current_object->ending_cycle_count = 0;
 	}
-	current_object->ending.cycle_count++;
-	if (game->ending_first_scene_done == 1u)
+	current_object->ending_cycle_count++;
+	if (game->ending_first_scene_done == 1)
 	{
 		delete_current_object();
 		return;
 	}
-	if (current_object->ending.cycle_count > 4)
-		current_object->ending.cycle_count = 0;
-	current_object->sprite_frame = ending_road_frames[(uint16_t)current_object->ending.cycle_count];
+	if (current_object->ending_cycle_count > 4)
+		current_object->ending_cycle_count = 0;
+	current_object->sprite_frame = ending_road_frames[current_object->ending_cycle_count];
 	queue_sprite_in_layer();
 }
 
 /* Back from white for the credits: the first frame loads the credits palettes, sets the second colour
-   offsets to 0x1F, starts ending_credits_spawner_run and sets up the layers, the backdrop colour
-   (0x5FD2) and the scrolls; after 0x78 frames it starts ending_music_play once and lowers the offsets by
+   offsets to 31, starts ending_credits_spawner_run and sets up the layers, the backdrop colour
+   (0x5FD2) and the scrolls; after 120 frames it starts ending_music_play once and lowers the offsets by
    1 every 3 frames, removed at 0. */
 void ending_credits_fade_in(void)
 {
-	uint32_t dest = 0, ignored = 0;
-	struct object *object = NULL;
-
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		dest = load_credits_palettes();
-		game->color_offset_2_red = 0x1Fu;
-		game->color_offset_2_blue = 0x1Fu;
-		game->color_offset_2_green = 0x1Fu;
-		allocate_object_outside_loop(&ignored, &object);
-		object_set_handler(object, FUNCTION_ending_credits_spawner_run);
-		object->ending.started = 0u;
+		load_credits_palettes();
+		game->color_offset_2_red = 31;
+		game->color_offset_2_blue = 31;
+		game->color_offset_2_green = 31;
+		start_ending_object(NULL, ending_credits_spawner_run);
 		video_planes_show(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_WINDOWS_PLANE_1 | VIDEO_WINDOWS_PLANE_2 | VIDEO_WINDOWS_PLANE_3 | VIDEO_WINDOWS_BITMAP);
 		video_planes_hide(VIDEO_PLANE_3 | VIDEO_PLANE_BITMAP | VIDEO_OUTSIDE_PLANE_1 | VIDEO_WINDOWS_PLANE_1);
-		video_backdrop_table_set(0x200u);
-		video_backdrop_colour(0x5FD2u);
-		game->nbg2_scroll_x = 0u;
-		game->nbg2_scroll_y = 0u;
-		game->nbg1_scroll_x_int = 0u;
-		game->nbg1_scroll_y_int = 0u;
-		game->mixer_blend &= 0x1F00u;
-		current_object->ending.cycle_count = 0;
+		video_backdrop_table_set(VIDEO_BACKDROP_BANK(1));
+		video_backdrop_colour(0x5FD2);
+		game->front_layer_scroll_x = 0;
+		game->front_layer_scroll_y = 0;
+		game->middle_layer_scroll_x_int = 0;
+		game->middle_layer_scroll_y_int = 0;
+		game->mixer_blend &= 0x1F00;
+		current_object->ending_cycle_count = 0;
 		current_object->timer = 0;
-		current_object->ending.started = 1u;
-		current_object->step = 0u;
+		current_object->flags_low_byte = 1;
+		current_object->step = 0;
 	}
 	current_object->timer++;
-	if (current_object->timer < 0x78)
+	if (current_object->timer < 120)
 		return;
-	current_object->timer = 0x79;
-	if (current_object->step == 0u)
+	current_object->timer = 121;
+	if (current_object->step == 0)
 	{
-		allocate_object_outside_loop(&ignored, &object);
-		object_set_handler(object, FUNCTION_ending_music_play);
-		object->ending.started = 0u;
-		current_object->step = 1u;
+		start_ending_object(NULL, ending_music_play);
+		current_object->step = 1;
 	}
-	if (game->color_offset_2_red == 0u)
+	if (game->color_offset_2_red == 0)
 	{
 		delete_current_object();
 		return;
 	}
-	current_object->ending.cycle_count++;
-	if (current_object->ending.cycle_count >= 3)
+	current_object->ending_cycle_count++;
+	if (current_object->ending_cycle_count >= 3)
 	{
 		game->color_offset_2_red--;
 		game->color_offset_2_blue--;
 		game->color_offset_2_green--;
-		current_object->ending.cycle_count = 0;
+		current_object->ending_cycle_count = 0;
 	}
 }
 
-/* The credits' timer object: counts its timer and runs run_timed_spawns_3, which starts the portrait,
+/* The credits' timer object: counts its timer and runs run_credits_spawns, which starts the portrait,
    the name plate and the seven credit blocks. */
 void ending_credits_spawner_run(void)
 {
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started = 1u;
+		current_object->flags_low_byte = 1;
 		current_object->timer = 0;
-		current_object->ending.list_index = 0u;
+		current_object->ending.list_index = 0;
 	}
 	current_object->timer++;
-	run_timed_spawns_3();
+	run_credits_spawns();
 }
 
-/* Sets bit 0x400 of video_control (the tile bank bit), drops the pending vblank copies and loads
+/* Switches to the second bank of tiles, drops the pending vblank copies and loads
    tile_bank_1_palette_list. */
-uint32_t load_credits_palettes(void)
+void load_credits_palettes(void)
 {
-	uint32_t dest = 0, ignored = 0, palette_list = 0;
-
 	video_mode_clear(VIDEO_MODE_TILE_BANK);
 	video_mode_set(VIDEO_MODE_TILE_BANK);
-	game->vblank_copies_pending = 0u;
-	game->vblank_copy_count = 0u;
-	palette_list = tile_bank_1_palette_list_ADDRESS;
-	load_palette_list(palette_list, &ignored, &dest);
-	return dest;
+	game->vblank_copies_pending = 0;
+	game->vblank_copy_count = 0;
+	load_palette_list(tile_bank_1_palette_list_data);
 }
 
-/* Queues sounds 0x94 and 0x82 (the ending music) on its first frame, then the ending_music_cues sounds
-   at their times; removed at the 0xFFFF end. */
+/* Stops every sound and starts the ending music on its first frame, then the ending_music_cues sounds
+   at their times; removed at the list's end. */
 void ending_music_play(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct ending_music_cue *cue_record = NULL;
+	const struct ending_music_cue *cues = ending_music_cues_data;
+	const struct ending_music_cue *cue = NULL;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started = 1u;
+		current_object->flags_low_byte = 1;
 		current_object->timer = 0;
-		sound_id = 0x94u;
-		queue_sound(sound_id, &ignored, &ignored_2);
-		sound_id = 0x82u;
-		queue_sound(sound_id, &ignored, &ignored_2);
+		queue_sound(SOUND_STOP_ALL);
+		queue_sound(SOUND_MUSIC_ENDING);
 		current_object->sprite_offset_x = 0;
 		current_object->sprite_offset_y = 0;
-		current_object->ending.list_index = 0u;
+		current_object->ending.list_index = 0;
 	}
-	cue_record = record_at(ending_music_cues_data, current_object->ending.list_index * 4u);
-	if ((uint16_t)cue_record->time == 0xFFFFu)
+	cue = &cues[current_object->ending.list_index];
+	if (cue->time == -1)
 	{
 		delete_current_object();
 		return;
 	}
-	if (cue_record->time <= current_object->timer)
+	if (cue->time <= current_object->timer)
 	{
-		sound_id = (uint8_t)cue_record->sound_id;
-		queue_sound(sound_id, &ignored, &ignored_2);
+		queue_sound(cue->sound_id);
 		current_object->ending.list_index++;
 	}
 	current_object->timer++;
 }
 
-/* The credits' character portrait at (0xE8, 0x4C): sprite and palette from ending_portrait_frames and
-   ending_portrait_palettes by its timer, over a backdrop part (sprite 0x9880, kept in speed_y, palettes
-   from ending_portrait_backdrop_palettes); at the end the part is freed and it is removed. */
+/* The credits' character portrait at 232,76: sprite and palette from ending_portrait_frames and
+   ending_portrait_palettes by its timer, over a backdrop (sprite 0x9880, palettes from
+   ending_portrait_backdrop_palettes) kept in a second object; at the end both are removed. */
 void ending_portrait_show(void)
 {
-	struct object *object = NULL;
-	uint16_t speed_y = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct ending_timed_frame *timed_record = NULL;
-	const struct ending_timed_palette *palette_record = NULL, *palette_step = NULL;
+	const struct ending_timed_frame *frame = ending_portrait_frames_data;
+	const struct ending_timed_palette *palette = ending_portrait_palettes_data;
+	const struct ending_timed_palette *backdrop_palette = ending_portrait_backdrop_palettes_data;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started = 1u;
+		current_object->flags_low_byte = 1;
 		current_object->timer = 0;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->speed_y = address_of(object);
+		current_object->ending.parts[0] = allocate_piece();
 	}
 	current_object->timer++;
-	timed_record = ending_portrait_frames_data;
-	palette_record = ending_portrait_palettes_data;
-	while (timed_record->end_time < current_object->timer)
+	while (frame->end_time < current_object->timer)
 	{
-		timed_record = timed_record + 1;
-		palette_record = palette_record + 1;
-		if ((uint16_t)timed_record->end_time == 0xFFFFu)
+		frame++;
+		palette++;
+		if (frame->end_time == -1)
 		{
-			speed_y = (uint16_t)current_object->speed_y;
-			free_object_2(speed_y);
+			free_piece(current_object->ending.parts[0]);
 			delete_current_object();
 			return;
 		}
 	}
-	current_object->sprite_frame = timed_record->sprite_frame;
-	current_object->sprite_palette = palette_record->sprite_palette;
-	current_object->screen_x = 0xE8;
-	current_object->screen_y = 0x4C;
-	current_object->sprite_layer = 0u;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_flags = 0u;
+	current_object->sprite_frame = frame->sprite_frame;
+	current_object->sprite_palette = palette->sprite_palette;
+	current_object->screen_x = 232;
+	current_object->screen_y = 76;
+	current_object->sprite_layer = 0;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_flags = 0;
 	queue_sprite_in_layer();
-	palette_step = ending_portrait_backdrop_palettes_data;
-	while (palette_step->end_time < current_object->timer)
+	while (backdrop_palette->end_time < current_object->timer)
 	{
-		palette_step = palette_step + 1;
-		if ((uint16_t)palette_step->end_time == 0xFFFFu)
+		backdrop_palette++;
+		if (backdrop_palette->end_time == -1)
 			return;
 	}
-	current_object = pointer_if_any(current_object->speed_y);
-	current_object->sprite_frame = 0x9880u;
-	current_object->sprite_palette = palette_step->sprite_palette;
-	current_object->screen_x = 0xE8;
-	current_object->screen_y = 0x4C;
-	current_object->sprite_layer = 0u;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_flags = 0u;
+	current_object = current_object->ending.parts[0];
+	current_object->sprite_frame = 0x9880;
+	current_object->sprite_palette = backdrop_palette->sprite_palette;
+	current_object->screen_x = 232;
+	current_object->screen_y = 76;
+	current_object->sprite_layer = 0;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_flags = 0;
 	queue_sprite_in_layer();
 }
 
-/* The name plate under the portrait: the first frame sets clip rectangle 1 to 0xB1,0x21-0x120,0x78 and
-   takes a second-pool part (kept in z: sprite 0x9800 above, at 0xE9,0x18); the plate by its timer from
-   ending_name_plate_frames at (0xE8, 0xA3), NBG0 scrolling 1 a frame; at the end ending_window_open. */
+/* The name plate under the portrait: the first frame makes the portrait's window at 177,33-288,120 and
+   takes a second object for the top (sprite 0x9800 at 233,24); the plate by its timer from
+   ending_name_plate_frames at 232,163, the ground layer scrolling 1 a frame; at the end ending_window_open. */
 void ending_name_plate_show(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct ending_timed_frame *frame_record = NULL;
-	struct object *object_2 = NULL;
+	const struct ending_timed_frame *frame = ending_name_plate_frames_data;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started = 1u;
+		current_object->flags_low_byte = 1;
 		current_object->timer = 0;
-		video_window_set(1u, VIDEO_WINDOW_LEFT, 0xB1u);
-		video_window_set(1u, VIDEO_WINDOW_RIGHT, 0x120u);
-		video_window_set(1u, VIDEO_WINDOW_TOP, 0x21u);
-		video_window_set(1u, VIDEO_WINDOW_BOTTOM, 0x78u);
-		allocate_object_2(&ignored, &ignored_2, &object_2);
-		current_object->z = address_of(object_2);
+		video_window_set(1, VIDEO_WINDOW_LEFT, 177);
+		video_window_set(1, VIDEO_WINDOW_RIGHT, 288);
+		video_window_set(1, VIDEO_WINDOW_TOP, 33);
+		video_window_set(1, VIDEO_WINDOW_BOTTOM, 120);
+		current_object->ending.parts[1] = allocate_piece();
 	}
 	current_object->timer++;
-	frame_record = ending_name_plate_frames_data;
-	while (frame_record->end_time < current_object->timer)
+	while (frame->end_time < current_object->timer)
 	{
-		frame_record = frame_record + 1;
-		if ((uint16_t)frame_record->end_time == 0xFFFFu)
+		frame++;
+		if (frame->end_time == -1)
 		{
-			allocate_object_outside_loop(&ignored, &object_2);
-			object_set_handler(object_2, FUNCTION_ending_window_open);
-			object_2->ending.started = 0u;
+			start_ending_object(NULL, ending_window_open);
 			delete_current_object();
 			return;
 		}
 	}
-	game->nbg0_scroll_x_int++;
-	current_object->sprite_frame = frame_record->sprite_frame;
-	current_object->screen_x = 0xE8;
-	current_object->screen_y = 0xA3;
-	current_object->sprite_layer = 0u;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_palette = 0x1020u;
+	game->ground_layer_scroll_x_int++;
+	current_object->sprite_frame = frame->sprite_frame;
+	current_object->screen_x = 232;
+	current_object->screen_y = 163;
+	current_object->sprite_layer = 0;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_flags = 0;
+	current_object->sprite_palette = 0x1020;
 	queue_sprite_in_layer();
-	current_object = pointer_if_any(current_object->z);
-	current_object->sprite_frame = 0x9800u;
-	current_object->sprite_palette = 0x1030u;
-	current_object->screen_x = 0xE9;
-	current_object->screen_y = 0x18;
-	current_object->sprite_layer = 0u;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_flags = 0u;
+	current_object = current_object->ending.parts[1];
+	current_object->sprite_frame = 0x9800;
+	current_object->sprite_palette = 0x1030;
+	current_object->screen_x = 233;
+	current_object->screen_y = 24;
+	current_object->sprite_layer = 0;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_flags = 0;
 	queue_sprite_in_layer();
 }
 
-/* The first credit block: the team logo (header 0x9850 at screen y 0xF4) and its credits_team_logo_parts
-   part, kept in speed_y, scroll up 1 pixel every 2 frames until the part is at screen y -0x14; then the
-   part is freed and it is removed. */
-void ending_credits_team_logo_scroll(void)
+/* Keeps a credit part's object in the header's slot its data names by number; the lists use these eight. */
+static void keep_credit_part(uint16_t link_field, struct object *part)
 {
-	uint16_t speed_y = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct credit_part *field_cursor = NULL;
-	struct object *object = NULL;
-
-	if (current_object->ending.started == 0u)
+	switch (link_field)
 	{
-		current_object->ending.started = 1u;
-		current_object->timer = 0;
-		current_object->step = 0u;
-		current_object->screen_y = 0xF4;
-		current_object->sprite_frame = 0x9850u;
-		current_object->sprite_palette = 0x1010u;
-		init_credits_sprite();
-		object_set_speed_x(current_object, credits_team_logo_parts_data);
-		for (;;)
-		{
-			field_cursor = rom_pointer(object_cursor->speed_x);
-			if (field_cursor->sprite_frame == 0xFFFFu)
-				break;
-			allocate_object_2(&ignored, &ignored_2, &object);
-			object->sprite_frame = field_cursor->sprite_frame;
-			object->screen_y = field_cursor->screen_y;
-			object->sprite_palette = field_cursor->sprite_palette;
-			current_object = object_from_link((uint16_t)(address_of(current_object) + field_cursor->slot));
-			object_cursor->speed_x = address_of(&field_cursor->slot) + 2u;
-			set_halves32(&current_object->credit_part_slot, address_of(object));
-			current_object = object;
-			init_credits_sprite();
-		}
+	case 0x38: object_cursor->ending.parts[0] = part; break;
+	case 0x40: object_cursor->ending.parts[1] = part; break;
+	case 0x44: object_cursor->ending.parts[2] = part; break;
+	case 0x48: object_cursor->ending.parts[3] = part; break;
+	case 0x4C: object_cursor->ending.parts[4] = part; break;
+	case 0x50: object_cursor->ending.parts[5] = part; break;
+	case 0x54: object_cursor->ending.parts[6] = part; break;
+	case 0x58: object_cursor->ending.parts[7] = part; break;
 	}
-	if (current_object->step != 0u)
+}
+
+/* The first frame of a credit page: the current object is its header, and every record of parts takes a
+   piece, kept in the page. */
+static void build_credits_page(uint16_t header_frame, const void *parts)
+{
+	const struct credit_part *record = NULL;
+	struct object *part = NULL;
+
+	current_object->flags_low_byte = 1;
+	current_object->timer = 0;
+	current_object->step = 0;
+	current_object->screen_y = 244;
+	current_object->sprite_frame = header_frame;
+	current_object->sprite_palette = 0x1010;
+	init_credits_sprite();
+	current_object->ending.next_part = parts;
+	for (record = object_cursor->ending.next_part; record->sprite_frame != 0xFFFF; record = object_cursor->ending.next_part)
 	{
-		speed_y = (uint16_t)object_cursor->speed_y;
-		free_object_2(speed_y);
+		part = object_or_held(allocate_piece(), part);
+		part->sprite_frame = record->sprite_frame;
+		part->screen_y = record->screen_y;
+		part->sprite_palette = record->sprite_palette;
+		keep_credit_part(record->slot, part);
+		object_cursor->ending.next_part = record + 1;
+		current_object = part;
+		init_credits_sprite();
+	}
+}
+
+/* A frame of a credit page: the header and its count parts move up 1 pixel every 2 frames; once the last
+   is at screen y -20 the step is set, and on the next frame the parts are freed and the page removed. */
+static void run_credits_page(int count)
+{
+	int i;
+
+	if (current_object->step != 0)
+	{
+		for (i = 0; i < count; i++)
+			free_piece(object_cursor->ending.parts[i]);
 		delete_current_object();
 		return;
 	}
 	object_cursor->timer++;
 	scroll_credits_sprite();
-	current_object = pointer_if_any(current_object->speed_y);
-	scroll_credits_sprite();
-	wrap_credits_scroll_timer();
-	current_object = pointer_if_any(current_object->speed_y);
-	if (current_object->screen_y <= -0x14)
+	for (i = 0; i < count; i++)
 	{
-		object_cursor->step = 1u;
-		return;
+		current_object = object_cursor->ending.parts[i];
+		scroll_credits_sprite();
 	}
+	wrap_credits_scroll_timer();
+	current_object = object_cursor->ending.parts[count - 1];
+	if (current_object->screen_y <= -20)
+		object_cursor->step = 1;
 }
 
-/* The DIRECTOR. credit block: header 0x97C8 and its credits_director_parts (kept in speed_y and z);
-   scroll_credits_block does the rest. */
-void ending_credits_director_scroll(void)
+/* A page with more than two parts: built and scrolled as a short one on its first frame, then by all its
+   count parts. */
+static void scroll_long_credits_page(uint16_t header_frame, const void *parts, int count)
 {
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct credit_part *field_cursor = NULL;
-	struct object *object = NULL;
-
-	if (current_object->ending.started != 0u)
+	if (current_object->flags_low_byte == 0)
 	{
+		build_credits_page(header_frame, parts);
 		scroll_credits_block();
 		return;
 	}
-	current_object->ending.started = 1u;
-	current_object->timer = 0;
-	current_object->step = 0u;
-	current_object->screen_y = 0xF4;
-	current_object->sprite_frame = 0x97C8u;
-	current_object->sprite_palette = 0x1010u;
-	init_credits_sprite();
-	object_set_speed_x(current_object, credits_director_parts_data);
-	for (;;)
-	{
-		field_cursor = rom_pointer(object_cursor->speed_x);
-		if (field_cursor->sprite_frame == 0xFFFFu)
-			break;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		object->sprite_frame = field_cursor->sprite_frame;
-		object->screen_y = field_cursor->screen_y;
-		object->sprite_palette = field_cursor->sprite_palette;
-		current_object = object_from_link((uint16_t)(address_of(current_object) + field_cursor->slot));
-		object_cursor->speed_x = address_of(&field_cursor->slot) + 2u;
-		set_halves32(&current_object->credit_part_slot, address_of(object));
-		current_object = object;
-		init_credits_sprite();
-	}
+	run_credits_page(count);
+}
+
+/* The first credit block: the team logo (header 0x9850) and its credits_team_logo_parts part. */
+void ending_credits_team_logo_scroll(void)
+{
+	if (current_object->flags_low_byte == 0)
+		build_credits_page(0x9850, credits_team_logo_parts_data);
+	run_credits_page(1);
+}
+
+/* The DIRECTOR. credit block: header 0x97C8 and the two credits_director_parts. */
+void ending_credits_director_scroll(void)
+{
+	if (current_object->flags_low_byte == 0)
+		build_credits_page(0x97C8, credits_director_parts_data);
 	scroll_credits_block();
 }
 
-/* Scrolls a credit block: the header and its parts in speed_y and z move up 1 pixel every 2 frames until
-   the part in z is at screen y -0x14 (scrolled_out); then the parts are freed and the block removed. The
-   longer blocks use it only on their first frame. */
+/* A frame of a credit block with two parts. The longer blocks use it only on their first frame. */
 void scroll_credits_block(void)
 {
-	uint16_t speed_y = 0, z = 0;
-
-	if (current_object->scroll_credits.scrolled_out != 0u)
-	{
-		speed_y = (uint16_t)object_cursor->speed_y;
-		free_object_2(speed_y);
-		z = (uint16_t)object_cursor->z;
-		free_object_2(z);
-		delete_current_object();
-		return;
-	}
-	object_cursor->timer++;
-	scroll_credits_sprite();
-	current_object = pointer_if_any(current_object->speed_y);
-	scroll_credits_sprite();
-	current_object = pointer_if_any(current_object->z);
-	scroll_credits_sprite();
-	wrap_credits_scroll_timer();
-	current_object = pointer_if_any(current_object->z);
-	if (current_object->screen_y <= -0x14)
-	{
-		object_cursor->scroll_credits.scrolled_out = 1u;
-		return;
-	}
+	run_credits_page(2);
 }
 
-/* The PROGRAM. credit block: header 0x97C0 and four credits_program_parts kept in speed_y, z,
-   ending.part_3 and animation, scrolling up 1 pixel every 2 frames until the last is at screen y -0x14;
-   then the parts are freed and it is removed. */
+/* The PROGRAM. credit block: header 0x97C0 and four credits_program_parts. */
 void ending_credits_program_scroll(void)
 {
-	uint16_t animation = 0, speed_y = 0, z = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct credit_part *field_cursor = NULL;
-	struct object *object = NULL, *part = NULL;
-
-	if (current_object->ending.started != 0u)
-	{
-		if (current_object->step == 0u)
-		{
-			object_cursor->timer++;
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->speed_y);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->z);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->ending.part_3);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->animation);
-			scroll_credits_sprite();
-			wrap_credits_scroll_timer();
-			current_object = pointer_if_any(current_object->animation);
-			if (current_object->screen_y <= -0x14)
-			{
-				object_cursor->step = 1u;
-				return;
-			}
-			return;
-		}
-		speed_y = (uint16_t)object_cursor->speed_y;
-		free_object_2(speed_y);
-		z = (uint16_t)object_cursor->z;
-		free_object_2(z);
-		part = pointer_if_any(object_cursor->ending.part_3);
-		free_object_2(link_of_object(part));
-		animation = (uint16_t)object_cursor->animation;
-		free_object_2(animation);
-		delete_current_object();
-		return;
-	}
-	current_object->ending.started = 1u;
-	current_object->step = 0u;
-	current_object->timer = 0;
-	current_object->screen_y = 0xF4;
-	current_object->sprite_frame = 0x97C0u;
-	current_object->sprite_palette = 0x1010u;
-	init_credits_sprite();
-	object_set_speed_x(current_object, credits_program_parts_data);
-	for (;;)
-	{
-		field_cursor = rom_pointer(object_cursor->speed_x);
-		if (field_cursor->sprite_frame == 0xFFFFu)
-			break;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		object->sprite_frame = field_cursor->sprite_frame;
-		object->screen_y = field_cursor->screen_y;
-		object->sprite_palette = field_cursor->sprite_palette;
-		current_object = object_from_link((uint16_t)(address_of(current_object) + field_cursor->slot));
-		object_cursor->speed_x = address_of(&field_cursor->slot) + 2u;
-		set_halves32(&current_object->credit_part_slot, address_of(object));
-		current_object = object;
-		init_credits_sprite();
-	}
-	scroll_credits_block();
+	scroll_long_credits_page(0x97C0, credits_program_parts_data, 4);
 }
 
-/* The DESIGN. credit block: header 0x97E8 and five credits_design_parts kept in speed_y, z,
-   ending.part_3, animation and x, scrolling up 1 pixel every 2 frames until the last is at screen y
-   -0x14; then the parts are freed and it is removed. */
+/* The DESIGN. credit block: header 0x97E8 and five credits_design_parts. */
 void ending_credits_design_scroll(void)
 {
-	uint16_t animation = 0, speed_y = 0, x = 0, z = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct credit_part *field_cursor = NULL;
-	struct object *object = NULL, *part = NULL;
-
-	if (current_object->ending.started != 0u)
-	{
-		if (current_object->step == 0u)
-		{
-			object_cursor->timer++;
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->speed_y);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->z);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->ending.part_3);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->animation);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->x);
-			scroll_credits_sprite();
-			wrap_credits_scroll_timer();
-			current_object = pointer_if_any(current_object->x);
-			if (current_object->screen_y <= -0x14)
-			{
-				object_cursor->step = 1u;
-				return;
-			}
-			return;
-		}
-		speed_y = (uint16_t)object_cursor->speed_y;
-		free_object_2(speed_y);
-		z = (uint16_t)object_cursor->z;
-		free_object_2(z);
-		part = pointer_if_any(object_cursor->ending.part_3);
-		free_object_2(link_of_object(part));
-		animation = (uint16_t)object_cursor->animation;
-		free_object_2(animation);
-		x = (uint16_t)object_cursor->x;
-		free_object_2(x);
-		delete_current_object();
-		return;
-	}
-	current_object->ending.started = 1u;
-	current_object->step = 0u;
-	current_object->timer = 0;
-	current_object->screen_y = 0xF4;
-	current_object->sprite_frame = 0x97E8u;
-	current_object->sprite_palette = 0x1010u;
-	init_credits_sprite();
-	object_set_speed_x(current_object, credits_design_parts_data);
-	for (;;)
-	{
-		field_cursor = rom_pointer(object_cursor->speed_x);
-		if (field_cursor->sprite_frame == 0xFFFFu)
-			break;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		object->sprite_frame = field_cursor->sprite_frame;
-		object->screen_y = field_cursor->screen_y;
-		object->sprite_palette = field_cursor->sprite_palette;
-		current_object = object_from_link((uint16_t)(address_of(current_object) + field_cursor->slot));
-		object_cursor->speed_x = address_of(&field_cursor->slot) + 2u;
-		set_halves32(&current_object->credit_part_slot, address_of(object));
-		current_object = object;
-		init_credits_sprite();
-	}
-	scroll_credits_block();
+	scroll_long_credits_page(0x97E8, credits_design_parts_data, 5);
 }
 
-/* The SOUND. credit block: header 0x97E0 and four credits_sound_parts kept in speed_y, z, ending.part_3
-   and animation, scrolled like ending_credits_program_scroll. */
+/* The SOUND. credit block: header 0x97E0 and four credits_sound_parts. */
 void ending_credits_sound_scroll(void)
 {
-	uint16_t animation = 0, speed_y = 0, z = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct credit_part *field_cursor = NULL;
-	struct object *object = NULL, *part = NULL;
-
-	if (current_object->ending.started != 0u)
-	{
-		if (current_object->step == 0u)
-		{
-			object_cursor->timer++;
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->speed_y);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->z);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->ending.part_3);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->animation);
-			scroll_credits_sprite();
-			wrap_credits_scroll_timer();
-			current_object = pointer_if_any(current_object->animation);
-			if (current_object->screen_y <= -0x14)
-			{
-				object_cursor->step = 1u;
-				return;
-			}
-			return;
-		}
-		speed_y = (uint16_t)object_cursor->speed_y;
-		free_object_2(speed_y);
-		z = (uint16_t)object_cursor->z;
-		free_object_2(z);
-		part = pointer_if_any(object_cursor->ending.part_3);
-		free_object_2(link_of_object(part));
-		animation = (uint16_t)object_cursor->animation;
-		free_object_2(animation);
-		delete_current_object();
-		return;
-	}
-	current_object->ending.started = 1u;
-	current_object->step = 0u;
-	current_object->timer = 0;
-	current_object->screen_y = 0xF4;
-	current_object->sprite_frame = 0x97E0u;
-	current_object->sprite_palette = 0x1010u;
-	init_credits_sprite();
-	object_set_speed_x(current_object, credits_sound_parts_data);
-	for (;;)
-	{
-		field_cursor = rom_pointer(object_cursor->speed_x);
-		if (field_cursor->sprite_frame == 0xFFFFu)
-			break;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		object->sprite_frame = field_cursor->sprite_frame;
-		object->screen_y = field_cursor->screen_y;
-		object->sprite_palette = field_cursor->sprite_palette;
-		current_object = object_from_link((uint16_t)(address_of(current_object) + field_cursor->slot));
-		object_cursor->speed_x = address_of(&field_cursor->slot) + 2u;
-		set_halves32(&current_object->credit_part_slot, address_of(object));
-		current_object = object;
-		init_credits_sprite();
-	}
-	scroll_credits_block();
+	scroll_long_credits_page(0x97E0, credits_sound_parts_data, 4);
 }
 
-/* The VOICE ACTOR. credit block: header 0x97F0 and five credits_voice_actor_parts kept in speed_y, z,
-   ending.part_3, animation and x, scrolled like the other blocks. */
+/* The VOICE ACTOR. credit block: header 0x97F0 and five credits_voice_actor_parts. */
 void ending_credits_voice_actor_scroll(void)
 {
-	uint16_t animation = 0, speed_y = 0, x = 0, z = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct credit_part *field_cursor = NULL;
-	struct object *object = NULL, *part = NULL;
-
-	if (current_object->ending.started != 0u)
-	{
-		if (current_object->step == 0u)
-		{
-			object_cursor->timer++;
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->speed_y);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->z);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->ending.part_3);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->animation);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->x);
-			scroll_credits_sprite();
-			wrap_credits_scroll_timer();
-			current_object = pointer_if_any(current_object->x);
-			if (current_object->screen_y <= -0x14)
-			{
-				object_cursor->step = 1u;
-				return;
-			}
-			return;
-		}
-		speed_y = (uint16_t)object_cursor->speed_y;
-		free_object_2(speed_y);
-		z = (uint16_t)object_cursor->z;
-		free_object_2(z);
-		part = pointer_if_any(object_cursor->ending.part_3);
-		free_object_2(link_of_object(part));
-		animation = (uint16_t)object_cursor->animation;
-		free_object_2(animation);
-		x = (uint16_t)object_cursor->x;
-		free_object_2(x);
-		delete_current_object();
-		return;
-	}
-	current_object->ending.started = 1u;
-	current_object->step = 0u;
-	current_object->timer = 0;
-	current_object->screen_y = 0xF4;
-	current_object->sprite_frame = 0x97F0u;
-	current_object->sprite_palette = 0x1010u;
-	init_credits_sprite();
-	object_set_speed_x(current_object, credits_voice_actor_parts_data);
-	for (;;)
-	{
-		field_cursor = rom_pointer(object_cursor->speed_x);
-		if (field_cursor->sprite_frame == 0xFFFFu)
-			break;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		object->sprite_frame = field_cursor->sprite_frame;
-		object->screen_y = field_cursor->screen_y;
-		object->sprite_palette = field_cursor->sprite_palette;
-		current_object = object_from_link((uint16_t)(address_of(current_object) + field_cursor->slot));
-		object_cursor->speed_x = address_of(&field_cursor->slot) + 2u;
-		set_halves32(&current_object->credit_part_slot, address_of(object));
-		current_object = object;
-		init_credits_sprite();
-	}
-	scroll_credits_block();
+	scroll_long_credits_page(0x97F0, credits_voice_actor_parts_data, 5);
 }
 
-/* The SPECIAL THANKS. credit block, the last: header 0x97D0 and eight credits_special_thanks_parts kept
-   in speed_y, z, ending.part_3, animation, x, y, floor_z and previous_floor_z, scrolled like the other
-   blocks. */
+/* The SPECIAL THANKS. credit block, the last: header 0x97D0 and eight credits_special_thanks_parts. */
 void ending_credits_special_thanks_scroll(void)
 {
-	uint16_t animation = 0, floor_z = 0, previous_floor_z = 0, speed_y = 0, x = 0, y = 0, z = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	const struct credit_part *field_cursor = NULL;
-	struct object *object = NULL, *part = NULL;
-
-	if (current_object->ending.started != 0u)
-	{
-		if (current_object->step == 0u)
-		{
-			object_cursor->timer++;
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->speed_y);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->z);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->ending.part_3);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->animation);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->x);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->y);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->floor_z);
-			scroll_credits_sprite();
-			current_object = pointer_if_any(current_object->previous_floor_z);
-			scroll_credits_sprite();
-			wrap_credits_scroll_timer();
-			current_object = pointer_if_any(current_object->previous_floor_z);
-			if (current_object->screen_y <= -0x14)
-			{
-				object_cursor->step = 1u;
-				return;
-			}
-			return;
-		}
-		speed_y = (uint16_t)object_cursor->speed_y;
-		free_object_2(speed_y);
-		z = (uint16_t)object_cursor->z;
-		free_object_2(z);
-		part = pointer_if_any(object_cursor->ending.part_3);
-		free_object_2(link_of_object(part));
-		animation = (uint16_t)object_cursor->animation;
-		free_object_2(animation);
-		x = (uint16_t)object_cursor->x;
-		free_object_2(x);
-		y = (uint16_t)object_cursor->y;
-		free_object_2(y);
-		floor_z = (uint16_t)object_cursor->floor_z;
-		free_object_2(floor_z);
-		previous_floor_z = (uint16_t)object_cursor->previous_floor_z;
-		free_object_2(previous_floor_z);
-		delete_current_object();
-		return;
-	}
-	current_object->ending.started = 1u;
-	current_object->step = 0u;
-	current_object->timer = 0;
-	current_object->screen_y = 0xF4;
-	current_object->sprite_frame = 0x97D0u;
-	current_object->sprite_palette = 0x1010u;
-	init_credits_sprite();
-	object_set_speed_x(current_object, credits_special_thanks_parts_data);
-	for (;;)
-	{
-		field_cursor = rom_pointer(object_cursor->speed_x);
-		if (field_cursor->sprite_frame == 0xFFFFu)
-			break;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		object->sprite_frame = field_cursor->sprite_frame;
-		object->screen_y = field_cursor->screen_y;
-		object->sprite_palette = field_cursor->sprite_palette;
-		current_object = object_from_link((uint16_t)(address_of(current_object) + field_cursor->slot));
-		object_cursor->speed_x = address_of(&field_cursor->slot) + 2u;
-		set_halves32(&current_object->credit_part_slot, address_of(object));
-		current_object = object;
-		init_credits_sprite();
-	}
-	scroll_credits_block();
+	scroll_long_credits_page(0x97D0, credits_special_thanks_parts_data, 8);
 }
 
 /* Draws a credit sprite in its layer, 1 pixel higher when the block's (object_cursor's) timer has
@@ -1643,319 +1071,233 @@ void wrap_credits_scroll_timer(void)
 		object_cursor->timer = 0;
 }
 
-/* Puts the current credit sprite at screen x 0x58, layer 0, no flags, scale 0x100; current_object goes
+/* Puts the current credit sprite at screen x 88, layer 0, no flags, scale 0x100; current_object goes
    back to object_cursor. */
 void init_credits_sprite(void)
 {
-	current_object->screen_x = 0x58;
-	current_object->sprite_layer = 0u;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_scale = 0x100u;
+	current_object->screen_x = 88;
+	current_object->sprite_layer = 0;
+	current_object->sprite_flags = 0;
+	current_object->sprite_scale = 0x100;
 	current_object = object_cursor;
 }
 
 /* One step of timed_spawns_3 for the credits: once the next record's time is reached it starts an object
    whose handler is the record's offset from ending_credits_fade_in, and moves on; at the 0xFFFF end the
    timer object is removed. */
-void run_timed_spawns_3(void)
+void run_credits_spawns(void)
 {
-	uint32_t ignored = 0;
 	struct object *object = NULL;
-	const struct timed_spawn *spawn_record = NULL;
+	const struct timed_spawn *spawns = timed_spawns_3_data;
+	const struct timed_spawn *spawn = &spawns[current_object->ending.list_index];
 
-	spawn_record = record_at(timed_spawns_3_data, current_object->run_timed_spawns.list_index * 4u);
-	current_object->z = spawn_record->handler_offset;
-	if (current_object->z_fraction == 0xFFFFu)
+	current_object->z = spawn->handler_offset;
+	if (spawn->handler_offset == 0xFFFF)
 	{
 		delete_current_object();
 		return;
 	}
-	if (spawn_record->time <= current_object->timer)
+	if (spawn->time <= current_object->timer)
 	{
-		allocate_object_outside_loop(&ignored, &object);
-		current_object->z += function_address(FUNCTION_ending_credits_fade_in);
-		object->handler = current_object->z;
-		object->flags_low_byte = 0u;
-		current_object->run_timed_spawns.list_index++;
+		object = allocate_object_outside_loop();
+		object->handler = timed_spawns_3_handlers[current_object->ending.list_index];
+		object->flags_low_byte = 0;
+		current_object->ending.list_index++;
 	}
 }
 
-/* Draws a runner of the first scene with the frame at frame_entry: it grows by 1 every 4 frames and
+/* Draws a runner of the first scene with this frame: it grows by 1 every 4 frames and
    takes the next of its 12 frames every 2; removed once ending_first_scene_done is 1. */
-void animate_ending_runner(const uint8_t *frame_entry)
+void animate_ending_runner(const uint16_t *frame)
 {
-	if (game->ending_first_scene_done == 1u)
+	if (game->ending_first_scene_done == 1)
 	{
 		delete_current_object();
 		return;
 	}
-	current_object->sprite_frame = ((const uint16_t *)frame_entry)[0];
-	current_object->sprite_flags = 0x100u;
+	current_object->sprite_frame = *frame;
+	current_object->sprite_flags = 0x100;
 	queue_sprite_in_layer();
 	current_object->timer++;
-	if ((current_object->timer & 3u) == 2u)
+	if ((current_object->timer & 3) == 2)
 		current_object->sprite_scale++;
-	if ((current_object->timer & 1u) != 0u)
+	if ((current_object->timer & 1) != 0)
 	{
-		current_object->animate_ending.frame_index++;
-		if (current_object->animate_ending.frame_index > 0xB)
-			current_object->animate_ending.frame_index = 0;
+		current_object->ending.animate_ending_frame_index++;
+		if (current_object->ending.animate_ending_frame_index > 11)
+			current_object->ending.animate_ending_frame_index = 0;
 	}
 }
 
-/* Opens the portrait window: clip rectangle 1 grows by 1 pixel a frame on each side up to 0,0-0x140,0xE0
-   (step collects a bit per finished edge) while NBG0 scrolls 1 a frame; then it starts
+/* Opens the portrait window: it grows by 1 pixel a frame on each side up to the whole screen
+   (step collects a bit per finished edge) while the ground layer scrolls 1 a frame; then it starts
    ending_credits_fade_out and is removed. */
 void ending_window_open(void)
 {
-	uint32_t ignored = 0;
-	struct object *object = NULL;
-
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started = 1u;
-		current_object->step = 0u;
+		current_object->flags_low_byte = 1;
+		current_object->step = 0;
 	}
-	game->nbg0_scroll_x_int++;
-	video_window_set(1u, VIDEO_WINDOW_LEFT, video_window_edge(1u, VIDEO_WINDOW_LEFT) - 1u);
-	video_window_set(1u, VIDEO_WINDOW_RIGHT, video_window_edge(1u, VIDEO_WINDOW_RIGHT) + 1u);
-	video_window_set(1u, VIDEO_WINDOW_TOP, video_window_edge(1u, VIDEO_WINDOW_TOP) - 1u);
-	video_window_set(1u, VIDEO_WINDOW_BOTTOM, video_window_edge(1u, VIDEO_WINDOW_BOTTOM) + 1u);
-	if ((int16_t)video_window_edge(1u, VIDEO_WINDOW_LEFT) <= 0)
+	game->ground_layer_scroll_x_int++;
+	video_window_set(1, VIDEO_WINDOW_LEFT, video_window_edge(1, VIDEO_WINDOW_LEFT) - 1);
+	video_window_set(1, VIDEO_WINDOW_RIGHT, video_window_edge(1, VIDEO_WINDOW_RIGHT) + 1);
+	video_window_set(1, VIDEO_WINDOW_TOP, video_window_edge(1, VIDEO_WINDOW_TOP) - 1);
+	video_window_set(1, VIDEO_WINDOW_BOTTOM, video_window_edge(1, VIDEO_WINDOW_BOTTOM) + 1);
+	if ((int16_t)video_window_edge(1, VIDEO_WINDOW_LEFT) <= 0)
 	{
-		video_window_set(1u, VIDEO_WINDOW_LEFT, 0u);
-		current_object->step |= 1u;
+		video_window_set(1, VIDEO_WINDOW_LEFT, 0);
+		current_object->step |= 1;
 	}
-	if ((int16_t)video_window_edge(1u, VIDEO_WINDOW_TOP) <= 0)
+	if ((int16_t)video_window_edge(1, VIDEO_WINDOW_TOP) <= 0)
 	{
-		video_window_set(1u, VIDEO_WINDOW_TOP, 0u);
-		current_object->step |= 2u;
+		video_window_set(1, VIDEO_WINDOW_TOP, 0);
+		current_object->step |= 2;
 	}
-	if ((int16_t)video_window_edge(1u, VIDEO_WINDOW_RIGHT) >= 0x140)
+	if ((int16_t)video_window_edge(1, VIDEO_WINDOW_RIGHT) >= 320)
 	{
-		video_window_set(1u, VIDEO_WINDOW_RIGHT, 0x140u);
-		current_object->step |= 4u;
+		video_window_set(1, VIDEO_WINDOW_RIGHT, 320);
+		current_object->step |= 4;
 	}
-	if ((int16_t)video_window_edge(1u, VIDEO_WINDOW_BOTTOM) >= 0xE0)
+	if ((int16_t)video_window_edge(1, VIDEO_WINDOW_BOTTOM) >= 224)
 	{
-		video_window_set(1u, VIDEO_WINDOW_BOTTOM, 0xE0u);
-		current_object->step |= 8u;
+		video_window_set(1, VIDEO_WINDOW_BOTTOM, 224);
+		current_object->step |= 8;
 	}
-	if (current_object->step != 0xFu)
+	if (current_object->step != 0xF)
 		return;
-	allocate_object_outside_loop(&ignored, &object);
-	object->ending.started = 0u;
-	object_set_handler(object, FUNCTION_ending_credits_fade_out);
+	start_ending_object(NULL, ending_credits_fade_out);
 	delete_current_object();
 }
 
-/* Fades the credits to black (update_fade, fade_kind 0), the second colour offsets following
+/* Fades the credits to black (update_fade, FADE_TO_BLACK), the second colour offsets following
    color_offset_red/green/blue; when done it starts ending_eggman_scene_fade_in and is removed. */
 void ending_credits_fade_out(void)
 {
-	uint32_t ignored = 0;
-	struct object *object = NULL;
-
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		game->fade_step = 0u;
-		game->fade_kind = 0;
-		current_object->ending.started = 1u;
+		game->fade_step = FADE_STEP_SET_UP;
+		game->fade_kind = FADE_TO_BLACK;
+		current_object->flags_low_byte = 1;
 	}
-	update_fade(0u);
-	game->color_offset_2_red = game->color_offset_red;
-	game->color_offset_2_blue = game->color_offset_blue;
-	game->color_offset_2_green = game->color_offset_green;
+	update_ending_fade();
 	if (game->fade_kind >= 0)
 		return;
-	allocate_object_outside_loop(&ignored, &object);
-	object->ending.started = 0u;
-	object_set_handler(object, FUNCTION_ending_eggman_scene_fade_in);
+	start_ending_object(NULL, ending_eggman_scene_fade_in);
 	delete_current_object();
 }
 
 /* Sets up Eggman's scene on its first frame (ending_stripes_script, the page shadows, all layers on) and
-   fades it in from black (fade_kind 2), the second colour offsets following; when done it starts
+   fades it in from black (FADE_FROM_BLACK), the second colour offsets following; when done it starts
    ending_eggman_fly_in and is removed. */
 void ending_eggman_scene_fade_in(void)
 {
-	uint32_t dest = 0, ignored = 0, ignored_2 = 0, script = 0;
 	struct object *object = NULL;
 
-	if (current_object->ending.started != 0u)
+	if (current_object->flags_low_byte != 0)
 	{
-		update_fade(0u);
-		game->color_offset_2_red = game->color_offset_red;
-		game->color_offset_2_blue = game->color_offset_blue;
-		game->color_offset_2_green = game->color_offset_green;
+		update_ending_fade();
 		if (game->fade_kind >= 0)
 			return;
-		allocate_object_outside_loop(&ignored_2, &object);
-		object->ending_eggman_fly_in.started = 0u;
-		object_set_handler(object, FUNCTION_ending_eggman_fly_in);
+		object = allocate_object_outside_loop();
+		object->ending_eggman_fly_in.started = 0;
+		object->handler = ending_eggman_fly_in;
 		delete_current_object();
 		return;
 	}
 	video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_3);
-	script = ending_stripes_script_ADDRESS;
-	run_vram_script(&ignored, &script, &dest);
-	set_halves32(&game->nbg0_pages, 0x3030303u);
-	set_halves32(&game->nbg1_pages, 0x2020202u);
-	set_halves32(&game->nbg2_pages, 0x8080707u);
-	set_halves32(&game->nbg3_pages, 0xF0F0F0Fu);
+	run_layer_script(ending_stripes_script_data);
+	game->ground_layer_pages[0] = 0x303;
+	game->ground_layer_pages[1] = 0x303;
+	game->middle_layer_pages[0] = 0x202;
+	game->middle_layer_pages[1] = 0x202;
+	game->front_layer_pages[0] = 0x707;
+	game->front_layer_pages[1] = 0x808;
+	game->far_layer_pages[0] = 0xF0F;
+	game->far_layer_pages[1] = 0xF0F;
 	video_planes_show(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3);
-	current_object->ending.started = 1u;
-	game->fade_step = 0u;
-	game->fade_kind = 2;
-	game->nbg0_scroll_x_int = 0u;
+	current_object->flags_low_byte = 1;
+	game->fade_step = FADE_STEP_SET_UP;
+	game->fade_kind = FADE_FROM_BLACK;
+	game->ground_layer_scroll_x_int = 0;
 }
 
-/* Eggman's machine flies in along ending_eggman_flight_path for 0x1E0 frames, a jet flame 0x20 behind it
-   until x 0xA6 and eight smoke puffs handed along every 0xA frames (drawn while timer is above 0x32);
-   sound 0x75 at 0x104. Then ending_eggman_turn with its sprite; it frees its parts, and its path pointer
-   too as if a part. */
-void ending_eggman_fly_in(void)
+/* The first frame of the fly-in: the path, the jet flame and the puffs, the last four with frames of their
+   own. */
+static void start_eggman_fly_in(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t path = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-	struct object *exhaust_flame = NULL, *object_19 = NULL, *puff = NULL, *puff_2 = NULL, *puff_3 = NULL, *puff_4 = NULL, *puff_5 = NULL, *puff_6 = NULL, *puff_7 = NULL, *puff_8 = NULL, *object = NULL;
-	const struct screen_point *y_entry = NULL;
+	struct object *object = NULL;
+	int i;
 
-	if (current_object->ending_eggman_fly_in.started == 0u)
+	current_object->ending_eggman_fly_in.started = 1;
+	current_object->step = 0;
+	current_object->screen_y = 112;
+	current_object->screen_x = -32;
+	current_object->ending_eggman_fly_in.path = ending_eggman_flight_path_data;
+	current_object->timer = 480;
+	object = allocate_piece();
+	current_object->ending_eggman_fly_in.exhaust_flame = object;
+	for (i = 0; i < PUFFS; i++)
 	{
-		current_object->ending_eggman_fly_in.started = 1u;
-		current_object->step = 0u;
-		current_object->screen_y = 0x70;
-		current_object->screen_x = -0x20;
-		object_set_ending_eggman_fly_in_path(current_object, ending_eggman_flight_path_data);
-		current_object->timer = 0x1E0;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.exhaust_flame = address_of(object);
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.puff_1 = address_of(object);
+		object = object_or_held(allocate_piece(), object);
+		current_object->ending_eggman_fly_in.puffs[i] = object;
 		init_eggman_smoke_puff(object);
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.puff_2 = address_of(object);
-		init_eggman_smoke_puff(object);
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.puff_3 = address_of(object);
-		init_eggman_smoke_puff(object);
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.puff_4 = address_of(object);
-		init_eggman_smoke_puff(object);
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.puff_5 = address_of(object);
-		init_eggman_smoke_puff(object);
-		object->sprite_frame = 0x9B80u;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.puff_6 = address_of(object);
-		init_eggman_smoke_puff(object);
-		object->sprite_frame = 0x9B78u;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.puff_7 = address_of(object);
-		init_eggman_smoke_puff(object);
-		object->sprite_frame = 0x9B70u;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->ending_eggman_fly_in.puff_8 = address_of(object);
-		init_eggman_smoke_puff(object);
-		object->sprite_frame = 0x9B68u;
+		if (i >= 4)
+			object->sprite_frame = 0x9B80 - 8 * (i - 4);
 	}
-	current_object->timer--;
-	if ((uint16_t)current_object->timer == 0x104u)
+}
+
+/* The jet flame 32 behind the machine, its two frames in turn. */
+static void draw_eggman_exhaust_flame(void)
+{
+	current_object = current_object->ending_eggman_fly_in.exhaust_flame;
+	current_object->sprite_frame = 0x9AB0;
+	if ((object_cursor->timer & 2) != 0)
+		current_object->sprite_frame = 0x9AB8;
+	current_object->screen_x = object_cursor->screen_x - 32;
+	current_object->screen_y = object_cursor->screen_y;
+	current_object->sprite_layer = 0;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_flags = 0;
+	current_object->sprite_palette = 0x10E0;
+	queue_sprite_in_layer();
+}
+
+/* Every 10 frames each puff takes the place of the one before it, the first the machine's tail; they show
+   while timer is above 50. */
+static void trail_eggman_puffs(void)
+{
+	struct object *puffs[PUFFS];
+	int i;
+
+	for (i = 0; i < PUFFS; i++)
+		puffs[i] = object_cursor->ending_eggman_fly_in.puffs[i];
+	if (current_object->timer % 10 == 0)
 	{
-		sound_id = 0x75u;
-		queue_sound(sound_id, &ignored_3, &ignored_2);
-	}
-	if ((uint16_t)current_object->timer != 0u)
-	{
-		y_entry = object_ending_eggman_fly_in_path(current_object);
-		current_object->screen_x = y_entry->x;
-		current_object->screen_y = y_entry->y;
-		current_object->sprite_layer = 0u;
-		current_object->sprite_frame = 0x9AE0u;
-		current_object->sprite_palette = 0x1250u;
-		current_object->sprite_scale = 0x100u;
-		current_object->sprite_flags = 0u;
-		current_object->ending_eggman_fly_in.path = address_of(&y_entry->y) + 2u;
-		queue_sprite_in_layer();
-		if ((uint16_t)current_object->screen_x != 0xA6u)
+		for (i = PUFFS - 1; i > 0; i--)
 		{
-			current_object = pointer_if_any(current_object->ending_eggman_fly_in.exhaust_flame);
-			current_object->sprite_frame = 0x9AB0u;
-			if ((object_cursor->timer & 2u) != 0u)
-				current_object->sprite_frame = 0x9AB8u;
-			current_object->screen_x = object_cursor->screen_x;
-			current_object->screen_y = object_cursor->screen_y;
-			current_object->sprite_layer = 0u;
-			current_object->sprite_scale = 0x100u;
-			current_object->screen_x -= 0x20u;
-			current_object->sprite_flags = 0u;
-			current_object->sprite_palette = 0x10E0u;
+			puffs[i]->screen_x = puffs[i - 1]->screen_x;
+			puffs[i]->screen_y = puffs[i - 1]->screen_y;
+		}
+		puffs[0]->screen_x = object_cursor->screen_x - 52;
+		puffs[0]->screen_y = object_cursor->screen_y;
+	}
+	if (object_cursor->timer > 50)
+	{
+		for (i = 0; i < PUFFS; i++)
+		{
+			current_object = puffs[i];
 			queue_sprite_in_layer();
 		}
-		else
-			current_object->ending_eggman_fly_in.path += 4u;
-		current_object = object_cursor;
-		if ((uint16_t)((int16_t)current_object->timer % 0xA) == 0u)
-		{
-			object_19 = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_7);
-			object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_8);
-			object->screen_x = object_19->screen_x;
-			object->screen_y = object_19->screen_y;
-			object_19 = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_6);
-			object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_7);
-			object->screen_x = object_19->screen_x;
-			object->screen_y = object_19->screen_y;
-			object_19 = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_5);
-			object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_6);
-			object->screen_x = object_19->screen_x;
-			object->screen_y = object_19->screen_y;
-			object_19 = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_4);
-			object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_5);
-			object->screen_x = object_19->screen_x;
-			object->screen_y = object_19->screen_y;
-			object_19 = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_3);
-			object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_4);
-			object->screen_x = object_19->screen_x;
-			object->screen_y = object_19->screen_y;
-			object_19 = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_2);
-			object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_3);
-			object->screen_x = object_19->screen_x;
-			object->screen_y = object_19->screen_y;
-			object_19 = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_1);
-			object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_2);
-			object->screen_x = object_19->screen_x;
-			object->screen_y = object_19->screen_y;
-			object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_1);
-			object->screen_x = object_cursor->screen_x;
-			object->screen_y = object_cursor->screen_y;
-			object->screen_x -= 0x34u;
-		}
-		if (object_cursor->timer > 0x32)
-		{
-			current_object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_1);
-			queue_sprite_in_layer();
-			current_object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_2);
-			queue_sprite_in_layer();
-			current_object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_3);
-			queue_sprite_in_layer();
-			current_object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_4);
-			queue_sprite_in_layer();
-			current_object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_5);
-			queue_sprite_in_layer();
-			current_object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_6);
-			queue_sprite_in_layer();
-			current_object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_7);
-			queue_sprite_in_layer();
-			current_object = pointer_if_any(object_cursor->ending_eggman_fly_in.puff_8);
-			queue_sprite_in_layer();
-		}
-		return;
 	}
-	allocate_object_outside_loop(&ignored, &object);
-	object->ending.started = 0u;
-	object_set_handler(object, FUNCTION_ending_eggman_turn);
+}
+
+/* The machine where it is becomes ending_eggman_turn's, and the flame and the puffs are freed. */
+static void end_eggman_fly_in(void)
+{
+	struct object *object = start_ending_object(NULL, ending_eggman_turn);
+	int i;
+
 	object->sprite_frame = current_object->sprite_frame;
 	object->screen_x = current_object->screen_x;
 	object->screen_y = current_object->screen_y;
@@ -1963,460 +1305,429 @@ void ending_eggman_fly_in(void)
 	object->sprite_flags = current_object->sprite_flags;
 	object->sprite_palette = current_object->sprite_palette;
 	object->sprite_scale = current_object->sprite_scale;
-	exhaust_flame = pointer_if_any(current_object->ending_eggman_fly_in.exhaust_flame);
-	free_object_2(link_of_object(exhaust_flame));
-	path = (uint16_t)current_object->ending_eggman_fly_in.path;
-	free_object_2(path);
-	puff = pointer_if_any(current_object->ending_eggman_fly_in.puff_1);
-	free_object_2(link_of_object(puff));
-	puff_2 = pointer_if_any(current_object->ending_eggman_fly_in.puff_2);
-	free_object_2(link_of_object(puff_2));
-	puff_3 = pointer_if_any(current_object->ending_eggman_fly_in.puff_3);
-	free_object_2(link_of_object(puff_3));
-	puff_4 = pointer_if_any(current_object->ending_eggman_fly_in.puff_4);
-	free_object_2(link_of_object(puff_4));
-	puff_5 = pointer_if_any(current_object->ending_eggman_fly_in.puff_5);
-	free_object_2(link_of_object(puff_5));
-	puff_6 = pointer_if_any(current_object->ending_eggman_fly_in.puff_6);
-	free_object_2(link_of_object(puff_6));
-	puff_7 = pointer_if_any(current_object->ending_eggman_fly_in.puff_7);
-	free_object_2(link_of_object(puff_7));
-	puff_8 = pointer_if_any(current_object->ending_eggman_fly_in.puff_8);
-	free_object_2(link_of_object(puff_8));
+	free_piece(current_object->ending_eggman_fly_in.exhaust_flame);
+	/* a bug of the original, kept: the path is freed as if it were a part */
+	free_piece(&game->freed_path);
+	for (i = 0; i < PUFFS; i++)
+		free_piece(current_object->ending_eggman_fly_in.puffs[i]);
 	delete_current_object();
 }
 
-/* Sets up one of Eggman's smoke puffs, piece: sprite 0x9B88, palette 0x1280, layer 0, at screen (-0x10,
-   0), scale 0x100. */
+/* Eggman's machine flies in along ending_eggman_flight_path for 480 frames with its jet flame, until x
+   166, and its smoke; Eggman's line at 260. Then ending_eggman_turn. */
+void ending_eggman_fly_in(void)
+{
+	const struct screen_point *point = NULL;
+
+	if (current_object->ending_eggman_fly_in.started == 0)
+		start_eggman_fly_in();
+	current_object->timer--;
+	if (current_object->timer == 260)
+		queue_sound(SOUND_EGGMAN_LINE_75);
+	if (current_object->timer == 0)
+	{
+		end_eggman_fly_in();
+		return;
+	}
+	point = current_object->ending_eggman_fly_in.path;
+	current_object->screen_x = point->x;
+	current_object->screen_y = point->y;
+	current_object->sprite_layer = 0;
+	current_object->sprite_frame = 0x9AE0;
+	current_object->sprite_palette = 0x1250;
+	current_object->sprite_scale = 0x100;
+	current_object->sprite_flags = 0;
+	current_object->ending_eggman_fly_in.path = point + 1;
+	queue_sprite_in_layer();
+	if (current_object->screen_x != 166)
+		draw_eggman_exhaust_flame();
+	else
+		current_object->ending_eggman_fly_in.path = current_object->ending_eggman_fly_in.path + 1;
+	current_object = object_cursor;
+	trail_eggman_puffs();
+}
+
+/* Sets up one of Eggman's smoke puffs, piece: sprite 0x9B88, palette 0x1280, layer 0, at screen -16,0,
+   scale 0x100. */
 void init_eggman_smoke_puff(struct object *piece)
 {
-	piece->sprite_frame = 0x9B88u;
-	piece->sprite_layer = 0u;
-	piece->screen_x = -0x10;
+	piece->sprite_frame = 0x9B88;
+	piece->sprite_layer = 0;
+	piece->screen_x = -16;
 	piece->screen_y = 0;
-	piece->sprite_scale = 0x100u;
-	piece->sprite_flags = 0u;
-	piece->sprite_palette = 0x1280u;
+	piece->sprite_scale = 0x100;
+	piece->sprite_flags = 0;
+	piece->sprite_palette = 0x1280;
 }
 
 /* Eggman turns to the viewer: the sprite from ending_eggman_turn_frames by its timer (the other sprite
-   fields come from the fly-in); at the 0xFFFF end it starts ending_eggman_scene_fade_out and is removed. */
+   fields come from the fly-in); at the list's end it starts ending_eggman_scene_fade_out and is removed. */
 void ending_eggman_turn(void)
 {
-	uint32_t ignored = 0;
-	const struct ending_timed_frame *frame_record = NULL;
-	struct object *object = NULL;
+	const struct ending_timed_frame *frames = ending_eggman_turn_frames_data;
+	const struct ending_timed_frame *frame = NULL;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started = 1u;
+		current_object->flags_low_byte = 1;
 		current_object->timer = 0;
-		current_object->step = 0u;
+		current_object->step = 0;
 	}
 	current_object->timer++;
-	frame_record = record_at(ending_eggman_turn_frames_data, current_object->step * 4u);
-	if ((uint16_t)frame_record->end_time == 0xFFFFu)
+	frame = &frames[current_object->step];
+	if (frame->end_time == -1)
 	{
-		allocate_object_outside_loop(&ignored, &object);
-		object->ending.started = 0u;
-		object_set_handler(object, FUNCTION_ending_eggman_scene_fade_out);
+		start_ending_object(NULL, ending_eggman_scene_fade_out);
 		delete_current_object();
 		return;
 	}
-	if (frame_record->end_time < current_object->timer)
+	if (frame->end_time < current_object->timer)
 		current_object->step++;
-	current_object->sprite_frame = frame_record->sprite_frame;
+	current_object->sprite_frame = frame->sprite_frame;
 	queue_sprite_in_layer();
 }
 
-/* Fades Eggman's scene to black (fade_kind 0), the second colour offsets following; when done it starts
+/* Fades Eggman's scene to black (FADE_TO_BLACK), the second colour offsets following; when done it starts
    ending_close_up_fade_in and ending_eggman_fly_away and is removed. */
 void ending_eggman_scene_fade_out(void)
 {
-	uint32_t ignored = 0;
 	struct object *object = NULL;
 
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		game->fade_step = 0u;
-		game->fade_kind = 0;
-		current_object->ending.started = 1u;
+		game->fade_step = FADE_STEP_SET_UP;
+		game->fade_kind = FADE_TO_BLACK;
+		current_object->flags_low_byte = 1;
 	}
-	update_fade(0u);
-	game->color_offset_2_red = game->color_offset_red;
-	game->color_offset_2_blue = game->color_offset_blue;
-	game->color_offset_2_green = game->color_offset_green;
+	update_ending_fade();
 	if (game->fade_kind >= 0)
 		return;
-	allocate_object_outside_loop(&ignored, &object);
-	object->ending.started = 0u;
-	object_set_handler(object, FUNCTION_ending_close_up_fade_in);
-	allocate_object_outside_loop(&ignored, &object);
-	object->ending.started = 0u;
-	object_set_handler(object, FUNCTION_ending_eggman_fly_away);
+	object = start_ending_object(object, ending_close_up_fade_in);
+	object = start_ending_object(object, ending_eggman_fly_away);
 	delete_current_object();
 }
 
-/* Fades the close-up in from black (update_fade, fade_kind 2), the second colour offsets following;
+/* Fades the close-up in from black (update_fade, FADE_FROM_BLACK), the second colour offsets following;
    removed when the fade is done. */
 void ending_close_up_fade_in(void)
 {
-	if (current_object->ending.started == 0u)
+	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.started = 1u;
-		game->fade_step = 0u;
-		game->fade_kind = 2;
+		current_object->flags_low_byte = 1;
+		game->fade_step = FADE_STEP_SET_UP;
+		game->fade_kind = FADE_FROM_BLACK;
 	}
-	update_fade(0u);
-	game->color_offset_2_red = game->color_offset_red;
-	game->color_offset_2_blue = game->color_offset_blue;
-	game->color_offset_2_green = game->color_offset_green;
+	update_ending_fade();
 	if (game->fade_kind >= 0)
 		return;
 	delete_current_object();
 }
 
-/* Eggman's machine in close-up flying off (scale 0x200 down by 3, by 2 below 0x100), palette cycling;
-   below scale 0x20: sound 9, a twinkle growing to 0x110 and shrinking, the parts freed, then a circle
-   opening around (0xA0, 0x70) in the per-line window tables (radius + 3 every other frame) past 0xE0;
-   then the three runners across. */
-void ending_eggman_fly_away(void)
+/* The first frame of the close-up: the machine (palette 0x1230), its glow and the twinkle, the last two
+   kept in objects of their own. */
+static void start_eggman_fly_away(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t halfwords = 0, line_dy = 0, scale_step = 0, speed_y = 0, z = 0;
-	uint32_t cycle = 0, half_width_squared = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, lines_left = 0, palette_count = 0, source = 0;
-	video_colour_place dest = {0};
-	video_line_place left_entry = {0}, right_entry = {0};
 	struct object *object = NULL;
 
-	if (current_object->ending.started == 0u)
+	current_object->flags_low_byte = 1;
+	current_object->step = 0;
+	video_planes_set_hidden(VIDEO_PLANE_BITMAP);
+	video_planes_hide(VIDEO_PLANE_2);
+	game->mixer_middle_layer_blend = 0x580;
+	game->mixer_blend = 0;
+	current_object->screen_x = 160;
+	current_object->screen_y = 112;
+	current_object->sprite_layer = 1;
+	current_object->sprite_scale = 0x200;
+	current_object->sprite_flags = 0;
+	current_object->sprite_frame = 0x9AD8;
+	current_object->sprite_palette = 0x1230;
+	object = allocate_piece();
+	current_object->ending.parts[0] = object;
+	object->screen_x = 160;
+	object->screen_y = 112;
+	object->sprite_layer = 0;
+	object->sprite_scale = 0x200;
+	object->sprite_flags = 8;
+	object->sprite_frame = 0x9AD0;
+	object->sprite_palette = 0x1240;
+	object = object_or_held(allocate_piece(), object);
+	current_object->ending.parts[1] = object;
+	object->screen_x = 160;
+	object->screen_y = 112;
+	object->sprite_layer = 0;
+	object->sprite_scale = 0;
+	object->sprite_flags = 0;
+	object->sprite_frame = 0x9B50;
+	object->sprite_palette = 0x1270;
+	queue_sound(SOUND_EGGMAN_LINE_72);
+}
+
+/* The machine and its glow grow smaller, going away. */
+static void shrink_eggman(void)
+{
+	uint16_t scale_step = 0;
+
+	current_object = object_cursor;
+	scale_step = current_object->sprite_scale < 0x100 ? 2 : 3;
+	current_object->sprite_scale -= scale_step;
+	queue_sprite_in_layer();
+	current_object = current_object->ending.parts[0];
+	current_object->sprite_scale -= scale_step;
+	queue_sprite_in_layer();
+}
+
+/* The front layer covers the screen and a window table per line cuts the circle out of it. */
+static void set_up_circle_wipe(void)
+{
+	video_line_effects(VIDEO_LINES_TABLE(20) | VIDEO_LINES_SCROLL(2) | VIDEO_LINES_SELECT(2) | VIDEO_LINES_WINDOW(2));
+	video_plane_windows(VIDEO_PLANE_WINDOW(2, 2));
+	video_plane_pages(2, VIDEO_PLANE_PAGES(2, 2, 2, 2));
+	game->mixer_front_layer_blend = 0x580;
+	game->mixer_blend = 0;
+	video_planes_set_hidden(VIDEO_PLANE_1 | VIDEO_PLANE_BITMAP | VIDEO_OUTSIDE_PLANE_2 | VIDEO_WINDOWS_PLANE_2);
+	game->front_layer_scroll_x_fraction = 0;
+	game->front_layer_scroll_y_fraction = 0;
+	game->circle_wipe_radius = 0;
+	current_object->cycle_count = 0;
+	video_pages_fill(0x28, 0x1, 1);
+	video_pages_fill(0x29, 0x1, 0);
+}
+
+/* One frame of the circle opening around 160,112: the window edges of half the lines, the other half on the
+   next frame; the radius grows by 3 every other frame. */
+static void open_circle_wipe(void)
+{
+	video_line_place left_entry = {0}, right_entry = {0};
+	uint16_t half_width = 0, squared = 0;
+	int16_t line_dy = 0;
+	int line;
+
+	current_object->cycle_count++;
+	if ((current_object->cycle_count & 1) != 0)
 	{
-		current_object->ending.started = 1u;
-		current_object->step = 0u;
-		video_planes_set_hidden(VIDEO_PLANE_BITMAP);
-		video_planes_hide(VIDEO_PLANE_2);
-		game->mixer_nbg1_blend = 0x580u;
-		game->mixer_blend = 0u;
-		current_object->screen_x = 0xA0;
-		current_object->screen_y = 0x70;
-		current_object->sprite_layer = 1u;
-		current_object->sprite_scale = 0x200u;
-		current_object->sprite_flags = 0u;
-		current_object->sprite_frame = 0x9AD8u;
-		current_object->sprite_palette = 0x1230u;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->speed_y = address_of(object);
-		object->screen_x = 0xA0;
-		object->screen_y = 0x70;
-		object->sprite_layer = 0u;
-		object->sprite_scale = 0x200u;
-		object->sprite_flags = 0u;
-		object->sprite_flags += 8u;
-		object->sprite_frame = 0x9AD0u;
-		object->sprite_palette = 0x1240u;
-		allocate_object_2(&ignored, &ignored_2, &object);
-		current_object->z = address_of(object);
-		object->screen_x = 0xA0;
-		object->screen_y = 0x70;
-		object->sprite_layer = 0u;
-		object->sprite_scale = 0u;
-		object->sprite_flags = 0u;
-		object->sprite_frame = 0x9B50u;
-		object->sprite_palette = 0x1270u;
-		sound_id = 0x72u;
-		queue_sound(sound_id, &ignored_3, &ignored_2);
+		left_entry = video_line_at(0x28, HALF_SCREEN);
+		right_entry = video_line_at(0x29, HALF_SCREEN);
+		game->circle_wipe_line = HALF_SCREEN;
 	}
-	dest = video_colour_of(0x45Eu, 0u);
-	palette_count = 1u;
-	source = ending_eggman_cycle_palettes_ADDRESS;
-	halfwords = 0x10u;
-	cycle = palette_cycle_0_ADDRESS;
-	game->palette_cycle_0 = 6u;
-	game->palette_cycle_0_frames = 9u;
-	cycle_palette(pointer_if_any(cycle), halfwords, &ignored_3, &ignored_2, &palette_count, &source, &dest);
-	if ((int16_t)current_object->sprite_scale >= 0x20)
+	else
 	{
-		current_object = object_cursor;
-		scale_step = 3u;
-		if ((int16_t)current_object->sprite_scale < 0x100)
-			scale_step = 2u;
-		current_object->sprite_scale -= scale_step;
-		queue_sprite_in_layer();
-		current_object = pointer_if_any(current_object->speed_y);
-		current_object->sprite_scale -= scale_step;
-		queue_sprite_in_layer();
+		game->circle_wipe_radius += 3;
+		left_entry = video_line_at(0x28, 0);
+		right_entry = video_line_at(0x29, 0);
+		game->circle_wipe_line = 0;
+	}
+	for (line = 0; line < HALF_SCREEN; line++)
+	{
+		line_dy = game->circle_wipe_line - HALF_SCREEN;
+		/* a bug of the original, kept: the square is 16 bits wide, so past 32767 it counts as outside */
+		squared = (uint32_t)(uint16_t)game->circle_wipe_radius * (uint16_t)game->circle_wipe_radius - line_dy * line_dy;
+		if ((int16_t)squared >= 0)
+		{
+			half_width = square_root(squared);
+			game->circle_wipe_left = 160 - half_width;
+			game->circle_wipe_right = 160 + half_width;
+		}
+		else if ((current_object->cycle_count & 1) != 0
+		         ? (int16_t)video_lines_between(video_line_at(0x28, 0), left_entry) <= (int16_t)(game->circle_wipe_radius + HALF_SCREEN)
+		         : (int16_t)(HALF_SCREEN - game->circle_wipe_radius) <= (int16_t)video_lines_between(video_line_at(0x28, 0), left_entry))
+		{
+			/* a line the circle has passed: open across */
+			game->circle_wipe_left = 0;
+			game->circle_wipe_right = 319;
+		}
+		else
+		{
+			game->circle_wipe_left = 1;
+			game->circle_wipe_right = 0;
+		}
+		if ((int16_t)game->circle_wipe_left <= 0)
+			game->circle_wipe_left = 0;
+		if ((int16_t)game->circle_wipe_right >= 319)
+			game->circle_wipe_right = 319;
+		video_line_value(left_entry, game->circle_wipe_left);
+		video_line_value(right_entry, game->circle_wipe_right);
+		game->circle_wipe_line++;
+		video_line_next(&left_entry);
+		video_line_next(&right_entry);
+	}
+}
+
+/* Eggman's machine in close-up flying off, the palette cycling; once small: a sound, a twinkle growing
+   and shrinking, then a circle opening to the three runners across. */
+void ending_eggman_fly_away(void)
+{
+	struct object *object = NULL;
+
+	if (current_object->flags_low_byte == 0)
+		start_eggman_fly_away();
+	game->palette_cycle_records[0].delay = 6;
+	game->palette_cycle_records[0].frame_count = 9;
+	/* the title's longer cycle can have left its frame past these palettes: the last one, then */
+	if (game->palette_cycle_records[0].timer <= 0 && game->palette_cycle_records[0].frame > 9)
+		game->palette_cycle_records[0].frame = 9;
+	cycle_palette(&game->palette_cycle_records[0], ending_eggman_cycle_palettes_data, video_colour_of(0x45E, 0), 1);
+	if (current_object->sprite_scale >= 0x20)
+	{
+		shrink_eggman();
 		return;
 	}
-	current_object = pointer_if_any(current_object->z);
+	current_object = current_object->ending.parts[1];
 	switch (object_cursor->step)
 	{
-	case 0:
-	case 7:
-		sound_id = 9u;
-		queue_sound(sound_id, &ignored_3, &ignored_2);
-		set_halves32(&game->nbg2_pages, 0x2020202u);
-		object_cursor->step = 1u;
+	case TWINKLE_START:
+	case TWINKLE_START_2:
+		queue_sound(SOUND_FIRE);
+		game->front_layer_pages[0] = 0x202;
+		game->front_layer_pages[1] = 0x202;
+		object_cursor->step = TWINKLE_GROW;
 		return;
-	case 1:
-		current_object->sprite_scale += 5u;
+	case TWINKLE_GROW:
+		current_object->sprite_scale += 5;
 		queue_sprite_in_layer();
-		if ((int16_t)current_object->sprite_scale >= 0x110)
-			object_cursor->step = 2u;
+		if (current_object->sprite_scale >= 0x110)
+			object_cursor->step = TWINKLE_SHRINK;
 		return;
-	case 2:
-		current_object->sprite_scale -= 5u;
-		if ((int16_t)current_object->sprite_scale >= 0)
+	case TWINKLE_SHRINK:
+		current_object->sprite_scale -= 5;
+		if (current_object->sprite_scale >= 0)
 		{
 			queue_sprite_in_layer();
 			return;
 		}
-		object_cursor->step = 3u;
+		object_cursor->step = TWINKLE_FREE;
 		return;
-	case 3:
-		speed_y = (uint16_t)object_cursor->speed_y;
-		free_object_2(speed_y);
-		z = (uint16_t)object_cursor->z;
-		free_object_2(z);
-		object_cursor->step = 4u;
+	case TWINKLE_FREE:
+		free_piece(object_cursor->ending.parts[0]);
+		free_piece(object_cursor->ending.parts[1]);
+		object_cursor->step = CIRCLE_SET_UP;
 		return;
-	case 4:
-		video_line_effects(0x5015u);
-		video_plane_windows(0x400u);
-		video_plane_pages(2u, 0x2020202u);
-		game->mixer_nbg2_blend = 0x580u;
-		game->mixer_blend = 0u;
-		video_planes_set_hidden(VIDEO_PLANE_1 | VIDEO_PLANE_BITMAP | VIDEO_OUTSIDE_PLANE_2 | VIDEO_WINDOWS_PLANE_2);
-		game->nbg2_scroll_x_fraction = 0u;
-		game->nbg2_scroll_y_fraction = 0u;
-		object_cursor->step = 5u;
-		game->circle_wipe_radius_low = 0u;
-		current_object->cycle_count = 0u;
-		fill_value = (fill_value & ~0xFFFFu) | 1u;
-		video_pages_fill(0x28u, 0x1u, fill_value);
-		fill_value = fill_value & ~0xFFFFu;
-		video_pages_fill(0x29u, 0x1u, fill_value);
+	case CIRCLE_SET_UP:
+		object_cursor->step = CIRCLE_OPEN;
+		set_up_circle_wipe();
 		return;
-	case 5:
-		current_object->cycle_count++;
-		if ((current_object->cycle_count & 1u) != 0u)
-		{
-			left_entry = video_line_at(0x28u, 0x70u);
-			right_entry = video_line_at(0x29u, 0x70u);
-			game->circle_wipe_line = 0x70u;
-		}
-		else
-		{
-			game->circle_wipe_radius += 3u;
-			left_entry = video_line_at(0x28u, 0x0u);
-			right_entry = video_line_at(0x29u, 0x0u);
-			game->circle_wipe_line = 0u;
-		}
-		lines_left = 0x70u;
-		do
-		{
-			half_width_squared = (uint16_t)game->circle_wipe_radius;
-			line_dy = (uint16_t)(game->circle_wipe_line - 0x70u);
-			half_width_squared = (uint16_t)(half_width_squared * half_width_squared - (uint32_t)line_dy * line_dy);
-			if ((int16_t)half_width_squared >= 0)
-			{
-				half_width_squared = square_root(half_width_squared);
-				game->circle_wipe_left = 0xA0u;
-				game->circle_wipe_right = 0xA0u;
-				game->circle_wipe_right += half_width_squared;
-				game->circle_wipe_left -= half_width_squared;
-			}
-			else if ((current_object->cycle_count & 1u) != 0u)
-			{
-				if ((int16_t)(video_lines_between(video_line_at(0x28u, 0x0u), left_entry)) <= (int16_t)(game->circle_wipe_radius + 0x70u))
-				{
-					game->circle_wipe_left = 0u;
-					game->circle_wipe_right = 0x13Fu;
-				}
-				else
-				{
-					game->circle_wipe_left = 1u;
-					game->circle_wipe_right = 0u;
-				}
-			}
-			else if ((int16_t)(0x70u - game->circle_wipe_radius) <= (int16_t)(video_lines_between(video_line_at(0x28u, 0x0u), left_entry)))
-			{
-				game->circle_wipe_left = 0u;
-				game->circle_wipe_right = 0x13Fu;
-			}
-			else
-			{
-				game->circle_wipe_left = 1u;
-				game->circle_wipe_right = 0u;
-			}
-			if ((int16_t)game->circle_wipe_left <= 0)
-				game->circle_wipe_left = 0u;
-			if ((int16_t)game->circle_wipe_right >= 0x13F)
-				game->circle_wipe_right = 0x13Fu;
-			video_line_value(left_entry, game->circle_wipe_left);
-			video_line_value(right_entry, game->circle_wipe_right);
-			game->circle_wipe_line++;
-			lines_left--;
-			video_line_next(&left_entry);
-			video_line_next(&right_entry);
-		} while (lines_left != 0u);
-		if (game->circle_wipe_radius > 0xE0)
-			object_cursor->step = 6u;
+	case CIRCLE_OPEN:
+		open_circle_wipe();
+		if (game->circle_wipe_radius > 224)
+			object_cursor->step = CIRCLE_DONE;
 		return;
-	case 6:
-		allocate_object_outside_loop(&ignored, &object);
-		object_set_handler(object, FUNCTION_ending_sonic_run_across);
-		object->ending.started = 0u;
-		allocate_object_outside_loop(&ignored, &object);
-		object_set_handler(object, FUNCTION_ending_ray_run_across);
-		object->ending.started = 0u;
-		allocate_object_outside_loop(&ignored, &object);
-		object_set_handler(object, FUNCTION_ending_mighty_run_across);
-		object->ending.started = 0u;
+	case CIRCLE_DONE:
+		object = start_ending_object(object, ending_sonic_run_across);
+		object = start_ending_object(object, ending_ray_run_across);
+		start_ending_object(object, ending_mighty_run_across);
 		delete_current_object();
 		return;
 	}
 }
 
-/* Unused: does nothing (a stray return the original has after ending_eggman_fly_away). */
-void ending_eggman_fly_away_spare_return(void)
+/* The first frame of a runner crossing: the current object is the body, and a second object 4 to the left
+   and 26 below, one layer down, is the legs. */
+static void start_ending_runner_across(uint16_t body_frame, uint16_t leg_frame, uint16_t palette, int16_t scale, uint16_t body_layer)
 {
+	struct object *legs = NULL;
+
+	current_object->sprite_layer = body_layer;
+	current_object->sprite_palette = palette;
+	current_object->sprite_frame = body_frame;
+	current_object->sprite_scale = scale;
+	init_ending_runner_across();
+	legs = allocate_piece();
+	current_object->ending.parts[0] = legs;
+	current_object = legs;
+	current_object->sprite_frame = leg_frame;
+	current_object->sprite_scale = scale;
+	current_object->sprite_palette = palette;
+	current_object->sprite_layer = body_layer - 1;
+	init_ending_runner_across();
+	current_object->screen_y += 26;
+	current_object->screen_x -= 4;
+}
+
+/* A frame of a runner crossing: both sprites move on by speed. */
+static void move_runner_across(int speed)
+{
+	animate_ending_runner_across();
+	object_cursor->screen_x += speed;
+	current_object->screen_x += speed;
 }
 
 /* Sonic crossing the screen first: body 0xA810 and legs 0xA820 (layers 1 and 0, ending_sonic_body_frames
-   and ending_sonic_leg_frames kept in x and y), 5 pixels a frame; after 0x78 frames, counted in
-   hit_list_next, it sets ending_finished. */
+   and ending_sonic_leg_frames), 5 pixels a frame; after 120 frames, counted in run_frames, it sets
+   ending_finished. */
 void ending_sonic_run_across(void)
 {
-	struct object *object = NULL;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started != 0u)
+	if (current_object->flags_low_byte != 0)
 	{
-		object_cursor->hit_list_next++;
-		if ((int16_t)object_cursor->hit_list_next >= 0x78)
-			game->ending_finished = 1u;
-		animate_ending_runner_across();
-		object_cursor->screen_x += 5u;
-		current_object->screen_x += 5u;
+		object_cursor->ending.run_frames++;
+		if ((int16_t)object_cursor->ending.run_frames >= 120)
+			game->ending_finished = 1;
+		move_runner_across(5);
 		return;
 	}
-	current_object->sprite_layer = 1u;
-	current_object->sprite_palette = 0x1220u;
-	current_object->sprite_frame = 0xA810u;
-	current_object->sprite_scale = 0x100u;
-	init_ending_runner_across();
-	allocate_object_2(&ignored, &ignored_2, &object);
-	current_object->speed_y = address_of(object);
-	current_object = object;
-	current_object->sprite_frame = 0xA820u;
-	current_object->sprite_scale = 0x100u;
-	current_object->sprite_palette = 0x1220u;
-	current_object->sprite_layer = 0u;
-	init_ending_runner_across();
-	current_object->screen_y += 0x1Au;
-	current_object->screen_x -= 4u;
-	object_set_x(object_cursor, ending_sonic_body_frames_data);
-	object_set_y(object_cursor, ending_sonic_leg_frames_data);
-	object_cursor->hit_list_next = 0u;
+	start_ending_runner_across(0xA810, 0xA820, 0x1220, 0x100, 1);
+	object_cursor->ending.body_frames = ending_sonic_body_frames_data;
+	object_cursor->ending.leg_frames = ending_sonic_leg_frames_data;
+	object_cursor->ending.run_frames = 0;
 }
 
 /* Ray crossing the screen behind Sonic: body 0xA7E0 and legs 0xA7F0 (scale 0xF0, layers 3 and 2,
-   ending_ray_body_frames and ending_ray_leg_frames kept in x and y), 4 pixels a frame. */
+   ending_ray_body_frames and ending_ray_leg_frames), 4 pixels a frame. */
 void ending_ray_run_across(void)
 {
-	struct object *object = NULL;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started != 0u)
+	if (current_object->flags_low_byte != 0)
 	{
-		animate_ending_runner_across();
-		object_cursor->screen_x += 4u;
-		current_object->screen_x += 4u;
+		move_runner_across(4);
 		return;
 	}
-	current_object->sprite_layer = 3u;
-	current_object->sprite_palette = 0x1210u;
-	current_object->sprite_frame = 0xA7E0u;
-	current_object->sprite_scale = 0xF0u;
-	init_ending_runner_across();
-	allocate_object_2(&ignored, &ignored_2, &object);
-	current_object->speed_y = address_of(object);
-	current_object = object;
-	current_object->sprite_frame = 0xA7F0u;
-	current_object->sprite_scale = 0xF0u;
-	current_object->sprite_palette = 0x1210u;
-	current_object->sprite_layer = 2u;
-	init_ending_runner_across();
-	current_object->screen_y += 0x1Au;
-	current_object->screen_x -= 4u;
-	object_set_x(object_cursor, ending_ray_body_frames_data);
-	object_set_y(object_cursor, ending_ray_leg_frames_data);
+	start_ending_runner_across(0xA7E0, 0xA7F0, 0x1210, 0xF0, 3);
+	object_cursor->ending.body_frames = ending_ray_body_frames_data;
+	object_cursor->ending.leg_frames = ending_ray_leg_frames_data;
 }
 
 /* Mighty crossing the screen last: body 0xA7B0 and legs 0xA7C0 (scale 0xE0, layers 4 and 3,
-   ending_mighty_body_frames and ending_mighty_leg_frames kept in x and y), 3 pixels a frame. */
+   ending_mighty_body_frames and ending_mighty_leg_frames), 3 pixels a frame. */
 void ending_mighty_run_across(void)
 {
-	struct object *object = NULL;
-	uint32_t ignored = 0, ignored_2 = 0;
-
-	if (current_object->ending.started != 0u)
+	if (current_object->flags_low_byte != 0)
 	{
-		animate_ending_runner_across();
-		object_cursor->screen_x += 3u;
-		current_object->screen_x += 3u;
+		move_runner_across(3);
 		return;
 	}
-	current_object->sprite_layer = 4u;
-	current_object->sprite_palette = 0x1200u;
-	current_object->sprite_frame = 0xA7B0u;
-	current_object->sprite_scale = 0xE0u;
-	init_ending_runner_across();
-	allocate_object_2(&ignored, &ignored_2, &object);
-	current_object->speed_y = address_of(object);
-	current_object = object;
-	current_object->sprite_frame = 0xA7C0u;
-	current_object->sprite_scale = 0xE0u;
-	current_object->sprite_palette = 0x1200u;
-	current_object->sprite_layer = 3u;
-	init_ending_runner_across();
-	current_object->screen_y += 0x1Au;
-	current_object->screen_x -= 4u;
-	object_set_x(object_cursor, ending_mighty_body_frames_data);
-	object_set_y(object_cursor, ending_mighty_leg_frames_data);
+	start_ending_runner_across(0xA7B0, 0xA7C0, 0x1200, 0xE0, 4);
+	object_cursor->ending.body_frames = ending_mighty_body_frames_data;
+	object_cursor->ending.leg_frames = ending_mighty_leg_frames_data;
 }
 
 /* Starts a runner across: the object's started set, timer and cycle_count 0; the current sprite (body or
-   legs) at (0, 0x68), palette | 0x2000, sprite flags 0x140. */
+   legs) at 0,104, palette | 0x2000, mirrored. */
 void init_ending_runner_across(void)
 {
-	object_cursor->ending.started = 1u;
+	object_cursor->flags_low_byte = 1;
 	object_cursor->timer = 0;
-	object_cursor->ending.cycle_count = 0;
-	current_object->screen_y = 0x68;
+	object_cursor->ending_cycle_count = 0;
+	current_object->screen_y = 104;
 	current_object->screen_x = 0;
-	current_object->sprite_palette |= 0x2000u;
-	current_object->sprite_flags = 0u;
-	current_object->sprite_flags |= 0x140u;
+	current_object->sprite_palette |= 0x2000;
+	current_object->sprite_flags = SPRITE_FLIP_X | 0x100u;
 }
 
 /* Draws a runner crossing the screen: the body frame from body_frames by timer >> 2 (timer 0-7) and the
-   legs part from leg_frames by cycle_count (0-3); at screen x 0x300 both go back to 0. */
+   legs part from leg_frames by cycle_count (0-3); at screen x 768 both go back to 0. */
 void animate_ending_runner_across(void)
 {
-	const uint16_t *second_frame_record = NULL;
+	const uint16_t *leg_frame = NULL;
 
 	object_cursor->timer++;
 	object_cursor->cycle_count++;
-	object_cursor->timer &= 7u;
-	object_cursor->cycle_count &= 3u;
-	second_frame_record = rom_pointer(object_cursor->animate_ending.leg_frames + object_cursor->cycle_count * 2u);
-	current_object->sprite_frame = object_animate_ending_body_frames(object_cursor)[(uint16_t)object_cursor->timer >> 2];
+	object_cursor->timer &= 7;
+	object_cursor->cycle_count &= 3;
+	leg_frame = (const uint16_t *)object_cursor->ending.leg_frames + object_cursor->cycle_count;
+	current_object->sprite_frame = object_cursor->ending.body_frames[object_cursor->timer >> 2];
 	queue_sprite_in_layer();
-	current_object = pointer_if_any(object_cursor->animate_ending.legs);
-	current_object->sprite_frame = second_frame_record[0];
+	current_object = object_cursor->ending.parts[0];
+	current_object->sprite_frame = *leg_frame;
 	queue_sprite_in_layer();
-	if (object_cursor->screen_x >= 0x300)
+	if (object_cursor->screen_x >= 768)
 	{
 		current_object->screen_x = 0;
 		object_cursor->screen_x = 0;

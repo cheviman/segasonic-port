@@ -10,7 +10,7 @@
  *    license:BSD-3-Clause
  *    Cells, text characters, bitmap pixels and colours are read from video_state (video/native.h) by the indices
  *    given here; tiles and sprites' graphics from the assets by number and address. Behavior as
- *    runtime/src/video.c (MAME's sega/segas32_v.cpp).
+ *    MAME's sega/segas32_v.cpp.
  */
 #ifndef VIDEO_FRAME_H
 #define VIDEO_FRAME_H
@@ -18,7 +18,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "s32/video.h"
+#include "video/picture.h"
 
 /* The layers in the mixer's order */
 enum
@@ -75,7 +75,7 @@ struct video_plane_list
 	uint8_t pages[4];           /* upper left, upper right, lower left, lower right */
 	uint8_t bank;               /* of tiles: the cell's number goes below it */
 	struct video_zoomed zoomed;                          /* planes 0 and 1 */
-	struct video_scrolled_line line[S32_VIDEO_HEIGHT];   /* planes 2 and 3 */
+	struct video_scrolled_line line[PICTURE_HEIGHT];   /* planes 2 and 3 */
 	struct video_runs runs;
 };
 
@@ -85,7 +85,7 @@ struct video_bitmap_list
 	bool bits8;
 	int x_scroll;
 	int color;                  /* added to a pixel */
-	uint32_t row[S32_VIDEO_HEIGHT];   /* the row's first byte (8 bits a pixel) or word (4) of the tile memory */
+	uint32_t row[PICTURE_HEIGHT];   /* the row's first byte (8 bits a pixel) or word (4) of the tile memory */
 	struct video_runs runs;
 };
 
@@ -125,7 +125,7 @@ struct video_frame
 	uint8_t text_font_bank;
 	uint8_t text_page;          /* of 0x800 words */
 	struct video_bitmap_list bitmap;
-	uint16_t backdrop[S32_VIDEO_HEIGHT];   /* the colour of each row */
+	uint16_t backdrop[PICTURE_HEIGHT];   /* the colour of each row */
 	struct video_mix_list mix;
 };
 
@@ -159,12 +159,11 @@ struct video_sprite_draw
 
 typedef void (*video_sprite_sink)(const struct video_sprite_draw *sprite, void *context);
 
-/* the layers and the mixer of the frame the state makes now; 'tile_bank' is the I/O chip's external bank,
-   'sprite_flips' the sprite controller's setting 2 as latched */
-void video_frame_list(struct video_frame *frame, uint8_t tile_bank, uint8_t sprite_flips);
+/* the layers and the mixer of the frame the state makes now */
+void video_frame_list(struct video_frame *frame);
 
-/* the sprites of the list, in the order they are drawn (a later one over an earlier one); 'controls' are the
-   sprite controller's eight as latched when the list was sent, 'banks' the sprite ROM's banks of 4 MB */
-void video_sprite_list_draws(const uint8_t controls[8], uint32_t banks, video_sprite_sink sink, void *context);
+/* the sprites of the list, in the order they are drawn (a later one over an earlier one), by the sprites' settings the
+   list went out with (video_state.sprites_shown); 'banks' are the graphics' banks of 4 MB */
+void video_sprite_list_draws(uint32_t banks, video_sprite_sink sink, void *context);
 
 #endif

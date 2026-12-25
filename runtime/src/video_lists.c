@@ -8,7 +8,7 @@
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    Behavior as runtime/src/video.c, which follows MAME's sega/segas32_v.cpp (Aaron Giles) pixel for pixel.
+ *    Behavior as MAME's sega/segas32_v.cpp (Aaron Giles), pixel for pixel.
  *    MAME's terms are in tools/reference/mame/LICENSE.
  */
 #include "video/frame.h"
@@ -16,7 +16,7 @@
 
 #include <string.h>
 
-#define HEIGHT  S32_VIDEO_HEIGHT
+#define HEIGHT  PICTURE_HEIGHT
 
 static bool bit(uint32_t value, int number)
 {
@@ -441,7 +441,7 @@ static void list_mix(const bool *drawn, struct video_mix_list *out)
 
 /* ---- the frame ---- */
 
-void video_frame_list(struct video_frame *frame, uint8_t tile_bank, uint8_t sprite_flips)
+void video_frame_list(struct video_frame *frame)
 {
 	const struct video_settings *settings = &video_state.settings;
 	const struct video_area visible = { 0, (settings->wide ? 416 : 320) - 1, 0, HEIGHT - 1 };
@@ -449,7 +449,7 @@ void video_frame_list(struct video_frame *frame, uint8_t tile_bank, uint8_t spri
 
 	for (int number = 0; number < 4; number++)
 	{
-		list_plane(number, &visible, tile_bank, &frame->plane[number]);
+		list_plane(number, &visible, video_state.settings.external_bank, &frame->plane[number]);
 		drawn[VIDEO_MIX_PLANE_0 + number] = frame->plane[number].drawn;
 	}
 	/* the text plane: no scroll and no windows */
@@ -465,8 +465,8 @@ void video_frame_list(struct video_frame *frame, uint8_t tile_bank, uint8_t spri
 		frame->backdrop[settings->screen_flip ? visible.bottom - y : y] = (uint16_t)((settings->backdrop.bank << 9)
 			+ (settings->backdrop.per_line ? (settings->backdrop.first + y) & 0x1ff : 0));
 	list_mix(drawn, &frame->mix);
-	frame->mix.sprites_flip_x = bit(sprite_flips, 0);
-	frame->mix.sprites_flip_y = bit(sprite_flips, 1);
+	frame->mix.sprites_flip_x = bit(video_state.sprites_shown.flip, 0);
+	frame->mix.sprites_flip_y = bit(video_state.sprites_shown.flip, 1);
 	frame->width = visible.right + 1;
 }
 
@@ -476,9 +476,10 @@ void video_frame_list(struct video_frame *frame, uint8_t tile_bank, uint8_t spri
    width, y, x, the graphics' offset in the bank, and the color. Hands back how many more entries it
    takes: an indirect table kept in the list takes two. */
 static int list_sprite(uint32_t number, int x_offset, int y_offset, const struct video_area *inside,
-	const struct video_area *outside, const uint8_t controls[8], uint32_t banks, video_sprite_sink sink,
+	const struct video_area *outside, uint32_t banks, video_sprite_sink sink,
 	void *context)
 {
+	const struct video_sprite_settings *settings = &video_state.sprites_shown;
 	static const uint16_t transparent_bits[4][4] = {
 		{ 0x7fff, 0x3fff, 0x1fff, 0x0fff },
 		{ 0x3fff, 0x1fff, 0x0fff, 0x07ff },
@@ -507,7 +508,7 @@ static int list_sprite(uint32_t number, int x_offset, int y_offset, const struct
 	sprite.inside = *inside;
 	sprite.outside = *outside;
 	sprite.indirect = bit(flags, 13);
-	sprite.shadow = bit(flags, 11) && bit(controls[5], 0);
+	sprite.shadow = bit(flags, 11) && settings->shadows;
 	sprite.bits8 = bit(flags, 9);
 	sprite.color = 0x8000 | (entry->palette & (sprite.bits8 ? 0x7f00 : 0x7ff0));
 	sprite.source_width = sprite.bits8 ? (entry->source_size & 0x3f) : ((entry->source_size >> 1) & 0x3f);
@@ -515,7 +516,7 @@ static int list_sprite(uint32_t number, int x_offset, int y_offset, const struct
 	if (sprite.source_width == 0 || sprite.source_height == 0 || width == 0 || height == 0)
 		return taken;
 
-	sprite.transparent_bits = transparent_bits[controls[4] & 3][controls[5] & 3];
+	sprite.transparent_bits = transparent_bits[settings->see_through[0]][settings->see_through[1]];
 	if (sprite.bits8)
 		sprite.transparent_bits &= 0xfff0;
 	if (sprite.indirect)
@@ -525,7 +526,7 @@ static int list_sprite(uint32_t number, int x_offset, int y_offset, const struct
 
 		for (int index = 0; index < 16; index++)
 			sprite.table[index] = (uint16_t)((video_list_word(table + (uint32_t)index) & (sprite.bits8 ? 0xfff0 : 0xffff))
-				| (bit(controls[5], 0) ? 0x8000 : 0));
+				| (settings->shadows ? 0x8000 : 0));
 	}
 
 	sprite.x_zoom = (((sprite.bits8 ? 4 : 8) * sprite.source_width) << 16) / width;
@@ -587,9 +588,9 @@ static int list_sprite(uint32_t number, int x_offset, int y_offset, const struct
 
 /* The list, its command in the top two bits of each entry's first word: draw a sprite, set the clips (bit 12 the
    one to draw in, bit 13 the one to leave alone), jump (and with bit 13, set the offset sprites can add), or end */
-void video_sprite_list_draws(const uint8_t controls[8], uint32_t banks, video_sprite_sink sink, void *context)
+void video_sprite_list_draws(uint32_t banks, video_sprite_sink sink, void *context)
 {
-	const struct video_area screen = { 0, bit(controls[6], 0) ? 415 : 319, 0, HEIGHT - 1 };
+	const struct video_area screen = { 0, video_state.sprites_shown.wide ? 415 : 319, 0, HEIGHT - 1 };
 	struct video_area inside = screen;
 	struct video_area outside = { 0, -1, 0, -1 };
 	int x_offset = 0;
@@ -604,8 +605,8 @@ void video_sprite_list_draws(const uint8_t controls[8], uint32_t banks, video_sp
 		switch (command >> 14)
 		{
 			case 0:
-				number += 1 + list_sprite((uint32_t)number, x_offset, y_offset, &inside, &outside, controls, banks,
-					sink, context);
+				number += 1 + list_sprite((uint32_t)number, x_offset, y_offset, &inside, &outside, banks, sink,
+					context);
 				break;
 			case 1:
 				if (bit(command, 12))

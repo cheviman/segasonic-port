@@ -20,6 +20,7 @@
 uint8_t sound_request_group(void);
 uint8_t sound_request_number(void);
 void sound_request_taken(void);
+void sound_requests_clear(void);    /* the program's reset forgets it */
 
 /* While it is set, the program's main loop does nothing */
 bool sound_held(void);

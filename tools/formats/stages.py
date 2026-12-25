@@ -605,14 +605,13 @@ def _slopes_format(phase):
 
 
 # floor_types: 40 floor block types of 4 bytes, then the attribute records they point at
-_FLOOR_TYPE = _Layout(4, ("floor_type", 0, "B", "hex"), ("unused", 1, "B", "hex"), ("attribute", 2, "H", "hex"))
+_FLOOR_TYPE = _Layout(4, ("floor_type", 0, "H", "hex"), ("attribute", 2, "H", "hex"))
 _FLOOR_TYPE_COUNT = 40
 _ATTRIBUTE_RECORDS = {
-    "climb_wall": _Layout(16, ("axis", 0, "B", "hex"), ("unused_1", 1, "B", "hex"), ("unused_2", 2, "H", "hex"),
+    "climb_wall": _Layout(16, ("axis", 0, "H", "hex"), ("unused", 2, "H", "hex"),
                           ("x_per_rise", 4, "h"), ("height", 6, "H"), ("top_z", 8, "h"), ("along_min", 10, "h"),
                           ("along_length", 12, "H"), ("rise", 14, "H")),
-    "moving_floor": _Layout(6, ("push_x", 0, "h"), ("push_y", 2, "h"), ("ride", 4, "B", "hex"),
-                            ("unused", 5, "B", "hex")),
+    "moving_floor": _Layout(6, ("push_x", 0, "h"), ("push_y", 2, "h"), ("ride", 4, "H", "hex")),
     "push": _Layout(4, ("push_x", 0, "h"), ("push_y", 2, "h")),
 }
 # the attribute record each floor_type reads (the first one listed wins where kinds share a record)
@@ -1117,8 +1116,8 @@ FORMATS.update({
     "stage_layer_disables": _stage_table(
         ["stage_layer_disables: per stage, the bits ORed into the layer disable register (31FF02)."],
         ("disable", "B")),
-    "stage_nbg3_widths": _stage_table(
-        ["stage_nbg3_widths: per stage, the blocks a row of its NBG3 page map (stage_nbg3_block_maps)."],
+    "stage_far_layer_widths": _stage_table(
+        ["stage_far_layer_widths: per stage, the blocks a row of its NBG3 page map (stage_far_layer_block_maps)."],
         ("width", "B", "d")),
     "stage_rowscroll_settings": _stage_table(
         ["stage_rowscroll_settings: per stage, what set_stage_layer_mixing writes to the rowscroll control",

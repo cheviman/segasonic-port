@@ -1,5 +1,5 @@
 {
-  "manifest_version": 14,
+  "manifest_version": 18,
   "rom_set": "sonic",
   "notes": [
     "Positions only: every byte comes from the user's own ROM at extraction time.",

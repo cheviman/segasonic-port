@@ -15,6 +15,7 @@
  */
 #include "sound.h"
 #include "game/data.h"
+#include "game/port.h"
 #include "sound/events_log.h"
 #include "sound/sampler.h"
 #include "sound/schedule.h"
@@ -29,7 +30,7 @@
 #define OUTPUT_PAIRS  4096u     /* rendered and not yet taken: a port takes them every frame (545) */
 
 /* samples of the sampler's in 'time' of the game's: 50000000 / 1536 a second */
-#define SAMPLE_CYCLES (1536ull * S32_CPU_CLOCK)
+#define SAMPLE_CYCLES (1536ull * GAME_CLOCK)
 
 static struct
 {
@@ -158,9 +159,9 @@ void sampled_load(uint8_t voice, uint8_t sample, uint8_t sounding)
 	SOUND_EVENT(voice, sample, sounding);
 	render_until(sound_time);
 	sampler_sounding(sounding);
-	sampler_load(voice & 7u, s32_board.sound_rom
-		+ (bank * BANK_BYTES + ((uint32_t)header->start_page << 8 & (BANK_BYTES - 1u))) % S32_SOUND_ROM_SIZE,
-		s32_board.sound_rom + S32_SOUND_ROM_SIZE);
+	sampler_load(voice & 7u, game_sound
+		+ (bank * BANK_BYTES + ((uint32_t)header->start_page << 8 & (BANK_BYTES - 1u))) % GAME_SOUND_SIZE,
+		game_sound + GAME_SOUND_SIZE);
 	/* (the first page is loaded here, and its end is not looked at) */
 	streaming.voice[voice & 7u].next_page = bank * BANK_BYTES + ((uint32_t)header->start_page << 8 & (BANK_BYTES - 1u))
 		+ PAGE_BYTES;
@@ -246,7 +247,7 @@ int sampled_stream(void)
 			const uint32_t last = streaming.voice[number].next_page + PAGE_BYTES - 1u;
 
 			streaming.voice[number].next_page += PAGE_BYTES;
-			if (s32_board.sound_rom[last % S32_SOUND_ROM_SIZE] == 0xFFu)
+			if (game_sound[last % GAME_SOUND_SIZE] == 0xFFu)
 			{
 				SOUND_EVENT_NAMED("sample_end", number);
 				return number;

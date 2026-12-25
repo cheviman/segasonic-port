@@ -10,16 +10,14 @@
  */
 #include "sound/events_log.h"
 
-#include "s32/machine.h"
+#include "game/port.h"
 
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 static struct
 {
 	FILE *file;
-	bool opened;
 	unsigned long ticks;
 	unsigned long passes;
 } events_log;
@@ -30,33 +28,23 @@ static void close_log(void)
 	fclose(events_log.file);
 }
 
-static FILE *log_file(void)
+void sound_log_open(const char *path)
 {
-	if (!events_log.opened)
+	if (!(events_log.file = fopen(path, "w")))
 	{
-		const char *const path = getenv("SONIC_SOUND_EVENTS");
-
-		events_log.opened = true;
-		if (path)
-		{
-			if (!(events_log.file = fopen(path, "w")))
-			{
-				fprintf(stderr, "Cannot write the sound's events to %s\n", path);
-				exit(3);
-			}
-			atexit(close_log);
-		}
+		fprintf(stderr, "Cannot write the sound's events to %s\n", path);
+		exit(3);
 	}
-	return events_log.file;
+	atexit(close_log);
 }
 
 void sound_log_event(const char *name, const unsigned *values, size_t count)
 {
-	FILE *const file = log_file();
+	FILE *const file = events_log.file;
 
 	if (!file)
 		return;
-	fprintf(file, "%llu %lu %llu %s", (unsigned long long)s32_board.frame, events_log.ticks,
+	fprintf(file, "%llu %lu %llu %s", (unsigned long long)game_clock_frame(), events_log.ticks,
 		(unsigned long long)sound_log_time(), name);
 	for (size_t index = 1; index < count; index++)
 		fprintf(file, " %X", values[index]);

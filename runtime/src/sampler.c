@@ -352,7 +352,7 @@ void sampler_render(int16_t *samples, size_t count)
 
 		sampled_mix(pcm);
 		synth_mix(fm);
-		/* the board's mix: the sampled voices (10 bits at the top of 16) at 0.40, the synthesizer at 0.30 */
+		/* the cabinet's mix: the sampled voices (10 bits at the top of 16) at 0.40, the synthesizer at 0.30 */
 		for (int side = 0; side < 2; side++)
 			samples[index * 2 + side] = (int16_t)clamp16(((clamp16(pcm[side]) & ~0x3F) * 2 / 5) + fm[side] * 3 / 10);
 	}

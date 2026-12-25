@@ -1,6 +1,6 @@
 /**
  *    Name:        video_draw.c
- *    Description: the native video's pixels (s32/video.h, in place of video.c): the lists of a frame (video/frame.h)
+ *    Description: the picture's pixels (video/picture.h): the lists of a frame (video/frame.h)
  *                 drawn from the native state (video/native.h) and the assets' tiles and sprites
  *    Version:     0.1.0
  *    Created:     22-12-2026
@@ -8,21 +8,21 @@
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    Behavior as runtime/src/video.c, which follows MAME's sega/segas32_v.cpp (Aaron Giles) pixel for pixel.
+ *    Behavior as MAME's sega/segas32_v.cpp (Aaron Giles), pixel for pixel.
  *    MAME's terms are in tools/reference/mame/LICENSE. Every layer draws a palette offset per pixel (0 is
  *    transparent) into a buffer of its own; the sprites were drawn before, into the hidden one of two buffers,
  *    when the list was sent; the mixer takes, pixel by pixel, the topmost layer that is not transparent.
  */
-#include "s32/video.h"
+#include "video/picture.h"
 
-#include "s32/machine.h"
+#include "game/port.h"
 #include "video/frame.h"
 #include "video/native.h"
 
 #include <string.h>
 
-#define WIDTH   S32_VIDEO_MAX_WIDTH
-#define HEIGHT  S32_VIDEO_HEIGHT
+#define WIDTH   PICTURE_MAX_WIDTH
+#define HEIGHT  PICTURE_HEIGHT
 
 /* What a layer drew: a palette offset per pixel, and the rows where everything is transparent */
 typedef struct layer
@@ -52,8 +52,8 @@ static struct
 
 static const uint16_t transparent_row[WIDTH] = { 0 };
 
-s32_tile_observer s32_video_tile_observer = NULL;
-s32_sprite_observer s32_video_sprite_observer = NULL;
+picture_tile_observer_function picture_tile_observer = NULL;
+picture_sprite_observer_function picture_sprite_observer = NULL;
 
 static bool bit(uint32_t value, int number)
 {
@@ -167,7 +167,7 @@ static uint16_t scrolled_pixel(const void *source, int x)
 	return page_pixel(row->pages[(column >> 9) & 1], row->bank, row->line, column & 0x1ff);
 }
 
-/* Every cell of the pages a plane shows, to s32_video_tile_observer */
+/* Every cell of the pages a plane shows, to picture_tile_observer */
 static void observe_tilemap(int number, const struct video_plane_list *plane)
 {
 	for (int index = 0; index < 4; index++)
@@ -182,7 +182,7 @@ static void observe_tilemap(int number, const struct video_plane_list *plane)
 		{
 			const uint16_t word = video_tile_memory_word((uint32_t)plane->pages[index] << 9 | cell);
 
-			s32_video_tile_observer(number, (uint32_t)plane->bank << 13 | (word & 0x1fff), (word >> 4) & 0x1ff);
+			picture_tile_observer(number, (uint32_t)plane->bank << 13 | (word & 0x1fff), (word >> 4) & 0x1ff);
 		}
 	}
 }
@@ -216,7 +216,7 @@ static void draw_plane(int number, const struct video_plane_list *plane)
 		draw_row(&video.layers[VIDEO_MIX_PLANE_0 + number], y, &plane->runs, number < 2 ? zoomed_pixel : scrolled_pixel,
 			&row);
 	}
-	if (s32_video_tile_observer != NULL)
+	if (picture_tile_observer != NULL)
 		observe_tilemap(number, plane);
 }
 
@@ -355,7 +355,7 @@ static void draw_sprite(const struct video_sprite_draw *sprite, void *context)
 	int y_accumulator = 0;
 
 	(void)context;
-	if (s32_video_sprite_observer != NULL && !sprite->from_ram)
+	if (picture_sprite_observer != NULL && !sprite->from_ram)
 	{
 		/* the pixel each pen puts in the buffer, as put_sprite_pixel works it out */
 		uint16_t pixels[256];
@@ -364,7 +364,7 @@ static void draw_sprite(const struct video_sprite_draw *sprite, void *context)
 		for (int pen = 0; pen < pens; pen++)
 			pixels[pen] = (uint16_t)(!sprite->indirect ? (sprite->color | pen)
 				: (sprite->bits8 ? sprite->table[pen >> 4] | (pen & 0x0f) : sprite->table[pen]));
-		s32_video_sprite_observer(sprite->bank << 20 | (address & 0xfffff), sprite->source_width,
+		picture_sprite_observer(sprite->bank << 20 | (address & 0xfffff), sprite->source_width,
 			sprite->source_height, sprite->bits8, sprite->end_pen == 0, pixels);
 	}
 	if (!sprite->visible)
@@ -381,20 +381,15 @@ static void draw_sprite(const struct video_sprite_draw *sprite, void *context)
 	}
 }
 
-void s32_video_sprites(bool erase, bool draw)
+void picture_sprites(void)
 {
-	if (erase)
-	{
-		uint16_t *shown = &video.sprites[video.shown_sprites][0][0];
+	uint16_t *shown = &video.sprites[video.shown_sprites][0][0];
 
-		for (size_t index = 0; index < (size_t)HEIGHT * WIDTH; index++)
-			shown[index] = 0xffff;
-	}
-	if (draw)
-	{
-		video.shown_sprites ^= 1;
-		video_sprite_list_draws(s32_board.sprite_control_latched, video.sprite_banks, draw_sprite, NULL);
-	}
+	for (size_t index = 0; index < (size_t)HEIGHT * WIDTH; index++)
+		shown[index] = 0xffff;
+	video.shown_sprites ^= 1;
+	video_state.sprites_shown = video_state.settings.sprites;
+	video_sprite_list_draws(video.sprite_banks, draw_sprite, NULL);
 }
 
 /* ---- the mixer ---- */
@@ -430,7 +425,7 @@ static uint16_t palette_color(const struct video_mix_layer *entry, int pixel)
 	return video_state.colour[(entry->palette_base + ((pixel >> entry->shift) & 0xfff0) + (pixel & 0x0f)) & 0x3fff];
 }
 
-uint16_t s32_video_tile_pen_color(int tilemap, uint16_t color, int pen)
+uint16_t picture_tile_pen_color(int tilemap, uint16_t color, int pen)
 {
 	const struct video_mixing *setting = &video_state.mixer.layer[VIDEO_MIX_PLANE_0 + tilemap];
 	struct video_mix_layer layer;
@@ -440,14 +435,14 @@ uint16_t s32_video_tile_pen_color(int tilemap, uint16_t color, int pen)
 	return palette_color(&layer, ((color & 0x1ff) << 4 | (pen & 0x0f)) & 0x1fff);
 }
 
-uint16_t s32_video_sprite_pixel_color(uint16_t pixel)
+uint16_t picture_sprite_pixel_color(uint16_t pixel)
 {
 	/* (the group's place in the pixel and its settings, as video_frame_list picks them) */
 	struct video_mix_list *mix = &video.list.mix;
 	const struct video_mix_layer *entry;
 	int group;
 
-	video_frame_list(&video.list, video_state.settings.external_bank, s32_board.sprite_control_latched[2]);
+	video_frame_list(&video.list);
 	group = (pixel >> mix->group_shift) & mix->group_mask;
 	entry = mix->orders[group];
 	while (entry->index != VIDEO_MIX_SPRITES)
@@ -519,24 +514,23 @@ static void mix_frame(const struct video_frame *frame)
 
 /* ---- the frame ---- */
 
-void s32_video_draw_frame(void)
+void picture_draw_frame(void)
 {
 	struct video_frame *frame = &video.list;
 
 	video.width = video_state.settings.wide ? 416 : 320;
-	/* the I/O chip's CNT1 output turns the display on */
 	if (!video_state.settings.display_on)
 	{
 		for (int y = 0; y < HEIGHT; y++)
 			memset(video.frame[y], 0, (size_t)video.width * sizeof(video.frame[y][0]));
 		return;
 	}
-	video_frame_list(frame, video_state.settings.external_bank, s32_board.sprite_control_latched[2]);
+	video_frame_list(frame);
 	draw_layers(frame);
 	mix_frame(frame);
 }
 
-void s32_video_init(const uint8_t *tiles, size_t tiles_size, const uint8_t *sprites, size_t sprites_size)
+void picture_init(const uint8_t *tiles, size_t tiles_size, const uint8_t *sprites, size_t sprites_size)
 {
 	memset(&video, 0, sizeof(video));
 	video.tiles = tiles;
@@ -545,18 +539,18 @@ void s32_video_init(const uint8_t *tiles, size_t tiles_size, const uint8_t *spri
 	video.sprite_rom_words = (uint32_t)(sprites_size / 4);
 	video.sprite_banks = video.sprite_rom_words >> 20;
 	video.width = 320;
-	s32_board.sprites_due = s32_video_sprites;
-	s32_board.frame_shown = s32_video_draw_frame;
+	game_hooks.sprites_due = picture_sprites;
+	game_hooks.frame_shown = picture_draw_frame;
 }
 
-const uint32_t *s32_video_frame(int *width)
+const uint32_t *picture_frame(int *width)
 {
 	if (width)
 		*width = video.width;
 	return &video.frame[0][0];
 }
 
-uint64_t s32_video_frame_hash(void)
+uint64_t picture_frame_hash(void)
 {
 	uint64_t hash = 0xcbf29ce484222325ull;
 

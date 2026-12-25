@@ -3,491 +3,130 @@
  *    Description: the test mode's RAM tests of the board's chips (work, video, sprite, palette and sound RAM): they test the board
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    22-12-2026
+ *    Modified:    23-12-2026
  *    Author:      Sebastian Toyos
  *
- *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
- *    tools/decompile.py, with the names of symbols.txt.
+ *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
  */
 #include "game.h"
 
-/* Saves work RAM 0x200000-0x20FFFF in video RAM, fills it with ram_test_patterns and checks it
-   (test_work_ram_verify, which copies it back). */
+/* A RAM test takes a run of RAM_TEST_RUN values from one of ram_test_patterns, then from the next: 4, 3, 2,
+   1 and over again. */
+#define RAM_TEST_RUN 249u
+
+/* the pattern of the value 'at' values into a test */
+static const void *test_pattern(uint32_t at)
+{
+	return data_link(ram_test_patterns[4u - at / RAM_TEST_RUN % 4u]);
+}
+
+static uint8_t test_pattern_byte(uint32_t at)
+{
+	return program_byte_at((const uint8_t *)test_pattern(at) + at % RAM_TEST_RUN);
+}
+
+static uint16_t test_pattern_color(uint32_t at)
+{
+	return ((const uint16_t *)test_pattern(at))[at % RAM_TEST_RUN];
+}
+
+/* the colours of a palette half the test reaches: 8 times round the four patterns */
+#define PALETTE_TEST_COLOURS (8u * 4u * RAM_TEST_RUN)
+
+/* what stands for the RAM under test: there is no board to test, and what the game has in memory is left alone */
+static uint16_t tested_ram[0x10000];
+
+static void fill_ram_with_patterns(uint32_t length)
+{
+	uint8_t *ram = (uint8_t *)tested_ram;
+
+	for (uint32_t at = 0; at < length; at++)
+		ram[at] = test_pattern_byte(at);
+}
+
+/* A palette half: a wrong low byte sets low_error in memory_test_errors, a wrong high byte high_error. */
+static void test_palette_half(uint32_t low_error, uint32_t high_error)
+{
+	for (uint32_t at = 0; at < PALETTE_TEST_COLOURS; at++)
+		tested_ram[at] = test_pattern_color(at);
+	for (uint32_t at = 0; at < PALETTE_TEST_COLOURS; at++)
+	{
+		const uint16_t difference = tested_ram[at] ^ test_pattern_color(at);
+
+		if ((difference & 0x00FFu) != 0u)
+			game->memory_test_errors |= low_error;
+		if ((difference & 0xFF00u) != 0u)
+			game->memory_test_errors |= high_error;
+	}
+}
+
+/* Any RAM but the palette: each wrong byte sets even_error in memory_test_errors at an even place and odd_error at an
+   odd one. */
+static void test_ram(uint32_t length, uint32_t even_error, uint32_t odd_error)
+{
+	const uint8_t *ram = (const uint8_t *)tested_ram;
+
+	fill_ram_with_patterns(length);
+	for (uint32_t at = 0; at < length; at++)
+		if (ram[at] != test_pattern_byte(at))
+			game->memory_test_errors |= (at & 1u) == 0u ? even_error : odd_error;
+}
+
+/* Video or sprite RAM, a nibble at a time: the errors' bits are 4 in a row from low_even_error down (low and high
+   nibble of an even address, then of any address). */
+static void test_picture_ram(uint32_t length, uint32_t low_even_error)
+{
+	const uint8_t *ram = (const uint8_t *)tested_ram;
+
+	fill_ram_with_patterns(length);
+	for (uint32_t at = 0; at < length; at++)
+	{
+		const uint8_t difference = ram[at] ^ test_pattern_byte(at);
+
+		if (difference == 0u)
+			continue;
+		if ((at & 1u) == 0u)
+		{
+			if ((difference & 0x0Fu) != 0u)
+				game->memory_test_errors |= low_even_error;
+			if ((difference & 0xF0u) != 0u)
+				game->memory_test_errors |= low_even_error >> 1;
+		}
+		if ((difference & 0x0Fu) != 0u)
+			game->memory_test_errors |= low_even_error >> 2;
+		if ((difference & 0xF0u) != 0u)
+			game->memory_test_errors |= low_even_error >> 3;
+	}
+}
+
+/* Work RAM: bit 0x20 of memory_test_errors for a wrong byte at an even address, 0x40 at an odd one. */
 void test_work_ram(void)
 {
-	world_ram_begin();
-	uint32_t bytes_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint8_t *pattern = NULL;
-
-	move_bytes(VIDEO_RAM, WORK_RAM, 0x10000u);
-	ram_cursor = WORK_RAM;
-	passes_left = 0x42u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			bytes_left = 0xF9u;
-			do
-			{
-				mem_write8(ram_cursor, program_byte_at(&(pattern[0])));
-				pattern++;
-				ram_cursor++;
-				if ((int32_t)ram_cursor >= 0x210000)
-				{
-					test_work_ram_verify();
-					world_ram_end();
-					return;
-				}
-				bytes_left--;
-			} while (bytes_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	test_work_ram_verify();
-	world_ram_end();
+	test_ram(0x10000u, 0x20u, 0x40u);
 }
 
-/* Compares work RAM with the patterns test_work_ram wrote: a wrong byte sets 0x20 (even address) or 0x40
-   (odd) in memory_test_video_word, the saved copy of memory_test_errors, so the bits land in
-   memory_test_errors when work RAM is then copied back from video RAM. */
-void test_work_ram_verify(void)
-{
-	world_ram_begin();
-	uint32_t bytes_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint8_t *pattern = NULL;
-	uint8_t expected = 0, actual = 0;
-
-	ram_cursor = WORK_RAM;
-	passes_left = 0x42u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			bytes_left = 0xF9u;
-			do
-			{
-				expected = program_byte_at(&(pattern[0]));
-				actual = mem_read8(ram_cursor);
-				pattern++;
-				ram_cursor++;
-				if (actual != expected)
-				{
-					if ((ram_cursor & 1u) != 0u)
-						io_write32(memory_test_video_word, io_read32(memory_test_video_word) | 0x20u);
-					else
-						io_write32(memory_test_video_word, io_read32(memory_test_video_word) | 0x40u);
-				}
-				if ((int32_t)ram_cursor >= 0x210000)
-				{
-					move_bytes(WORK_RAM, VIDEO_RAM, 0x10000u);
-					world_ram_end();
-					return;
-				}
-				bytes_left--;
-			} while (bytes_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	move_bytes(WORK_RAM, VIDEO_RAM, 0x10000u);
-	world_ram_end();
-}
-
-/* Fills video RAM 0x300000-0x31FFFF with ram_test_patterns, then test_video_ram_verify. */
+/* Video RAM: bits 0x10000 (low nibble) and 0x8000 (high) at an even address, 0x4000 and 0x2000 at any. */
 void test_video_ram(void)
 {
-	uint32_t bytes_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint8_t *pattern = NULL;
-
-	ram_cursor = VIDEO_RAM;
-	passes_left = 0x84u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			bytes_left = 0xF9u;
-			do
-			{
-				mem_write8(ram_cursor, program_byte_at(&(pattern[0])));
-				ram_cursor++;
-				pattern++;
-				if ((int32_t)ram_cursor >= 0x320000)
-				{
-					test_video_ram_verify();
-					return;
-				}
-				bytes_left--;
-			} while (bytes_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	test_video_ram_verify();
+	test_picture_ram(0x20000u, 0x10000u);
 }
 
-/* Compares video RAM 0x300000-0x31FFFF with the patterns: a wrong byte at an even address sets
-   memory_test_errors 0x10000 (low nibble) or 0x8000 (high nibble), and any wrong byte, even ones too,
-   sets 0x4000 or 0x2000. */
-void test_video_ram_verify(void)
-{
-	uint32_t bytes_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint8_t *pattern = NULL;
-	uint8_t expected = 0, actual = 0;
-
-	ram_cursor = VIDEO_RAM;
-	passes_left = 0x84u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			bytes_left = 0xF9u;
-			do
-			{
-				expected = program_byte_at(&(pattern[0]));
-				actual = mem_read8(ram_cursor);
-				ram_cursor++;
-				pattern++;
-				if (actual != expected)
-				{
-					if ((ram_cursor & 1u) != 0u)
-					{
-						if ((mem_read8(ram_cursor - 1u) & 0xFu) != (program_byte_at(&(pattern[-1])) & 0xFu))
-							game->memory_test_errors |= 0x10000u;
-						if ((mem_read8(ram_cursor - 1u) & ~0xFu) != (program_byte_at(&(pattern[-1])) & ~0xFu))
-							game->memory_test_errors |= 0x8000u;
-					}
-					if ((mem_read8(ram_cursor - 1u) & 0xFu) != (program_byte_at(&(pattern[-1])) & 0xFu))
-						game->memory_test_errors |= 0x4000u;
-					if ((mem_read8(ram_cursor - 1u) & ~0xFu) != (program_byte_at(&(pattern[-1])) & ~0xFu))
-						game->memory_test_errors |= 0x2000u;
-				}
-				if ((int32_t)ram_cursor >= 0x320000)
-					return;
-				bytes_left--;
-			} while (bytes_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-}
-
-/* Fills sprite RAM 0x400000-0x41FFFF with ram_test_patterns, then test_sprite_ram_verify. */
+/* Sprite RAM, the same way, in bits 0x1000 down to 0x200. */
 void test_sprite_ram(void)
 {
-	uint32_t bytes_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint8_t *pattern = NULL;
-
-	ram_cursor = SPRITE_RAM;
-	passes_left = 0x84u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			bytes_left = 0xF9u;
-			do
-			{
-				mem_write8(ram_cursor, program_byte_at(&(pattern[0])));
-				ram_cursor++;
-				pattern++;
-				if ((int32_t)ram_cursor >= 0x420000)
-				{
-					test_sprite_ram_verify();
-					return;
-				}
-				bytes_left--;
-			} while (bytes_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	test_sprite_ram_verify();
+	test_picture_ram(0x20000u, 0x1000u);
 }
 
-/* Compares sprite RAM 0x400000-0x41FFFF with the patterns: a wrong byte at an even address sets
-   memory_test_errors 0x1000 (low nibble) or 0x800 (high nibble), and any wrong byte, even ones too, sets
-   0x400 or 0x200. */
-void test_sprite_ram_verify(void)
-{
-	uint32_t bytes_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint8_t *pattern = NULL;
-	uint8_t expected = 0, actual = 0;
-
-	ram_cursor = SPRITE_RAM;
-	passes_left = 0x84u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			bytes_left = 0xF9u;
-			do
-			{
-				expected = program_byte_at(&(pattern[0]));
-				actual = mem_read8(ram_cursor);
-				ram_cursor++;
-				pattern++;
-				if (actual != expected)
-				{
-					if ((ram_cursor & 1u) != 0u)
-					{
-						if ((mem_read8(ram_cursor - 1u) & 0xFu) != (program_byte_at(&(pattern[-1])) & 0xFu))
-							game->memory_test_errors |= 0x1000u;
-						if ((mem_read8(ram_cursor - 1u) & ~0xFu) != (program_byte_at(&(pattern[-1])) & ~0xFu))
-							game->memory_test_errors |= 0x800u;
-					}
-					if ((mem_read8(ram_cursor - 1u) & 0xFu) != (program_byte_at(&(pattern[-1])) & 0xFu))
-						game->memory_test_errors |= 0x400u;
-					if ((mem_read8(ram_cursor - 1u) & ~0xFu) != (program_byte_at(&(pattern[-1])) & ~0xFu))
-						game->memory_test_errors |= 0x200u;
-				}
-				if ((int32_t)ram_cursor >= 0x420000)
-					return;
-				bytes_left--;
-			} while (bytes_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-}
-
-/* Fills palette RAM from 0x600000 with ram_test_patterns, then test_palette_ram_verify_first_half. The 8
-   passes of 4 * 0xF9 words end at 0x603E40, so its exit at 0x604000 is never taken and 0x603E40-0x603FFF
-   goes untested (0x607E40-0x607FFF likewise in the second half). */
+/* Palette RAM, a half at a time: bits 0x100 (low byte) and 0x80 (high) for the first, 0x40000 and 0x20000 for the
+   second. */
 void test_palette_ram(void)
 {
-	uint32_t halfwords_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint16_t *pattern = NULL;
-
-	ram_cursor = PALETTE_RAM;
-	passes_left = 8u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			halfwords_left = 0xF9u;
-			do
-			{
-				mem_write16(ram_cursor, pattern[0]);
-				ram_cursor += 2u;
-				pattern++;
-				if ((int32_t)ram_cursor >= 0x604000)
-				{
-					test_palette_ram_verify_first_half();
-					return;
-				}
-				halfwords_left--;
-			} while (halfwords_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	test_palette_ram_verify_first_half();
+	test_palette_half(0x100u, 0x80u);
+	test_palette_half(0x40000u, 0x20000u);
 }
 
-/* Compares palette RAM from 0x600000 (up to 0x603E40, as filled) with the patterns: a wrong low byte
-   sets memory_test_errors 0x100, a wrong high byte 0x80; then test_palette_ram_fill_second_half. */
-void test_palette_ram_verify_first_half(void)
-{
-	uint32_t halfwords_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint16_t *pattern = NULL;
-	uint16_t expected_first = 0, actual_first = 0;
-
-	ram_cursor = PALETTE_RAM;
-	passes_left = 8u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			halfwords_left = 0xF9u;
-			do
-			{
-				expected_first = pattern[0];
-				actual_first = mem_read16(ram_cursor);
-				ram_cursor += 2u;
-				pattern++;
-				if (actual_first != expected_first)
-				{
-					if ((mem_read16(ram_cursor - 2u) & 0xFFu) != (pattern[-1] & 0xFFu))
-						game->memory_test_errors |= 0x100u;
-					if ((mem_read16(ram_cursor - 2u) & ~0xFFu) != (pattern[-1] & ~0xFFu))
-						game->memory_test_errors |= 0x80u;
-				}
-				if ((int32_t)ram_cursor >= 0x604000)
-				{
-					test_palette_ram_fill_second_half();
-					return;
-				}
-				halfwords_left--;
-			} while (halfwords_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	test_palette_ram_fill_second_half();
-}
-
-/* Fills palette RAM from 0x604000 with the patterns (8 passes, up to 0x607E40), then
-   test_palette_ram_verify_second_half. */
-void test_palette_ram_fill_second_half(void)
-{
-	uint32_t halfwords_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint16_t *pattern = NULL;
-
-	ram_cursor = PALETTE_RAM + 0x4000u;
-	passes_left = 8u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			halfwords_left = 0xF9u;
-			do
-			{
-				mem_write16(ram_cursor, pattern[0]);
-				ram_cursor += 2u;
-				pattern++;
-				if ((int32_t)ram_cursor >= 0x608000)
-				{
-					test_palette_ram_verify_second_half();
-					return;
-				}
-				halfwords_left--;
-			} while (halfwords_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	test_palette_ram_verify_second_half();
-}
-
-/* Compares palette RAM from 0x604000 (up to 0x607E40, as filled) with the patterns: a wrong low byte
-   sets memory_test_errors 0x40000, a wrong high byte 0x20000. */
-void test_palette_ram_verify_second_half(void)
-{
-	uint32_t halfwords_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint16_t *pattern = NULL;
-	uint16_t expected_second = 0, actual_second = 0;
-
-	ram_cursor = PALETTE_RAM + 0x4000u;
-	passes_left = 8u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			halfwords_left = 0xF9u;
-			do
-			{
-				expected_second = pattern[0];
-				actual_second = mem_read16(ram_cursor);
-				ram_cursor += 2u;
-				pattern++;
-				if (actual_second != expected_second)
-				{
-					if ((mem_read16(ram_cursor - 2u) & 0xFFu) != (pattern[-1] & 0xFFu))
-						game->memory_test_errors |= 0x40000u;
-					if ((mem_read16(ram_cursor - 2u) & ~0xFFu) != (pattern[-1] & ~0xFFu))
-						game->memory_test_errors |= 0x20000u;
-				}
-				if ((int32_t)ram_cursor >= 0x608000)
-					return;
-				halfwords_left--;
-			} while (halfwords_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-}
-
-/* Saves sound RAM 0x700000-0x701FFF in video RAM and fills it with ram_test_patterns, then
-   test_sound_ram_verify. */
+/* Sound RAM: bit 0x10 for any wrong byte. */
 void test_sound_ram(void)
 {
-	uint32_t bytes_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint8_t *pattern = NULL;
-
-	move_halfwords(VIDEO_RAM, SOUND_RAM, 0x1000u);
-	ram_cursor = SOUND_RAM;
-	passes_left = 9u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			bytes_left = 0xF9u;
-			do
-			{
-				mem_write8(ram_cursor, program_byte_at(&(pattern[0])));
-				pattern++;
-				ram_cursor++;
-				if ((int32_t)ram_cursor >= 0x702000)
-				{
-					test_sound_ram_verify();
-					return;
-				}
-				bytes_left--;
-			} while (bytes_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	test_sound_ram_verify();
-}
-
-/* Compares sound RAM 0x700000-0x701FFF with the patterns (any wrong byte sets memory_test_errors 0x10),
-   then copies the saved contents back from video RAM. */
-void test_sound_ram_verify(void)
-{
-	uint32_t bytes_left = 0, passes_left = 0, pattern_index = 0, ram_cursor = 0;
-	const uint8_t *pattern = NULL;
-	uint8_t expected = 0, actual = 0;
-
-	ram_cursor = SOUND_RAM;
-	passes_left = 9u;
-	do
-	{
-		pattern_index = 4u;
-		do
-		{
-			pattern = rom_pointer(ram_test_patterns[pattern_index]);
-			bytes_left = 0xF9u;
-			do
-			{
-				expected = program_byte_at(&(pattern[0]));
-				actual = mem_read8(ram_cursor);
-				pattern++;
-				ram_cursor++;
-				if (actual != expected)
-					game->memory_test_errors |= 0x10u;
-				if ((int32_t)ram_cursor >= 0x702000)
-				{
-					move_bytes(SOUND_RAM, VIDEO_RAM, 0x2000u);
-					return;
-				}
-				bytes_left--;
-			} while (bytes_left != 0u);
-			pattern_index--;
-		} while (pattern_index != 0u);
-		passes_left--;
-	} while (passes_left != 0u);
-	move_bytes(SOUND_RAM, VIDEO_RAM, 0x2000u);
+	test_ram(0x2000u, 0x10u, 0x10u);
 }

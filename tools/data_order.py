@@ -7,14 +7,14 @@ Created:     22-12-2026
 Modified:    22-12-2026
 Author:      Sebastian Toyos
 
-The C reads the program's data in place, at the original's addresses, so on a big-endian processor each 16- and
+The C reads the program's data in place, so on a big-endian processor each 16- and
 32-bit value of the image is turned where it lies (runtime/src/data_order.c). This program says where those values
 are, from two descriptions of the data:
 
 - the assets' formats (tools/formats, data_formats.json), which write every byte of the data back: each piece is
   built from its text a second time with every multi-byte value it packs marked, so the marks say its width and
   where it starts, without any offset written by hand;
-- the layouts the decompiler writes beside the C (src/table.c: game_table_layouts, game_data_structs), which say
+- the layouts the decompiler writes (tools/data_layouts.inc: game_table_layouts, game_data_structs), which say
   what the C's types are.
 
 A piece that no format describes (16-bit words, the formats' default) takes the layout's widths where there are
@@ -43,6 +43,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "core"))
+
 
 SIZE = 0x180000                  # the data region the pieces make: the two code chips and the data chips
 FOLDER = ROOT / "assets" / "data"
@@ -81,6 +82,9 @@ HALF_SPANS = {
 }
 HALF_RECORDS = {"default_ranking": (8, 2)}   # (record size, place): struct default_ranking_record's
                                              # character_and_stages
+HALF_PLACES = {                     # the ends of three tile set scripts: the cells of their last two runs
+    "stage_03_end_script_1": (1, 5), "stage_03_end_script_2": (1,), "stage_03_end_script_3": (1, 5),
+}
 HALF_LONGS = {"eeprom_defaults": (0, 10)}    # longs the C moves and reads by halfwords (the magic, the write count)
 NOT_VALUES = {"stage_goal_exit_paths"}       # read as [stage_goals[stage]], from its start on it is stage_goals'
                                              # halfwords: its name says nothing of the bytes there
@@ -111,18 +115,13 @@ def halfword_places(name, data, kind):
     if name in HALF_SPANS:
         end = HALF_SPANS[name] or len(data)
         return range(0, min(end, len(data)) - 1, 2)
+    if name in HALF_PLACES:
+        return HALF_PLACES[name]
     if name in HALF_LONGS:
         return tuple(at + half for at in HALF_LONGS[name] for half in (0, 2))
     if name in HALF_RECORDS:
         size, place = HALF_RECORDS[name]
         return range(place, len(data) - 1, size)
-    if name.startswith("input_test_") and name.endswith("_text"):
-        # one print_text record: its cell is the first halfword of the text map (F000 on, even)
-        for at in range(len(data) - 1):
-            cell = data[at] | data[at + 1] << 8
-            if cell >= 0xF000 and not cell & 1:
-                # and the 0 position after it, where print_text_list stops
-                return (at, len(data) - 2) if data[-2:] == b"\0\0" else (at,)
     return ()
 
 
@@ -318,7 +317,7 @@ def _named(text):
 
 
 def read_layouts(path):
-    """({name: (size, [field])}, [table]) of src/table.c."""
+    """({name: (size, [field])}, [table]) of tools/data_layouts.inc."""
     text = path.read_text(encoding="utf-8")
     fields = {}
     for name, body in FIELDS.findall(text):
@@ -571,6 +570,23 @@ def packed(runs):
     return bytes(out)
 
 
+def game_places(values):
+    """The values at their places in the game's data, which is as tools/make_pack.py lays it. The pack has only the
+    pieces the game can reach: the values of the others are in no place."""
+    import make_pack    # (not before load_formats: it brings the formats in, which are read with their marks)
+    entries = make_pack.read_entries(make_pack.pack_entries(make_pack.extract_assets.load_manifest()))
+    place = make_pack.ProgramData(entries).place
+    out = {}
+    for start, width in values.items():
+        at = place(start)
+        if at is None:
+            continue
+        if place(start + width - 1) != at + width - 1:
+            raise SystemExit(f"{start:06X}: a value that is not whole in one piece of the data")
+        out[at] = width
+    return out
+
+
 def map_text(runs):
     data = packed(runs)
     lines = ["/**",
@@ -673,7 +689,7 @@ def main():
     parser.add_argument("--bytes", type=Path, help="write one byte a byte of the region: width << 4 | place, 0 unknown")
     options = parser.parse_args()
     image, pieces, marks, problems = read_assets()
-    structs, tables = read_layouts(options.src / "table.c")
+    structs, tables = read_layouts(ROOT / "tools" / "data_layouts.inc")
     walk = Walk(image, pieces, structs, marks)
     code, scalar = read_c(options.src), scalars(options.src / "ram.h")
     for table in tables:
@@ -683,8 +699,8 @@ def main():
     report(pieces, state, conflicts, values, walk, problems, options.verbose)
     if options.map:
         options.map.parent.mkdir(parents=True, exist_ok=True)
-        options.map.write_text(map_text(runs_of(values)), encoding="ascii")
-        print(f"{options.map}: written, {len(packed(runs_of(values)))} bytes of map")
+        options.map.write_text(map_text(runs_of(game_places(values))), encoding="ascii")
+        print(f"{options.map}: written, {len(packed(runs_of(game_places(values))))} bytes of map")
     if options.bytes:
         out = bytearray(SIZE)
         for at in range(SIZE):

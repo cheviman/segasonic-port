@@ -20,104 +20,47 @@
 # 204FDE is player 1's vitality, refilled every 120 frames.
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 03
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
 3500  press start1
-3620  poke 204FDE 18
-3700  poke 20E435 00
-3700  poke 20E436 A6
-3700  poke 20906B 01
-3700  poke 20F2B0 02
-3700  poke 20F2B1 02
-3700  poke 20F2B2 02
-3700  poke 20F2B3 02
-3700  poke 20E445 3C
-3700  poke 20E446 00
-3700  poke 20E44D 3C
-3700  poke 20E44E 00
-3700  poke 20E44B 04
-3700  poke 20E44C 00
-3700  poke 20E42F 19
-3700  poke 20E430 00
-3700  poke 20906C 00
-3700  poke 20906D 78
-3700  poke 20906E 00
-3700  poke 20906F 00
-3740  poke 204FDE 18
-3860  poke 204FDE 18
-3980  poke 204FDE 18
-4100  poke 204FDE 18
-4220  poke 204FDE 18
-4340  poke 204FDE 18
-4460  poke 204FDE 18
-4580  poke 204FDE 18
-4700  poke 204FDE 18
-4820  poke 204FDE 18
-4940  poke 204FDE 18
-5000  poke 20B000 80
-5000  poke 20B001 A5
-5000  poke 20B002 62
-5000  poke 20B003 FA
-5000  poke 20B004 2F
-5000  poke 20B005 0B
-5000  poke 20B006 0A
-5000  poke 20B007 00
-5000  poke 20B008 E5
-5000  poke 20B009 57
-5000  poke 20B00A 08
-5000  poke 20B00B 00
-5000  poke 20B00C FF
-5000  poke 20B00D FF
-5001  poke 20F0DA 00
-5001  poke 20F0DB B0
-5001  poke 20F0DC 20
-5001  poke 20F0DD 00
-5060  poke 204FDE 18
-5180  poke 204FDE 18
-5300  poke 20906C 02
-5300  poke 20E410 00
-5300  poke 20E411 00
-5300  poke 20E412 01
-5300  poke 20E413 00
-5300  poke 20F2B0 00
-5300  poke 20F2B1 02
-5300  poke 20F2B2 02
-5300  poke 20F2B3 02
-5300  poke 20E445 05
-5300  poke 20E446 00
-5300  poke 20E44D 05
-5300  poke 20E44E 00
-5300  poke 20E44B 04
-5300  poke 20E44C 00
-5300  poke 20E42F 19
-5300  poke 20E430 00
-5300  poke 204FDE 18
-5420  poke 204FDE 18
-5450  poke 20E5E3 FF
-5540  poke 204FDE 18
-5660  poke 204FDE 18
-5780  poke 204FDE 18
-5900  poke 204FDE 18
-6020  poke 204FDE 18
-6120  poke 203746 00
-6120  poke 203730 1D
-6120  poke 203731 00
-6121  poke 203746 01
-6121  poke 203734 10
-6121  poke 203735 00
-6140  poke 204FDE 18
-6200  poke 203746 04
-6260  poke 204FDE 18
-6380  poke 204FDE 18
-6500  poke 204FDE 18
-6620  poke 204FDE 18
-6740  poke 204FDE 18
-6860  poke 204FDE 18
-6960  poke 2036A6 0B
-6980  poke 204FDE 18
-7100  poke 204FDE 18
-7220  poke 204FDE 18
-7340  poke 204FDE 18
-7460  poke 204FDE 18
+3620  set objects[127].health = 0x18
+3700  set stage_03_end_started = 0x1
++0    set trackball_1_quadrants = 0x1
++0    set stage_03_end_timer = 0x78
++0    set trackball_3_quadrants = 0x78
++0    set scroll_speed = 0x19
++0    set scroll_position = 0xA600
++0    set scroll_mode_timer = 0x3C
++0    set scroll_mode = 0x4
++0    set scroll_mode_duration = 0x3C
++0    set ground_layer_pages[0] = 0x0202
++0    set ground_layer_pages[1] = 0x0202
+3860  set objects[127].health = 0x18
+5000  made B000 A580
++0    made B002 FA62
++0    made B004 0B2F
++0    made B006 000A
++0    set made[B008] = scenery_sprite_start()
++0    made B00C FFFF
+5001  set handler_spawn_cursor = made_up+0xB000
+5300  set stage_03_end_step = 0x2
++0    set trackball_2_quadrants = 0x2
++0    set camera_y = 0x10000
++0    set scroll_speed = 0x19
++0    set scroll_mode_timer = 0x5
++0    set scroll_mode = 0x4
++0    set scroll_mode_duration = 0x5
++0    set ground_layer_pages[0] = 0x0200
++0    set ground_layer_pages[1] = 0x0202
+5450  set goal_unlocked = 0xFF
+6120  set objects[88].flags_low_byte = 0x1D
++0    set objects[88].flags = 0x1D
++0    set objects[88].animation_frame = 0x0
++0    set objects[88].map_screen.timer = 0x1D
+6121  set objects[88].bridge_plank_height = 0x10
++0    set objects[88].slip_piece_wait = 0x10
++0    set objects[88].speed_x = 0x10
++0    set objects[88].animation_frame = 0x1
++0    set objects[88].map_screen.base_y = 0x10
+6200  set objects[88].animation_frame = 0x4
+6960  set objects[87].animation_frame = 0xB
 7500  end

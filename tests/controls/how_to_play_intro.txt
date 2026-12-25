@@ -10,12 +10,12 @@
 1800  press coin1
 1810  press coin1
 1920  press start1
-2555  poke 20EA10 00
-2556  poke 20EA10 FC
-2700  poke 20F06E 06
-2701  poke 20F06E 07
-3900  poke 20E590 00
+2555  set free_piece_count = 0x0
+2556  set free_piece_count = 0xFC
+2700  set stage = 0x6
+2701  set stage = 0x7
+3900  set player_statuses[0] = 0x0
 3960  press start1
-4740  poke 20F06E 06
-4741  poke 20F06E 07
+4740  set stage = 0x6
+4741  set stage = 0x7
 5100  end

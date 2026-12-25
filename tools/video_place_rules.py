@@ -23,7 +23,35 @@ BITMAP = frozenset(("draw_line", "fill_span_8bpp", "draw_vertical_span_8bpp", "d
                     "draw_line_shallow_odd_pixel", "draw_line_shallow_set_high_nibble", "fill_span_4bpp",
                     "draw_vertical_span_4bpp_here", "fill_rect_unclipped",
                     # (and the font's expanders, whose characters are bytes of the tile memory)
-                    "expand_font", "expand_font_2bpp", "expand_font_2bpp_transparent"))
+                    "expand_font", "expand_font_2bpp", "expand_font_2bpp_transparent",
+                    # (and the rest of bitmap.c's that reach pixels by themselves, with no caller or not)
+                    "draw_pixel", "read_pixel", "draw_dotted_line_8bpp", "draw_rect_sides_8bpp",
+                    "draw_rect_top_bottom_8bpp", "rotate_bitmap_for_monitor_flip",
+                    # (shapes.c, which has no caller either: every mem_ of these is a pixel; its other functions'
+                    # are of work RAM's lists)
+                    "fill_span_list", "plot_circle_point_4bpp", "plot_circle_point_8bpp", "flood_fill",
+                    "flood_fill_span", "flood_fill_span_left_pair", "flood_fill_span_left_pixel",
+                    "flood_fill_span_scan_right", "flood_fill_span_right_pair", "flood_fill_span_right_pixel",
+                    "flood_fill_span_fill_run", "flood_fill_scan_row", "flood_fill_scan_row_skip_parent",
+                    "flood_fill_skip_parent_right", "fill_span_at_point", "fill_span_at_point_left_byte",
+                    "fill_span_at_point_scan_right", "fill_span_at_point_right_byte", "fill_span_at_point_fill_run"))
+
+# the picture unpacker's marks of the pixels written, a bit a pixel in the sprite memory: the layer's, by the byte
+# of the marks ("done_bits" starts at 0); and its pixels, at 'bitmap'. Its other mem_ calls are of work RAM
+MARKS = {
+    "init_picture_unpacker": (
+        (r"\*p_done_bits = SPRITE_RAM \+ 0x100u;", "*p_done_bits = 0u;"),
+        (r"set_halfwords\(SPRITE_RAM \+ 0x100u, 0x1C00u, fill_value\);", "video_picture_marks_clear(fill_value);"),
+    ),
+    "unpack_picture_pixels": (
+        (r"mem_write32\((\w+), \(mem_read32\(\1\) & ~shl32\(1u, (\(int\)\(\w+ & 7u\))\)\) \| shl32\(1u, \2\)\);",
+         r"video_picture_mark(\1, \2);"),
+        (r"mem_read32\(done_bits \+ \(offset >> 3\)\)", "video_picture_marks(done_bits + (offset >> 3))"),
+        (r"\bmem_(read|write)8\((bitmap \+ )", r"video_bitmap_\g<1>8(\2"),
+    ),
+    # (the turned screen's two ends: the bitmap's first pixel)
+    "rotate_bitmap_for_monitor_flip": ((r"top_cursor = VIDEO_RAM;", "top_cursor = video_bitmap_pixel(0u, 0u);"),),
+}
 
 # a call whose first argument is a place, and the kind of place
 CALLS = {"video_text_word": "text", "video_text_words": "text", "video_tile_word": "cell",
@@ -254,6 +282,8 @@ def rewrite(function, text):
                 if statement == f"case {old}:" and len(indent) == 4:
                     statement = f"case {new}:"
             statement = statement.replace("sprite_flags &= 0xF0u;", "sprite_flags &= VIDEO_SPRITE_PART_FLAGS;")
+        for pattern, replacement in MARKS.get(function, ()):
+            statement = re.sub(pattern, replacement, statement)
         if function in BITMAP:
             statement = re.sub(r"\bmem_(read|write)(8|16|32)\(", r"video_bitmap_\1\2(", statement)
         if function.startswith("get_bitmap_address"):

@@ -11,9 +11,8 @@
 +20   press coin1
 +60   press start1
 +300  roll 1 8 0
-4000  poke 20853A E8
-+0    poke 20853B 03
-+0    poke 204FDE 00
+4000  set objects[127].health = 0x0
++0    set players[0].rings = 0x3E8
 4300  roll 1 0 0
 # Name entry (player state 2E): the trackball's Y picks a letter, X moves along the name, button 1
 # takes the letter
@@ -35,65 +34,40 @@
 +30   press start2
 +300  roll 1 8 0
 +0    roll 2 0 8
-8500  poke 204FDE 00
-+0    poke 204F3E 00
+8500  set objects[126].health = 0x0
++0    set objects[127].health = 0x0
 # Game 3, from the attract demo: one player, a credit kept for the CONTINUE screen
 11700 press coin1
 +20   press coin1
 +60   press start1
 +300  roll 1 8 0
-13900 poke 204FDE 00
+13900 set objects[127].health = 0x0
 # The CONTINUE screen (game mode E: a countdown from 9) is no longer entered by the game: poked in while
 # GAME OVER shows. Button 1 hurries the countdown; start with a credit continues in the same stage.
-14940 poke 20E5AE 00
-+0    poke 20E5AF 09
-+0    poke 20F061 0E
+14940 set game_mode_timer = 0x900
++0    set game_mode = 0xE
 +100  press button1
 +100  press start1
 # The game goes on (stage 5, then 8); player 1 loses again in stage 8
-19250 poke 204FDE 00
+19250 set objects[127].health = 0x0
 # Game 4: free play (what the coin setting 7612 = 1 would give): starts need no credit
-22100 poke 20F401 01
+22100 set free_play = 0x1
 22200 press start1
 +30   press start2
 +300  roll 1 8 0
 +0    roll 2 -8 0
-24300 poke 204FDE 00
+24300 set objects[127].health = 0x0
 # Player 2's vitality kept full while player 1 is out (game 4)
-24200  poke 204F3E 18
-24260  poke 204F3E 18
-24320  poke 204F3E 18
-24380  poke 204F3E 18
-24440  poke 204F3E 18
-24500  poke 204F3E 18
-24560  poke 204F3E 18
-24620  poke 204F3E 18
-24680  poke 204F3E 18
-24740  poke 204F3E 18
-24800  poke 204F3E 18
-24860  poke 204F3E 18
-24920  poke 204F3E 18
-24980  poke 204F3E 18
-25040  poke 204F3E 18
-25100  poke 204F3E 18
-25160  poke 204F3E 18
-25220  poke 204F3E 18
-25280  poke 204F3E 18
-25340  poke 204F3E 18
-25400  poke 204F3E 18
-25460  poke 204F3E 18
-25520  poke 204F3E 18
-25580  poke 204F3E 18
+24200 set objects[126].health = 0x18
 # Player 1 joins again without a credit, while player 2 is kept alive
 25450 press start1
 +300  roll 1 -8 0
-25700 poke 204F3E 00
+25700 set objects[126].health = 0x0
 # Stage 8: player 1 alone, loses
-27620 poke 204FDE 00
+27620 set objects[127].health = 0x0
 # GAME OVER: the CONTINUE screen again, left to count down to GAME OVER
-28400 poke 20E5AE 00
-+0    poke 20E5AF 02
-+0    poke 20F061 0E
+28400 set game_mode_timer = 0x200
++0    set game_mode = 0xE
 # GAME OVER with free play: start begins a new game without a credit
 28560 press start1
 # Test mode in the middle of game 5: BOOKKEEPING counts the games (average and shortest game times)
@@ -105,10 +79,10 @@
 +10   press service
 +10   press service
 +10   press service
-+10   press service                 # cursor 7 BOOKKEEPING
++10   press service                             # cursor 7 BOOKKEEPING
 +10   press test
 +60   press test
-+20   press service                 # cursor 8
-+10   press service                 # cursor 10 EXIT
++20   press service                             # cursor 8
++10   press service                             # cursor 10 EXIT
 +10   press test
 +600  end

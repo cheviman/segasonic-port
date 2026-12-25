@@ -3,949 +3,755 @@
  *    Description: stage 9's objects, the ice: the handle rod between two posts, the spear traps, the ice cube launcher, the padded wall, the snow mound, the ice blocks and the moving ice platform, the crumbling ice floor, the icicles
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    22-12-2026
+ *    Modified:    23-12-2026
  *    Author:      Sebastian Toyos
  *
- *    SegaSonic The Hedgehog (arcade, Sega System 32): the game's V60 program decompiled into C by
- *    tools/decompile.py, with the names of symbols.txt.
+ *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
  */
 #include "game.h"
 
-/* The rod's pivot (0x73B8) raised 0x12 per handle and handle_count handles (handle_rod_handle_init) 0x12
-   apart. The first becomes the near post (handle_rod_post_init) a rod's length away along angle 0x300,
-   the second the grip (kind 0x1A, spawn_arg_2 = the pivot's x); one more object is the far post. */
+/* a handle sits this far from the one before it */
+#define HANDLE_SPACING 18u
+/* handle_rod.end_position once the rod is being removed */
+#define ROD_REMOVED 0xFFFFu
+
+/* The first handle becomes the near post, a rod's length from the pivot; one more object is the far post. */
+static void handle_rod_add_posts(void)
+{
+	uint32_t length = 0;
+	int32_t offset_x = 0;
+	struct object *far_post = NULL, *second = NULL;
+
+	current_object = object_cursor->child;
+	object_cursor->child = NULL;
+	object_cursor->handle_rod.angle = 768u;
+	second = current_object->child;
+	current_object->child = NULL;
+	current_object->sprite_frame = 0x74C8u;
+	current_object->sprite_palette = 0x1060u;
+	current_object->projected_x = second->projected_x;
+	current_object->projected_y = second->projected_y;
+	current_object->projected_x -= 17u;
+	current_object->projected_y_int += 3u;
+	current_object->z = object_cursor->z;
+	current_object->handler = handle_rod_post_init;
+	current_object->sprite_scale = 0x100;
+	length = current_object->handle_rod_handle.index * HANDLE_SPACING;
+	offset_x = sine_of_300 * 4u * length;
+	current_object->projected_x += offset_x >> 16;
+	current_object->projected_y -= offset_x >> 1;
+	current_object->z += cosine_of_300 * 4u * length;
+	game->spawn_count = 1u;
+	spawn_objects(&far_post);
+	copy_position_to(far_post);
+	far_post->projected_x -= 18u;
+	far_post->projected_y_int -= 6u;
+	far_post->handle_rod_handle.fallen = 1u;
+	far_post->handler = handle_rod_post_init;
+}
+
+/* The pivot of a handle rod and its handles, each higher than the one before: the first becomes the near
+   post, the second is the grip a player holds. Then the two posts. */
 void handle_rod_init(void)
 {
 	uint16_t angle_offset = 0, angle_step = 0;
-	uint32_t block = 0, count_or_spawned = 0, ignored = 0, rod_dx = 0, rod_dz = 0, rod_length = 0;
-	struct object *grip_handle = NULL, *object = NULL, *object_2 = NULL;
+	uint32_t index = 0;
+	struct object *first = NULL, *grip_handle = NULL;
 
-	current_object->sprite_scale = 0x100u;
+	current_object->sprite_scale = 0x100;
 	current_object->sprite_frame = 0x73B8u;
 	current_object->sprite_palette = 0x9170u;
-	current_object->handle_rod.angle = 0x322u;
+	current_object->handle_rod.angle = 802u;
 	current_object->handle_rod.swing_accel = 0x60;
-	count_or_spawned = current_object->handle_rod.handle_count;
-	game->spawn_count = count_or_spawned;
-	count_or_spawned = (uint16_t)(count_or_spawned * 0x12u);
-	current_object->z_int -= count_or_spawned;
-	spawn_objects(FUNCTION_SPAWNED_BY_handle_rod_init, &count_or_spawned, &object_2, &block);
-	if ((uint8_t)count_or_spawned == 0u)
+	game->spawn_count = current_object->handle_count;
+	current_object->z_int -= current_object->handle_count * HANDLE_SPACING;
+	if (!spawn_objects(&first))
 		return;
-	object_set_child(current_object, object_2);
-	object_set_parent(current_object, object_2);
-	grip_handle = object_child(object_2);
-	object_set_handler(current_object, FUNCTION_handle_rod_wait);
-	count_or_spawned = (count_or_spawned & ~0xFFFFu) | current_object->handle_rod.handle_count;
-	angle_step = divide_s16(0x400u, (uint16_t)count_or_spawned);
-	do
+	current_object->child = first;
+	current_object->parent = first;
+	grip_handle = first->child;
+	current_object->handler = handle_rod_wait;
+	angle_step = divide_s16(1024u, current_object->handle_count);
+	for (index = current_object->handle_count; index != 0u; index--)
 	{
-		current_object = object_child(current_object);
-		r14 = link_of_object(current_object);
+		current_object = current_object->child;
 		copy_position_from_cursor();
 		current_object->sprite_frame = object_cursor->sprite_frame;
 		current_object->sprite_palette = object_cursor->sprite_palette;
-		object_set_handler(current_object, FUNCTION_handle_rod_handle_init);
+		current_object->handler = handle_rod_handle_init;
 		current_object->handle_rod_handle.start_angle = object_cursor->handle_rod.angle;
 		current_object->handle_rod_handle.rod_angle_speed = object_cursor->handle_rod.angle_speed;
 		current_object->sprite_scale = object_cursor->sprite_scale;
-		current_object->handle_rod_handle.index_word = count_or_spawned;
-		angle_offset = (uint16_t)(angle_step * count_or_spawned);
-		current_object->spawn_arg_1 = 0x400u;
-		current_object->spawn_arg_1 -= angle_offset;
+		current_object->handle_rod_handle.grip_and_index = index;
+		angle_offset = angle_step * index;
+		current_object->spawn_arg_1 = 1024u - angle_offset;
 		current_object->spawn_arg_2 += angle_offset;
-		current_object->z_int += count_or_spawned * 0x12u;
-		count_or_spawned--;
-	} while (count_or_spawned != 0u);
-	grip_handle->handle_rod_handle.index_word = (grip_handle->handle_rod_handle.index_word & 0xFFu) | 0x100u;
-	object_set_handle_rod_handle_rod(grip_handle, object_cursor);
+		current_object->z_int += index * HANDLE_SPACING;
+	}
+	grip_handle->handle_rod_handle.grip = 1u;
+	grip_handle->handle_rod_handle.rod = object_cursor;
 	grip_handle->spawn_arg_2 = object_cursor->x_int;
-	grip_handle->hitbox_size_x = 0x10u;
-	grip_handle->kind = 0x1Au;
-	current_object = object_child(object_cursor);
-	object_cursor->child = OBJECT_NONE;
-	object_cursor->handle_rod.angle = 0x300u;
-	object = object_child(current_object);
-	current_object->child = OBJECT_NONE;
-	current_object->sprite_frame = 0x74C8u;
-	current_object->sprite_palette = 0x1060u;
-	current_object->projected_x = object->projected_x;
-	current_object->projected_y = object->projected_y;
-	current_object->projected_x -= 0x11u;
-	current_object->projected_y_int += 3u;
-	current_object->z = object_cursor->z;
-	object_set_handler(current_object, FUNCTION_handle_rod_post_init);
-	current_object->sprite_scale = 0x100u;
-	rod_length = current_object->handle_rod_post.handle_index * 0x12u;
-	rod_dx = sine_of_300 * 2u * 2u * rod_length;
-	rod_dz = cosine_of_300 * 2u * 2u * rod_length;
-	current_object->projected_x += (int32_t)rod_dx >> 16;
-	current_object->projected_y += 0u - ((int32_t)rod_dx >> 1);
-	current_object->z += rod_dz;
-	game->spawn_count = 1u;
-	spawn_objects(FUNCTION_SPAWNED_BY_handle_rod_init_2, &ignored, &object_2, &block);
-	copy_position_to(object_2);
-	object_2->projected_x -= 0x12u;
-	object_2->projected_y_int -= 6u;
-	object_2->handle_rod_post.fallen = 1u;
-	object_set_handler(object_2, FUNCTION_handle_rod_post_init);
-	object_cursor->z_int -= 0x18u;
+	grip_handle->hitbox_size_x = 16u;
+	grip_handle->kind = CONTACT_ROD_HANDLE;
+	handle_rod_add_posts();
+	object_cursor->z_int -= 24u;
 }
 
-/* Gives the handle a shadow piece (sprite 0x5D80, sprite_scale 0x80), then handle_rod_handle_update. */
+/* Gives the handle its shadow, then handle_rod_handle_update. */
 void handle_rod_handle_init(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, spawned = 0;
-	struct object *object = NULL;
+	struct object *shadow = NULL;
 
 	game->spawn_count = 1u;
+	shadow = add_pieces_to_current_object();
+	if (shadow != NULL)
 	{
-		uint32_t result_object = address_of(object);
-		add_pieces_to_current_object(&spawned, &ignored, &ignored_2, &result_object);
-		object = pointer_if_any(result_object);
-	}
-	if (spawned != 0u)
-	{
-		object_set_handler(current_object, FUNCTION_handle_rod_handle_update);
-		object->sprite_frame = 0x5D80u;
-		object->sprite_palette = 0x87A0u;
-		object->sprite_scale = 0x80u;
+		current_object->handler = handle_rod_handle_update;
+		shadow->sprite_frame = 0x5D80u;
+		shadow->sprite_palette = 0x87A0u;
+		shadow->sprite_scale = 0x80;
 	}
 }
 
-/* Drawn and rideable until the near post (its parent) falls; then with drops_players
-   handle_rod_drop_players = 1, else players_pulled = 1 and event_12_fast_scroll = 1, and
-   handle_rod_start_swing. hitbox_size_x keeps the pivot's screen_y, its handles' depth. */
-void handle_rod_wait(void)
+/* Draws the rod's pivot, keeps its screen y for the handles' depth and lets players ride
+   it. */
+static void handle_rod_draw(void)
 {
-	struct object *ignored_object = NULL;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	if (object_parent(current_object)->handle_rod_post.fallen == 0u)
-	{
-		depth = (uint16_t)current_object->screen_y;
-		current_object->hitbox_size_x = depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
-		add_to_rider_list();
-		return;
-	}
-	object_set_handler(current_object, FUNCTION_handle_rod_start_swing);
-	if (current_object->handle_rod.drops_players == 0u)
-	{
-		game->players_pulled = 1u;
-		game->event_12_fast_scroll = 1u;
-	}
-	else
-		game->handle_rod_drop_players = 1u;
-	depth = (uint16_t)current_object->screen_y;
-	current_object->hitbox_size_x = depth;
-	queue_sprite_at_depth(&ignored_object, &depth);
+	current_object->handle_rod.screen_y = current_object->screen_y;
+	queue_sprite_at_depth(current_object->handle_rod.screen_y);
 	add_to_rider_list();
 }
 
-/* Clears handle_rod_drop_players and players_pulled (they were set for one frame), then
-   handle_rod_swing. */
+/* The rod stays up until the near post (its parent) falls. Then it either drops the players who hold it or
+   pulls them along and speeds the scroll, and starts to swing. */
+void handle_rod_wait(void)
+{
+	unproject_object();
+	if (current_object->parent->handle_rod_handle.fallen != 0u)
+	{
+		current_object->handler = handle_rod_start_swing;
+		if (current_object->drops_players == 0u)
+		{
+			game->players_pulled = 1u;
+			game->stage_09_drift_fast = 1u;
+		}
+		else
+			game->handle_rod_drop_players = 1u;
+	}
+	handle_rod_draw();
+}
+
+/* The flags set for the players last one frame: clears them and swings. */
 void handle_rod_start_swing(void)
 {
 	game->handle_rod_drop_players = 0u;
 	game->players_pulled = 0u;
-	object_set_handler(current_object, FUNCTION_handle_rod_swing);
+	current_object->handler = handle_rod_swing;
 	handle_rod_swing();
 }
 
-/* The pendulum: angle_speed + swing_accel and angle + angle_speed_int a frame; at the bottom swing_accel
-   flips and angle_speed loses 0x100 (with drops_players the rod bounces back from angle 0 at half
-   speed). Hangs at angle 0 once slow (handle_rod_hang); removed past end_position. */
+/* The pendulum: speeds up to the bottom, then slows, losing speed on every swing (a rod that drops players
+   bounces back instead). Once slow it hangs still; past end_position it goes. */
 void handle_rod_swing(void)
 {
-	struct object *ignored_object = NULL;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	if (current_object->handle_rod.end_position < game->scroll_position)
+	if (current_object->end_position < game->scroll_position)
 	{
-		current_object->handle_rod.end_position = 0xFFFFu;
-		object_set_handler(current_object, FUNCTION_handle_rod_remove);
+		current_object->end_position = ROD_REMOVED;
+		current_object->handler = handle_rod_remove;
 		return;
 	}
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
+	unproject_object();
 	if (current_object->handle_rod.swing_side != 0u)
 	{
-		if (current_object->handle_rod.drops_players != 0u)
+		if (current_object->drops_players != 0u)
 		{
 			current_object->handle_rod.angle = 0u;
-			current_object->handle_rod.angle_speed = (int16_t)current_object->handle_rod.angle_speed >> 1;
-			current_object->handle_rod.angle_speed = 0u - current_object->handle_rod.angle_speed;
-			current_object->handle_rod.swing_accel = 0u - current_object->handle_rod.swing_accel;
+			current_object->handle_rod.angle_speed = -(current_object->handle_rod.angle_speed >> 1);
+			current_object->handle_rod.swing_accel = -current_object->handle_rod.swing_accel;
 			current_object->handle_rod.swing_side = 0u;
-			current_object->handle_rod.angle_speed += current_object->handle_rod.swing_accel;
-			current_object->handle_rod.angle += (int8_t)(uint8_t)(current_object->handle_rod.angle_speed >> 8u);
-			current_object->handle_rod.angle &= 0x3FFu;
-			depth = (uint16_t)current_object->screen_y;
-			current_object->hitbox_size_x = depth;
-			queue_sprite_at_depth(&ignored_object, &depth);
-			add_to_rider_list();
-			return;
 		}
-		if ((int16_t)current_object->handle_rod.angle < 0x200)
+		else if ((int16_t)current_object->handle_rod.angle >= 512)
 		{
-			current_object->handle_rod.angle_speed += current_object->handle_rod.swing_accel;
-			current_object->handle_rod.angle += (int8_t)(uint8_t)(current_object->handle_rod.angle_speed >> 8u);
-			current_object->handle_rod.angle &= 0x3FFu;
-			depth = (uint16_t)current_object->screen_y;
-			current_object->hitbox_size_x = depth;
-			queue_sprite_at_depth(&ignored_object, &depth);
-			add_to_rider_list();
-			return;
+			if (current_object->handle_rod.angle_speed < -0x100)
+				current_object->handle_rod.angle_speed += 0x100u;
+			current_object->handle_rod.angle_speed++;
+			current_object->handle_rod.swing_accel = -current_object->handle_rod.swing_accel;
+			current_object->handle_rod.swing_side = 0u;
 		}
-		if (current_object->handle_rod.angle_speed < -0x100)
-			current_object->handle_rod.angle_speed += 0x100u;
-		current_object->handle_rod.angle_speed++;
-		current_object->handle_rod.swing_accel = 0u - current_object->handle_rod.swing_accel;
-		current_object->handle_rod.swing_side = 0u;
 	}
-	else
+	else if (current_object->handle_rod.angle == 0u && current_object->handle_rod.angle_speed <= 0x100)
 	{
-		if (current_object->handle_rod.angle == 0u && current_object->handle_rod.angle_speed <= 0x100)
-		{
-			current_object->handle_rod.angle = 0u;
-			object_set_handler(current_object, FUNCTION_handle_rod_hang);
-			depth = (uint16_t)current_object->screen_y;
-			current_object->hitbox_size_x = depth;
-			queue_sprite_at_depth(&ignored_object, &depth);
-			add_to_rider_list();
-			return;
-		}
-		if ((int16_t)current_object->handle_rod.angle > 0x200)
-		{
-			current_object->handle_rod.angle_speed += current_object->handle_rod.swing_accel;
-			current_object->handle_rod.angle += (int8_t)(uint8_t)(current_object->handle_rod.angle_speed >> 8u);
-			current_object->handle_rod.angle &= 0x3FFu;
-			depth = (uint16_t)current_object->screen_y;
-			current_object->hitbox_size_x = depth;
-			queue_sprite_at_depth(&ignored_object, &depth);
-			add_to_rider_list();
-			return;
-		}
+		current_object->handle_rod.angle = 0u;
+		current_object->handler = handle_rod_hang;
+		handle_rod_draw();
+		return;
+	}
+	else if ((int16_t)current_object->handle_rod.angle <= 512)
+	{
 		if (current_object->handle_rod.angle_speed > 0x100)
 			current_object->handle_rod.angle_speed -= 0x100u;
 		current_object->handle_rod.angle_speed--;
-		current_object->handle_rod.swing_accel = 0u - current_object->handle_rod.swing_accel;
+		current_object->handle_rod.swing_accel = -current_object->handle_rod.swing_accel;
 		current_object->handle_rod.swing_side = 1u;
 	}
 	current_object->handle_rod.angle_speed += current_object->handle_rod.swing_accel;
-	current_object->handle_rod.angle += (int8_t)(uint8_t)(current_object->handle_rod.angle_speed >> 8u);
+	current_object->handle_rod.angle += current_object->handle_rod.angle_speed >> 8;
 	current_object->handle_rod.angle &= 0x3FFu;
-	depth = (uint16_t)current_object->screen_y;
-	current_object->hitbox_size_x = depth;
-	queue_sprite_at_depth(&ignored_object, &depth);
-	add_to_rider_list();
+	handle_rod_draw();
 }
 
-/* The rod hangs straight down, falling when there is no floor under it; moved, drawn, rideable; past
-   end_position, handle_rod_remove. */
+/* The rod hangs straight down, falling when there is no floor under it, until end_position. */
 void handle_rod_hang(void)
 {
-	struct object *ignored_object = NULL;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
-
-	if ((current_object->flags & 8u) == 0u && current_object->floor_z_int >= 0x800)
-		fall_to_floor(&ignored, &ignored_2, &ignored_3);
-	move_object_projected(&ignored, &ignored_3, &ignored_4, &ignored_5);
-	if (current_object->handle_rod.end_position < game->scroll_position)
+	if ((current_object->flags & FLAG_ON_PLATFORM) == 0u && current_object->floor_z_int >= 2048)
+		fall_to_floor();
+	move_object_projected();
+	if (current_object->end_position < game->scroll_position)
 	{
-		current_object->handle_rod.end_position = 0xFFFFu;
-		object_set_handler(current_object, FUNCTION_handle_rod_remove);
+		current_object->end_position = ROD_REMOVED;
+		current_object->handler = handle_rod_remove;
 		return;
 	}
-	depth = (uint16_t)current_object->screen_y;
-	current_object->hitbox_size_x = depth;
-	queue_sprite_at_depth(&ignored_object, &depth);
-	add_to_rider_list();
+	handle_rod_draw();
 }
 
-/* Removes the rod's pivot and its children (delete_object_and_children). */
+/* Removes the rod's pivot and its handles. */
 void handle_rod_remove(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	delete_object_and_children(&ignored, &ignored_2, &ignored_3);
+	delete_object_and_children();
 }
 
-/* The handle sits index * 0x12 from the pivot (its parent) along the rod's angle, through the speed
-   fields; removed with the rod (end_position 0xFFFF). The grip is touchable and rideable. Drawn by the
-   pivot's depth, its shadow on the floor unless the rod drops_players. */
+/* A handle sits at its distance from the pivot along the rod's angle, and goes with the rod. The grip is
+   touched and ridden. Its shadow is drawn unless the rod drops its players. */
 void handle_rod_handle_update(void)
 {
-	struct object *ignored_object = NULL;
-	uint32_t depth = 0, handle_distance = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, rod_angle = 0, rod_dx = 0, rod_dz = 0;
+	uint32_t distance = 0, rod_angle = 0, offset_z = 0;
+	int32_t offset_x = 0;
+	struct object *rod = NULL;
 
-	r14 = LINKED(WORK_RAM, current_object->parent);
-	if (OBJECT(r14)->handle_rod.end_position == 0xFFFFu)
+	rod = current_object->parent;
+	if (rod->end_position == ROD_REMOVED)
 	{
-		delete_object_and_children(&ignored, &ignored_2, &ignored_3);
+		delete_object_and_children();
 		return;
 	}
-	if ((uint8_t)(current_object->handle_rod_handle.index_word >> 8u) == 0u)
+	if (current_object->handle_rod_handle.grip == 0u)
 		move_object_projected_no_floor();
 	else
 	{
-		move_object_projected(&ignored, &ignored_2, &ignored_3, &ignored_4);
-		add_to_touchable_list(ignored);
+		move_object_projected();
+		add_to_touchable_list();
 		add_to_rider_list();
 	}
-	current_object->speed_x = 0;
-	current_object->speed_y = 0;
-	current_object->speed_z = 0;
-	if (current_object->handle_rod_handle.start_angle == 0x300u || OBJECT(r14)->handle_rod.angle != 0u)
+	if (current_object->handle_rod_handle.start_angle == 768u || rod->handle_rod.angle != 0u)
 	{
-		rod_angle = OBJECT(r14)->handle_rod.angle;
-		handle_distance = current_object->handle_rod_handle.index * 0x12u;
-		rod_dx = sine_table[rod_angle] * 2u * 2u * handle_distance;
-		rod_dz = cosine_table[rod_angle] * 2u * 2u * handle_distance;
-		current_object->speed_x = rod_dx;
-		current_object->speed_y = 0u - ((int32_t)rod_dx >> 1);
-		current_object->speed_z = rod_dz;
+		rod_angle = rod->handle_rod.angle;
+		distance = current_object->handle_rod_handle.index * HANDLE_SPACING;
+		offset_x = sine_table[rod_angle] * 4u * distance;
+		offset_z = cosine_table[rod_angle] * 4u * distance;
+		current_object->speed_x = offset_x;
+		current_object->speed_y = -(offset_x >> 1);
+		current_object->speed_z = offset_z;
 	}
 	else
 	{
 		current_object->speed_x = 0;
 		current_object->speed_y = 0;
-		current_object->speed_z = 0x10000u * (current_object->handle_rod_handle.index * 0x12u);
+		current_object->speed_z = 0x10000u * (current_object->handle_rod_handle.index * HANDLE_SPACING);
 	}
-	current_object->projected_x = OBJECT(r14)->projected_x;
-	current_object->projected_y = OBJECT(r14)->projected_y;
-	current_object->z = OBJECT(r14)->z;
-	current_object->floor_z = OBJECT(r14)->floor_z;
-	if (current_object->screen_x <= 0x145 && current_object->screen_y >= 0)
+	current_object->projected_x = rod->projected_x;
+	current_object->projected_y = rod->projected_y;
+	current_object->z = rod->z;
+	current_object->floor_z = rod->floor_z;
+	if (current_object->screen_x <= 325 && current_object->screen_y >= 0)
 	{
-		depth = (uint16_t)(current_object->handle_rod_handle.index * 2u * 2u + OBJECT(r14)->hitbox_size_x);
-		queue_sprite_at_depth(&ignored_object, &depth);
-		if (OBJECT(r14)->handle_rod.drops_players == 0u)
+		queue_sprite_at_depth(current_object->handle_rod_handle.index * 4u + rod->handle_rod.screen_y);
+		if (rod->drops_players == 0u)
 		{
-			current_object = object_child(current_object);
+			current_object = current_object->child;
 			place_sprite_at_cursor_floor();
-			queue_sprite(depth);
+			queue_sprite();
 		}
 	}
 }
 
-/* The near post (0x74C8) with its arm piece (0x74D0), or the far post (0x74D8) when fallen is already
-   set; rideable; handle_rod_post_update. */
+/* A post of the rod: the near one with its arm, or the far one when fallen is already set. */
 void handle_rod_post_init(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-	struct object *object = NULL;
+	struct object *arm = NULL;
 
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
+	unproject_object();
 	add_to_rider_list();
 	current_object->sprite_frame = 0x74C8u;
-	if (current_object->handle_rod_post.fallen != 0u)
+	if (current_object->handle_rod_handle.fallen != 0u)
 		current_object->sprite_frame = 0x74D8u;
 	current_object->sprite_palette = 0x9060u;
-	object_set_handler(current_object, FUNCTION_handle_rod_post_update);
-	if (current_object->handle_rod_post.fallen == 0u)
+	current_object->handler = handle_rod_post_update;
+	if (current_object->handle_rod_handle.fallen == 0u)
 	{
 		game->spawn_count = 1u;
-		{
-			uint32_t result_object = address_of(object);
-			add_pieces_to_current_object(&ignored, &ignored_2, &ignored_3, &result_object);
-			object = pointer_if_any(result_object);
-		}
-		object->sprite_frame = 0x74D0u;
-		object->sprite_palette = object_cursor->sprite_palette;
+		/* bug kept: with no piece free, object_cursor is written instead */
+		arm = object_or_held(add_pieces_to_current_object(), object_cursor);
+		arm->sprite_frame = 0x74D0u;
+		arm->sprite_palette = object_cursor->sprite_palette;
 	}
 }
 
-/* With no floor under it (floor_z 0x800 or more, not on a platform) the post sets fallen and
-   handle_rod_post_fall takes over. Rideable; drawn, a fallen one at the pivot's depth; the near post's
-   arm piece is drawn on top. */
+/* A post falls once it has no floor under it. The near post's arm is drawn over it. */
 void handle_rod_post_update(void)
 {
-	struct object *ignored_object = NULL;
-	uint8_t bucket = 0;
-	uint16_t offset_x = 0, offset_y = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	if ((current_object->flags & 8u) == 0u && current_object->floor_z_int >= 0x800)
+	unproject_object();
+	if ((current_object->flags & FLAG_ON_PLATFORM) == 0u && current_object->floor_z_int >= 2048)
 	{
-		current_object->handle_rod_post.fallen = 1u;
-		object_set_handler(current_object, FUNCTION_handle_rod_post_fall);
+		current_object->handle_rod_handle.fallen = 1u;
+		current_object->handler = handle_rod_post_fall;
 	}
 	add_to_rider_list();
-	if (current_object->handle_rod_post.fallen == 0u)
-		queue_sprite(0u);
+	if (current_object->handle_rod_handle.fallen == 0u)
+	{
+		queue_sprite();
+		current_object = current_object->child;
+		place_sprite_near_cursor(19, -42);
+		queue_sprite_in_bucket(0u);
+	}
 	else
-	{
-		depth = object_parent(current_object)->hitbox_size_x;
-		queue_sprite_at_depth(&ignored_object, &depth);
-	}
-	if (current_object->handle_rod_post.fallen == 0u)
-	{
-		current_object = object_child(current_object);
-		offset_x = 0x13u;
-		offset_y = 0xFFD6u;
-		place_sprite_near_cursor(offset_x, offset_y);
-		bucket = 0u;
-		queue_sprite_in_bucket(bucket);
-	}
+		queue_sprite_at_depth(current_object->parent->handle_rod.screen_y);
 }
 
-/* The post falls to its floor and is drawn at it until removed off screen. */
+/* The post falls to its floor until it leaves the screen. */
 void handle_rod_post_fall(void)
 {
-	uint32_t deleted = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0;
-
-	move_object_projected(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	delete_if_off_screen(&deleted, &ignored_2, &ignored_3);
-	if ((uint8_t)deleted != 1u)
+	move_object_projected();
+	if (!delete_if_off_screen())
 	{
-		fall_to_floor(&ignored, &ignored_5, &ignored_2);
+		fall_to_floor();
 		queue_sprite_at_floor();
 	}
 }
 
-/* Object type 15: direction 0x100, then spear_trap_init. */
-void spear_trap_init_100(void)
+/* A spear trap facing plus x. */
+void spear_trap_init_facing_plus_x(void)
 {
-	current_object->direction = 0x100u;
+	current_object->direction = 256u;
 	spear_trap_init();
 }
 
-/* Object type 28: direction 0x300, then spear_trap_init. */
-void spear_trap_init_300(void)
+/* A spear trap facing minus x. */
+void spear_trap_init_facing_minus_x(void)
 {
-	current_object->direction = 0x300u;
+	current_object->direction = 768u;
 	spear_trap_init();
 }
 
-/* The spear trap of ten objects: spear sprites (0x73A0, 0x7390, 0x7388, 0x7398, 0x73A8) and clip entries
-   (sprite_flags 0x5000, their words a clip rectangle) spear_trap_draw sets at the floor line; box 0x18 x
-   0x18, height 0x100; first wait spawn_arg_2; spear_trap_wait. */
+/* The spear trap: the spears and the clip entries that cut them off at the floor line. spawn_arg_2 is the
+   first wait, spawn_arg_1 the wait between rises. */
 void spear_trap_init(void)
 {
-	current_object->sprite_flags |= 0x4000u;
 	current_object->sprite_flags = 0x5000u;
 	current_object->sprite_frame = 0x7FFu;
 	current_object->sprite_palette = 0u;
-	current_object->sprite_scale = 0x7FFu;
-	current_object->flags |= 2u;
-	current_object->hitbox_size_x = 0x18u;
-	current_object->hitbox_size_y = 0x18u;
+	current_object->sprite_scale = 0x7FF;
+	current_object->flags |= FLAG_BOX;
+	current_object->hitbox_size_x = 24u;
+	current_object->hitbox_size_y = 24u;
 	current_object->hitbox_offset_x = -4;
-	current_object->hitbox_offset_y = -0x13;
-	current_object->hitbox_height = 0x100u;
+	current_object->hitbox_offset_y = -19;
+	current_object->hitbox_height = 256u;
 	current_object->spear_trap.phase_timer = current_object->spawn_arg_2;
 	current_object->spear_trap.spear_z = current_object->z;
-	object_set_handler(current_object, FUNCTION_spear_trap_wait);
-	current_object = object_child(current_object);
+	current_object->handler = spear_trap_wait;
+	current_object = current_object->child;
 	current_object->sprite_frame = 0x73A0u;
 	current_object->sprite_palette = 0x9050u;
 	current_object->sprite_flags = 0u;
-	current_object = object_child(current_object);
-	current_object->sprite_flags |= 0x4000u;
+	current_object = current_object->child;
 	current_object->sprite_flags = 0x5000u;
 	current_object->sprite_palette = 0u;
-	current_object->sprite_scale = 0x7FFu;
-	current_object = object_child(current_object);
+	current_object->sprite_scale = 0x7FF;
+	current_object = current_object->child;
 	current_object->sprite_flags = 0x5000u;
 	current_object->sprite_frame = 0x7FFu;
 	current_object->sprite_palette = 0u;
-	current_object->sprite_scale = 0x7FFu;
-	current_object = object_child(current_object);
+	current_object->sprite_scale = 0x7FF;
+	current_object = current_object->child;
 	current_object->sprite_frame = 0x73A0u;
-	current_object->sprite_palette = 0x1050u;
-	current_object->sprite_palette |= 0x2000u;
+	current_object->sprite_palette = 0x3050u;
 	current_object->sprite_flags = 0u;
-	current_object = object_child(current_object);
+	current_object = current_object->child;
 	current_object->sprite_flags = 0x5000u;
 	current_object->sprite_palette = 0u;
-	current_object->sprite_scale = 0x7FFu;
-	current_object = object_child(current_object);
+	current_object->sprite_scale = 0x7FF;
+	current_object = current_object->child;
 	current_object->sprite_frame = 0x7390u;
-	current_object->sprite_palette = 0x1030u;
-	current_object->sprite_palette |= 0x2000u;
-	current_object = object_child(current_object);
+	current_object->sprite_palette = 0x3030u;
+	current_object = current_object->child;
 	current_object->sprite_frame = 0x7388u;
-	current_object->sprite_palette = 0x1030u;
-	current_object->sprite_palette |= 0x2000u;
-	current_object = object_child(current_object);
+	current_object->sprite_palette = 0x3030u;
+	current_object = current_object->child;
 	current_object->sprite_frame = 0x7398u;
 	current_object->sprite_palette = 0x9040u;
-	current_object = object_child(current_object);
+	current_object = current_object->child;
 	current_object->sprite_frame = 0x73A8u;
 	current_object->sprite_palette = 0x9040u;
 }
 
-/* The spear rests (drawn, not touchable) for phase_timer frames, then kind 4, phase_timer 0xC and
-   spear_trap_rise; removed off screen. */
+/* The spears rest, out of reach, until phase_timer runs out; then they rise. */
 void spear_trap_wait(void)
 {
-	uint32_t deleted = 0, ignored = 0, ignored_2 = 0;
-	uint16_t phase_timer = 0;
-
-	current_object->health = 0x7F;
-	delete_if_off_screen(&deleted, &ignored, &ignored_2);
-	if ((uint8_t)deleted == 1u)
+	current_object->health = 127;
+	if (delete_if_off_screen())
 		return;
-	phase_timer = current_object->spear_trap.phase_timer;
-	current_object->spear_trap.phase_timer = phase_timer - 1u;
-	if (phase_timer != 0u)
+	if (current_object->spear_trap.phase_timer-- != 0u)
 	{
-		r14 = spear_trap_draw(r14);
+		spear_trap_draw();
 		return;
 	}
-	current_object->spear_trap.phase_timer = 0xCu;
-	current_object->kind = 4u;
-	object_set_handler(current_object, FUNCTION_spear_trap_rise);
+	current_object->spear_trap.phase_timer = 12;
+	current_object->kind = CONTACT_CRAWLER;
+	current_object->handler = spear_trap_rise;
 	spear_trap_rise();
 }
 
-/* The spear shoots up (speed_z - 0x10F00 a frame) for 0xC frames, touchable as kind 4; then sound 0x1B,
-   kind 0xC, and 0x3C frames of spear_trap_stay_up. */
+/* The spears shoot up, hurting what they touch; then they stay up, solid. */
 void spear_trap_rise(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0;
-	uint16_t phase_timer = 0;
-
-	current_object->speed_z -= 0x10F00u;
-	phase_timer = current_object->spear_trap.phase_timer;
-	current_object->spear_trap.phase_timer = phase_timer - 1u;
-	if (phase_timer != 0u)
+	current_object->speed_z -= 0x10F00;
+	if (current_object->spear_trap.phase_timer-- != 0u)
 	{
 		spear_trap_draw_touchable();
 		return;
 	}
-	sound_id = 0x1Bu;
-	play_sound(sound_id, &ignored, &ignored_2);
+	play_sound(SOUND_SPEARS);
 	current_object->speed_z = 0;
-	current_object->spear_trap.phase_timer = 0x3Cu;
-	current_object->kind = 0xCu;
-	object_set_handler(current_object, FUNCTION_spear_trap_stay_up);
+	current_object->spear_trap.phase_timer = 60;
+	current_object->kind = CONTACT_SOLID_STURDY;
+	current_object->handler = spear_trap_stay_up;
 	spear_trap_stay_up();
 }
 
-/* The spear stays up and touchable for phase_timer (0x3C) frames, then spear_trap_retract. */
+/* The spears stay up for phase_timer frames, then fall back. */
 void spear_trap_stay_up(void)
 {
-	uint16_t phase_timer = 0;
-
-	phase_timer = current_object->spear_trap.phase_timer;
-	current_object->spear_trap.phase_timer = phase_timer - 1u;
-	if (phase_timer != 0u)
+	if (current_object->spear_trap.phase_timer-- != 0u)
 	{
 		spear_trap_draw_touchable();
 		return;
 	}
-	object_set_handler(current_object, FUNCTION_spear_trap_retract);
+	current_object->handler = spear_trap_retract;
 	spear_trap_retract();
 }
 
-/* The spear falls back to its floor (fall_to_floor from spear_z), touchable; landed, phase_timer =
-   spawn_arg_1 (the period) and spear_trap_wait. */
+/* The spears fall back to the floor, then wait again. */
 void spear_trap_retract(void)
 {
-	uint32_t height = 0, ignored = 0, ignored_2 = 0;
-
 	current_object->z = current_object->spear_trap.spear_z;
-	fall_to_floor(&height, &ignored, &ignored_2);
-	if (height != 0u)
+	if (fall_to_floor() == 0)
 	{
-		spear_trap_draw_touchable();
-		return;
+		current_object->spear_trap.phase_timer = current_object->spawn_arg_1;
+		current_object->handler = spear_trap_wait;
 	}
-	current_object->spear_trap.phase_timer = current_object->spawn_arg_1;
-	object_set_handler(current_object, FUNCTION_spear_trap_wait);
 	spear_trap_draw_touchable();
 }
 
-/* add_to_touchable_list, then spear_trap_draw. */
+/* The spears drawn and touchable. */
 void spear_trap_draw_touchable(void)
 {
-	add_to_touchable_list(0u);
-	r14 = spear_trap_draw(r14);
+	add_to_touchable_list();
+	spear_trap_draw();
 }
 
-/* Moves the spear with z from spear_z, then draws its pieces by the floor's screen y, the clip entries
-   (bottoms floor - 5 and floor + 0x20) cutting the spears at the floor line. Keeps z in spear_z and
-   leaves z = floor_z. */
-uint32_t spear_trap_draw(uint32_t spear_height)
+/* Draws the spear trap's pieces by the floor's screen y, the clip entries cutting the spears at the floor
+   line. The spears' height is kept in spear_z, apart from z. */
+void spear_trap_draw(void)
 {
-	struct object *ignored_object = NULL;
-	uint8_t bucket = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
+	uint16_t floor_y = 0;
 
 	current_object->z = current_object->spear_trap.spear_z;
-	move_object_projected(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	spear_height = (spear_height & ~0xFFFFu) | (uint16_t)current_object->floor_z_int;
-	spear_height = (spear_height & ~0xFFFFu) | (uint16_t)(spear_height - current_object->z_int);
-	spear_height = (spear_height & ~0xFFFFu) | (uint16_t)(spear_height + current_object->screen_y);
-	depth = (uint16_t)spear_height;
-	queue_sprite_at_depth(&ignored_object, &depth);
-	current_object = object_child(current_object);
+	move_object_projected();
+	floor_y = current_object->floor_z_int - current_object->z_int + current_object->screen_y;
+	queue_sprite_at_depth(floor_y);
+	current_object = current_object->child;
 	current_object->screen_x = object_cursor->screen_x;
-	current_object->screen_y = object_cursor->screen_y;
-	current_object->screen_y += 0x39u;
-	depth = (uint16_t)spear_height;
-	queue_sprite_at_depth(&ignored_object, &depth);
-	current_object = object_child(current_object);
-	current_object->sprite_frame = 0xFFFBu + spear_height;
-	depth = (uint16_t)spear_height;
-	queue_sprite_at_depth(&ignored_object, &depth);
-	current_object = object_child(current_object);
-	bucket = 0xFFu;
-	queue_sprite_in_bucket(bucket);
-	current_object = object_child(current_object);
+	current_object->screen_y = object_cursor->screen_y + 57u;
+	queue_sprite_at_depth(floor_y);
+	current_object = current_object->child;
+	current_object->sprite_frame = floor_y - 5u;
+	queue_sprite_at_depth(floor_y);
+	current_object = current_object->child;
+	queue_sprite_in_bucket(255u);
+	current_object = current_object->child;
 	current_object->screen_x = object_cursor->screen_x;
-	current_object->screen_y = object_cursor->screen_y;
-	current_object->screen_y += 0x39u;
-	bucket = 0xFFu;
-	queue_sprite_in_bucket(bucket);
-	current_object = object_child(current_object);
-	current_object->sprite_frame = 0x20u + spear_height;
-	bucket = 0xFFu;
-	queue_sprite_in_bucket(bucket);
-	current_object = object_child(current_object);
+	current_object->screen_y = object_cursor->screen_y + 57u;
+	queue_sprite_in_bucket(255u);
+	current_object = current_object->child;
+	current_object->sprite_frame = floor_y + 32u;
+	queue_sprite_in_bucket(255u);
+	current_object = current_object->child;
 	current_object->screen_x = object_cursor->screen_x;
-	current_object->screen_y = spear_height;
-	current_object->screen_y += 0x20u;
-	bucket = 0xFEu;
-	queue_sprite_in_bucket(bucket);
-	current_object = object_child(current_object);
+	current_object->screen_y = floor_y + 32u;
+	queue_sprite_in_bucket(254u);
+	current_object = current_object->child;
 	current_object->screen_x = object_cursor->screen_x;
-	current_object->screen_y = spear_height;
-	current_object->screen_y += 0x20u;
-	bucket = 0xFFu;
-	queue_sprite_in_bucket(bucket);
-	current_object = object_child(current_object);
+	current_object->screen_y = floor_y + 32u;
+	queue_sprite_in_bucket(255u);
+	current_object = current_object->child;
 	current_object->screen_x = object_cursor->screen_x;
-	current_object->screen_y = spear_height;
-	depth = (uint16_t)(current_object->screen_y - 0xFu);
-	queue_sprite_at_depth(&ignored_object, &depth);
-	current_object = object_child(current_object);
+	current_object->screen_y = floor_y;
+	queue_sprite_at_depth(current_object->screen_y - 15u);
+	current_object = current_object->child;
 	current_object->screen_x = object_cursor->screen_x;
-	current_object->screen_y = spear_height;
-	depth = (uint16_t)(current_object->screen_y - 0xFu);
-	queue_sprite_at_depth(&ignored_object, &depth);
+	current_object->screen_y = floor_y;
+	queue_sprite_at_depth(current_object->screen_y - 15u);
 	current_object = object_cursor;
 	current_object->spear_trap.spear_z = current_object->z;
 	current_object->z = current_object->floor_z;
-	return spear_height;
 }
 
-/* The ice launcher (sprite 0x7420): box hitbox, height 0x28, kind 5, last_step 0xF, ice_launcher_update. */
+/* The ice cube launcher: solid, stepping through its frames. */
 void ice_launcher_init(void)
 {
 	current_object->sprite_frame = 0x7420u;
 	current_object->sprite_palette = 0x9110u;
-	current_object->ice_launcher.last_step = 0xF;
+	current_object->ice_launcher.last_step = 15;
 	current_object->sprite_flags = 9u;
-	current_object->flags |= 2u;
-	current_object->hitbox_height = 0x28u;
-	current_object->kind = 5u;
-	object_set_handler(current_object, FUNCTION_ice_launcher_update);
+	current_object->flags |= FLAG_BOX;
+	current_object->hitbox_height = 40u;
+	current_object->kind = CONTACT_SOLID;
+	current_object->handler = ice_launcher_update;
 }
 
-/* Removed once scroll_position reaches spawn_arg_2. Steps through ice_launcher_frames (each step lasts
-   ice_launcher_frame_durations[step_duration_index]) with each frame's hitbox; at step 0xC it launches
-   an ice cube (ice_cube_slide, kind 0x19) at ice_cube_speeds[cube_speed_index]. */
+/* The ice cube and its shadow. */
+static void ice_launcher_launch(void)
+{
+	struct object *cube = NULL, *shadow = NULL;
+
+	game->spawn_count = 2u;
+	cube = spawn_object_with_pieces(NULL);
+	if (cube == NULL)
+		return;
+	object_cursor->ice_launcher.step_timer += 3u;
+	copy_position_to(cube);
+	cube->projected_x -= 43u;
+	cube->projected_y_int += 79u;
+	cube->sprite_frame = 0x7418u;
+	cube->sprite_palette = object_cursor->sprite_palette;
+	cube->flags |= FLAG_BOX;
+	cube->hitbox_size_x = 34u;
+	cube->hitbox_size_y = 66u;
+	cube->hitbox_offset_x = -11;
+	cube->hitbox_offset_y = -60;
+	cube->hitbox_height = 40u;
+	cube->kind = CONTACT_MOVING_BOX;
+	cube->launched_ice = true;
+	cube->handler = ice_cube_slide;
+	cube->speed = ice_cube_speeds[current_object->cube_speed_index];
+	shadow = cube->child;
+	shadow->sprite_frame = 0x7418u;
+	shadow->sprite_palette = 0x31D0u;
+}
+
+/* Steps through the launcher's frames, each with its hitbox, and launches an ice cube on one of them. Goes
+   once scroll_position reaches spawn_arg_2. */
 void ice_launcher_update(void)
 {
-	uint32_t cursor = 0, depth = 0, duration_index_or_spawned = 0, frame_index = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, offset_record = 0, slope_height = 0;
-	const struct hitbox_size_pair *size_record = NULL;
-	struct object *object = NULL, *ignored_object = NULL;
-	uint16_t step_timer = 0;
+	uint32_t frame = 0;
+	const struct hitbox_offset_pair *offset = NULL;
+	const struct hitbox_size_pair *size = NULL;
 
-	unproject_object(&duration_index_or_spawned, &ignored, &slope_height, &cursor);
+	unproject_object();
 	if (current_object->spawn_arg_2 <= game->scroll_position)
 	{
-		delete_object_and_children(&ignored_3, &ignored, &ignored_4);
+		delete_object_and_children();
 		return;
 	}
-	step_timer = current_object->ice_launcher.step_timer;
-	current_object->ice_launcher.step_timer = step_timer - 1u;
-	if (step_timer != 0u)
+	if (current_object->ice_launcher.step_timer-- == 0u)
 	{
-		add_to_touchable_list(duration_index_or_spawned);
-		depth = (uint16_t)(current_object->screen_y + 0x30u);
-		queue_sprite_at_depth(&ignored_object, &depth);
-		return;
+		current_object->ice_launcher.step++;
+		if (current_object->ice_launcher.last_step < current_object->ice_launcher.step)
+		{
+			current_object->ice_launcher.step = 0;
+			current_object->sprite_frame = 0x7420u;
+			current_object->ice_launcher.step_timer = 0u;
+		}
+		else
+		{
+			frame = ice_launcher_frames[current_object->ice_launcher.step];
+			current_object->sprite_frame = ice_launcher_sprites[frame];
+			size = &ice_launcher_hitbox_sizes[frame];
+			current_object->hitbox_size_x = size->size_x;
+			current_object->hitbox_size_y = size->size_y;
+			offset = ice_launcher_hitbox_offsets + frame;
+			current_object->hitbox_offset_x = offset->x;
+			current_object->hitbox_offset_y = offset->y;
+			current_object->ice_launcher.step_timer = ice_launcher_frame_durations[current_object->step_duration_index];
+			if (current_object->ice_launcher.step == 12)
+				ice_launcher_launch();
+		}
 	}
-	current_object->ice_launcher.step++;
-	if (current_object->ice_launcher.last_step < current_object->ice_launcher.step)
-	{
-		current_object->ice_launcher.step = 0;
-		current_object->sprite_frame = 0x7420u;
-		current_object->ice_launcher.step_timer = 0u;
-		add_to_touchable_list(duration_index_or_spawned);
-		depth = (uint16_t)(current_object->screen_y + 0x30u);
-		queue_sprite_at_depth(&ignored_object, &depth);
-		return;
-	}
-	frame_index = ice_launcher_frames[(uint8_t)current_object->ice_launcher.step];
-	current_object->sprite_frame = ice_launcher_sprites[frame_index];
-	size_record = &ice_launcher_hitbox_sizes[(int32_t)frame_index];
-	current_object->hitbox_size_x = size_record->size_x;
-	current_object->hitbox_size_y = size_record->size_y;
-	offset_record = ice_launcher_hitbox_offsets_ADDRESS + frame_index * 2u;
-	current_object->hitbox_offset_x = HITBOX_OFFSET_PAIR(offset_record)->x;
-	offset_record++;
-	current_object->hitbox_offset_y = HITBOX_OFFSET_PAIR(offset_record - 0x1u)->y;
-	duration_index_or_spawned = current_object->ice_launcher.step_duration_index;
-	current_object->ice_launcher.step_timer = ice_launcher_frame_durations[duration_index_or_spawned];
-	if ((uint8_t)current_object->ice_launcher.step != 0xCu)
-	{
-		add_to_touchable_list(duration_index_or_spawned);
-		depth = (uint16_t)(current_object->screen_y + 0x30u);
-		queue_sprite_at_depth(&ignored_object, &depth);
-		return;
-	}
-	game->spawn_count = 2u;
-	{
-		uint32_t result_object = address_of(object);
-		spawn_object_with_pieces(FUNCTION_SPAWNED_BY_ice_launcher_update, &duration_index_or_spawned, &ignored_2, &offset_record, &result_object, &cursor);
-		object = pointer_if_any(result_object);
-	}
-	if ((uint8_t)duration_index_or_spawned == 0u)
-	{
-		add_to_touchable_list(duration_index_or_spawned);
-		depth = (uint16_t)(current_object->screen_y + 0x30u);
-		queue_sprite_at_depth(&ignored_object, &depth);
-		return;
-	}
-	object_cursor->ice_launcher.step_timer += 3u;
-	copy_position_to(object);
-	object->projected_x -= 0x2Bu;
-	object->projected_y_int += 0x4Fu;
-	object->sprite_frame = 0x7418u;
-	object->sprite_palette = object_cursor->sprite_palette;
-	object->flags |= 2u;
-	object->hitbox_size_x = 0x22u;
-	object->hitbox_size_y = 0x42u;
-	object->hitbox_offset_x = -0xB;
-	object->hitbox_offset_y = -0x3C;
-	object->hitbox_height = 0x28u;
-	object->kind = 0x19u;
-	object_set_handler(object, FUNCTION_ice_cube_slide);
-	object->speed = ice_cube_speeds[current_object->ice_launcher.cube_speed_index];
-	object = object_child(object);
-	object->sprite_frame = 0x7418u;
-	object->sprite_palette = 0x11D0u;
-	object->sprite_palette |= 0x2000u;
-	add_to_touchable_list(duration_index_or_spawned);
-	depth = (uint16_t)(current_object->screen_y + 0x30u);
-	queue_sprite_at_depth(&ignored_object, &depth);
+	add_to_touchable_list();
+	queue_sprite_at_depth(current_object->screen_y + 48u);
 }
 
-/* The launched ice cube slides at direction 0x2B6 with its speed, falling to its floor; drawn at
-   screen_y - 0x10 with its shadow 0x1E below in bucket 0xFF; on the hitter list until removed off
-   screen. */
+/* The launched ice cube slides over the floor, hitting what is in its way, until it leaves the screen. */
 void ice_cube_slide(void)
 {
-	struct object *ignored_object = NULL;
-	uint8_t bucket = 0;
-	uint32_t deleted = 0, depth = 0, direction = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, ignored_5 = 0, speed = 0, speed_x = 0, speed_y = 0;
-
-	current_object->health = 0x7F;
-	move_object_projected(&ignored, &ignored_2, &ignored_3, &ignored_4);
-	fall_to_floor(&ignored, &ignored_5, &ignored_2);
-	delete_if_off_screen(&deleted, &ignored_2, &ignored_3);
-	if ((uint8_t)deleted != 1u)
+	current_object->health = 127;
+	move_object_projected();
+	fall_to_floor();
+	if (!delete_if_off_screen())
 	{
-		direction = 0x2B6u;
-		speed = current_object->speed;
-		direction_to_speed(speed, &direction, &speed_x, &speed_y);
-		current_object->speed_x = speed_x;
-		current_object->speed_y = speed_y;
-		depth = (uint16_t)(current_object->screen_y - 0x10u);
-		queue_sprite_at_depth(&ignored_object, &depth);
-		current_object = object_child(current_object);
+		direction_to_speed(current_object->speed, 694u, &current_object->speed_x, &current_object->speed_y);
+		queue_sprite_at_depth(current_object->screen_y - 16u);
+		current_object = current_object->child;
 		current_object->screen_x = object_cursor->screen_x;
-		current_object->screen_y = object_cursor->screen_y;
-		current_object->screen_y += 0x1Eu;
-		bucket = 0xFFu;
-		queue_sprite_in_bucket(bucket);
+		current_object->screen_y = object_cursor->screen_y + 30u;
+		queue_sprite_in_bucket(255u);
 		current_object = object_cursor;
 		add_to_hitter_list();
 	}
 }
 
-/* The handler object_types gives type 17 (five objects): does nothing. */
-void object_type_17_idle(void)
+/* Objects of type 17: they do nothing. */
+void inert_object_update(void)
 {
 }
 
-/* The padded wall (0x77D0, padded_wall_update) and four pads (spawn_objects 4: sprite 0x77A8, box 0x17 x
-   0x35, height 0x20, kind 0xB, wall_pad_update) along it, 0x26, 0x13 apart in projected x, y, each
-   unlinked from the next; all go at spawn_arg_1. */
+/* The padded wall and the four pads along it, each on its own; all go at spawn_arg_1. */
 void padded_wall_init(void)
 {
-	uint16_t pad_offset_x = 0, pad_offset_y = 0;
-	uint32_t block = 0, pads_left = 0, spawned = 0;
-	struct object *object = NULL;
+	uint32_t i = 0;
+	struct object *pad = NULL, *next = NULL;
 
 	game->spawn_count = 4u;
-	spawn_objects(FUNCTION_SPAWNED_BY_padded_wall_init, &spawned, &object, &block);
-	if ((uint8_t)spawned == 0u)
+	if (!spawn_objects(&pad))
 		return;
 	current_object->sprite_frame = 0x77D0u;
 	current_object->sprite_palette = 0x91A0u;
-	object_set_handler(current_object, FUNCTION_padded_wall_update);
+	current_object->handler = padded_wall_update;
 	current_object->sprite_flags = 0xAu;
-	pads_left = 4u;
-	pad_offset_x = 0u;
-	pad_offset_y = 0u;
-	do
+	for (i = 0; i < 4; i++)
 	{
-		copy_position_to(object);
-		object->direction = 0x300u;
-		object->projected_x += 7u;
-		object->projected_y_int -= 0xAu;
-		pad_offset_x += 0x26u;
-		pad_offset_y += 0x13u;
-		object->projected_x += pad_offset_x;
-		object->projected_y_int += pad_offset_y;
-		object->sprite_frame = 0x77A8u;
-		object->sprite_palette = 0x9180u;
-		object->spawn_arg_1 = object_cursor->spawn_arg_1;
-		object->sprite_flags = 9u;
-		object->flags |= 2u;
-		object->hitbox_size_x = 0x17u;
-		object->hitbox_size_y = 0x35u;
-		object->hitbox_offset_x = -0x6E;
-		object->hitbox_offset_y = 0x15;
-		object->hitbox_height = 0x20u;
-		object->kind = 0xBu;
-		object_set_handler(object, FUNCTION_wall_pad_update);
-		current_object = object_child(object);
-		object->child = OBJECT_NONE;
-		object = current_object;
-		pads_left--;
-	} while (pads_left != 0u);
+		copy_position_to(pad);
+		pad->direction = 768u;
+		pad->projected_x += 7u + (i + 1u) * 38u;
+		pad->projected_y_int += (i + 1u) * 19u - 10u;
+		pad->sprite_frame = 0x77A8u;
+		pad->sprite_palette = 0x9180u;
+		pad->spawn_arg_1 = object_cursor->spawn_arg_1;
+		pad->sprite_flags = 9u;
+		pad->flags |= FLAG_BOX;
+		pad->hitbox_size_x = 23u;
+		pad->hitbox_size_y = 53u;
+		pad->hitbox_offset_x = -110;
+		pad->hitbox_offset_y = 21;
+		pad->hitbox_height = 32u;
+		pad->kind = CONTACT_PADDED_WALL;
+		pad->handler = wall_pad_update;
+		next = pad->child;
+		pad->child = NULL;
+		current_object = next;
+		pad = next;
+	}
 }
 
-/* The wall is drawn until scroll_position passes spawn_arg_1, then removed with its children. */
+/* The wall is drawn until scroll_position passes spawn_arg_1. */
 void padded_wall_update(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0;
-
-	unproject_object(&ignored, &ignored_2, &ignored_3, &ignored_4);
+	unproject_object();
 	if (game->scroll_position <= current_object->spawn_arg_1)
 	{
-		queue_sprite(0u);
+		queue_sprite();
 		return;
 	}
-	delete_object_and_children(&ignored, &ignored_2, &ignored_3);
+	delete_object_and_children();
 }
 
-/* A pad of the padded wall: once touched it plays one round of wall_pad_frames (wall_pad_sprites,
-   wall_pad_frame_durations); drawn and touchable; removed past spawn_arg_1. */
+/* A pad of the padded wall: once touched it gives, playing its frames once. */
 void wall_pad_update(void)
 {
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, pad_step = 0;
-	uint16_t frame_timer = 0;
+	uint32_t step = 0;
 
-	unproject_object(&pad_step, &ignored, &ignored_2, &ignored_3);
+	unproject_object();
 	if (current_object->spawn_arg_1 < game->scroll_position)
 	{
-		delete_object_and_children(&ignored_4, &ignored, &ignored_2);
+		delete_object_and_children();
 		return;
 	}
-	if (current_object->wall_pad.frame_step != 0u || (current_object->flags & 4u) != 0u)
+	if (current_object->wall_pad.frame_step != 0u || (current_object->flags & FLAG_TOUCHED) != 0u)
 	{
-		frame_timer = current_object->wall_pad.frame_timer;
-		current_object->wall_pad.frame_timer = frame_timer - 1u;
-		if (frame_timer == 0u)
+		if (current_object->wall_pad.frame_timer-- == 0u)
 		{
 			current_object->wall_pad.frame_step++;
-			current_object->wall_pad.frame_step = current_object->wall_pad.frame_step % 0xBu;
-			pad_step = current_object->wall_pad.frame_step;
-			current_object->sprite_frame = wall_pad_sprites[wall_pad_frames[pad_step]];
-			current_object->wall_pad.frame_timer = wall_pad_frame_durations[pad_step];
+			current_object->wall_pad.frame_step %= 11;
+			step = current_object->wall_pad.frame_step;
+			current_object->sprite_frame = wall_pad_sprites[wall_pad_frames[step]];
+			current_object->wall_pad.frame_timer = wall_pad_frame_durations[step];
 		}
 	}
-	queue_sprite(0u);
-	add_to_touchable_list(pad_step);
+	queue_sprite();
+	add_to_touchable_list();
 }
 
-/* The snow mound (0x7B30, palette 0x91B0) 0x20 lower in projected y: box 0x22 x 0x21, height 0x20, kind
-   5, rideable; part 3 flipped in x, part 4 flipped in y (palette 0x31C0, its reflection on the ice);
-   snow_mound_update. */
+/* The snow mound: solid and ridden, with the two pieces of its burst and its reflection on the ice. */
 void snow_mound_init(void)
 {
-	current_object->projected_y_int += 0x20u;
+	current_object->projected_y_int += 32u;
 	add_to_rider_list();
 	current_object->sprite_flags = 0u;
 	current_object->sprite_frame = 0x7B30u;
 	current_object->sprite_palette = 0x91B0u;
-	current_object->flags |= 2u;
-	current_object->hitbox_size_x = 0x22u;
-	current_object->hitbox_size_y = 0x21u;
-	current_object->hitbox_offset_x = -0x21;
+	current_object->flags |= FLAG_BOX;
+	current_object->hitbox_size_x = 34u;
+	current_object->hitbox_size_y = 33u;
+	current_object->hitbox_offset_x = -33;
 	current_object->hitbox_offset_y = 3;
-	current_object->hitbox_height = 0x20u;
-	current_object->kind = 5u;
+	current_object->hitbox_height = 32u;
+	current_object->kind = CONTACT_SOLID;
 	current_object->snow_mound.part_3_frame = 4u;
-	object_set_handler(current_object, FUNCTION_snow_mound_update);
-	current_object = object_child(current_object);
+	current_object->handler = snow_mound_update;
+	current_object = current_object->child;
 	current_object->sprite_flags = 0u;
 	current_object->sprite_palette = 0x91B0u;
-	current_object = object_child(current_object);
-	current_object->sprite_flags = 0u;
-	current_object->sprite_flags |= 0x40u;
+	current_object = current_object->child;
+	current_object->sprite_flags = SPRITE_FLIP_X;
 	current_object->sprite_palette = 0x91B0u;
-	current_object = object_child(current_object);
-	current_object->sprite_flags = 0u;
-	current_object->sprite_flags |= 0x80u;
-	current_object->sprite_palette = 0x11C0u;
-	current_object->sprite_palette |= 0x2000u;
+	current_object = current_object->child;
+	current_object->sprite_flags = SPRITE_FLIP_Y;
+	current_object->sprite_palette = 0x31C0u;
 }
 
-/* The mound moves and falls to its floor; removed off screen. At the first touch it bursts
-   (snow_mound_burst), dropping its ring_count rings first (drop_rings at angle spawn_arg_2,
-   random_scatter for the spread); untouched, snow_mound_draw. */
+/* At the first touch the mound bursts, giving out its rings first. */
 void snow_mound_update(void)
 {
-	uint32_t slope_height = 0, cursor = 0, deleted = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, random_value = 0, ring = 0;
-
-	move_object_projected(&ignored, &ignored_2, &slope_height, &cursor);
-	fall_to_floor(&ignored, &ignored_3, &ignored_2);
-	delete_if_off_screen(&deleted, &ignored_2, &slope_height);
-	if ((uint8_t)deleted == 1u)
+	move_object_projected();
+	fall_to_floor();
+	if (delete_if_off_screen())
 		return;
-	if (current_object->snow_mound.bursting != 0u)
+	if (current_object->snow_mound.bursting == 0u)
 	{
-		snow_mound_burst();
-		return;
+		if ((current_object->flags & FLAG_TOUCHED) == 0u)
+		{
+			snow_mound_draw();
+			return;
+		}
+		current_object->snow_mound.bursting = 1u;
+		if (current_object->snow_mound_ring_count != 0u)
+		{
+			game->released_ring_flip = 0u;
+			game->rings_to_release = current_object->snow_mound_ring_count;
+			game->released_ring_angle = current_object->spawn_arg_2;
+			game->released_rings_random = current_object->random_scatter;
+			drop_rings();
+		}
 	}
-	if ((current_object->flags & 4u) == 0u)
-	{
-		snow_mound_draw();
-		return;
-	}
-	current_object->snow_mound.bursting = 1u;
-	if (current_object->snow_mound.ring_count == 0u)
-	{
-		snow_mound_burst();
-		return;
-	}
-	game->released_ring_flip = 0u;
-	game->rings_to_release = current_object->snow_mound.ring_count;
-	game->released_ring_angle = current_object->spawn_arg_2;
-	game->released_rings_random = current_object->snow_mound.random_scatter;
-	drop_rings(slope_height, &cursor, &r14, &random_value, &ring);
 	snow_mound_burst();
 }
 
-/* The burst into snow: every second frame the mound takes the next of snow_mound_burst_frames and part 2
-   the frame two ahead; every other step, part 3 its own next frame (from part_3_frame 4). Past frame 0xE
-   the mound and its parts are removed. Drawn by snow_mound_draw. */
+/* The mound and its pieces step through the burst's frames at their own pace, then go. */
 void snow_mound_burst(void)
 {
-	uint32_t burst_frame = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0;
-	struct object *object = NULL;
+	uint32_t frame = 0;
+	struct object *part_2 = NULL, *part_3 = NULL;
 
 	current_object->snow_mound.frame_count++;
 	current_object->snow_mound.part_3_count++;
@@ -954,29 +760,24 @@ void snow_mound_burst(void)
 		snow_mound_draw();
 		return;
 	}
-	if (current_object->snow_mound.burst_frame <= 0xE)
+	if (current_object->snow_mound.burst_frame <= 14)
 	{
-		burst_frame = (uint8_t)current_object->snow_mound.burst_frame;
-		current_object->sprite_frame = snow_mound_burst_frames[burst_frame];
+		frame = current_object->snow_mound.burst_frame;
+		current_object->sprite_frame = snow_mound_burst_frames[frame];
 		current_object->snow_mound.frame_count = 0;
 		current_object->snow_mound.burst_frame++;
-		burst_frame += 2u;
-		if ((int8_t)burst_frame <= 0xE)
+		frame += 2u;
+		if (frame <= 14u)
 		{
-			object = object_child(current_object);
-			object->sprite_frame = snow_mound_burst_frames[burst_frame];
-			if (current_object->snow_mound.part_3_count <= 2)
+			part_2 = current_object->child;
+			part_2->sprite_frame = snow_mound_burst_frames[frame];
+			if (current_object->snow_mound.part_3_count > 2)
 			{
-				snow_mound_draw();
-				return;
+				part_3 = current_object->child->child;
+				current_object->snow_mound.part_3_count = 0;
+				current_object->snow_mound.part_3_frame++;
+				part_3->sprite_frame = snow_mound_burst_frames[current_object->snow_mound.part_3_frame];
 			}
-			object = object_child(current_object);
-			object = object_child(object);
-			current_object->snow_mound.part_3_count = 0;
-			current_object->snow_mound.part_3_frame++;
-			object->sprite_frame = snow_mound_burst_frames[current_object->snow_mound.part_3_frame];
-			snow_mound_draw();
-			return;
 		}
 		snow_mound_draw();
 		return;
@@ -986,160 +787,124 @@ void snow_mound_burst(void)
 	current_object->snow_mound.burst_frame = 0;
 	current_object->snow_mound.bursting = 0u;
 	current_object->snow_mound.part_3_frame = 4u;
-	current_object->sprite_frame = snow_mound_burst_frames[(uint8_t)current_object->snow_mound.burst_frame];
-	delete_object_and_children(&ignored, &ignored_2, &ignored_3);
+	current_object->sprite_frame = snow_mound_burst_frames[0];
+	delete_object_and_children();
 }
 
-/* Draws the mound at screen_y + 0x12. Whole, it is touchable and rideable and part 4, its reflection,
-   copies its frame 0x15 lower in bucket 0xFF; bursting, part 2 at its place, part 3 0x16 higher and part
-   4 with part 2's frame. */
+/* The whole mound with its reflection below, or the pieces of the burst. */
 void snow_mound_draw(void)
 {
-	uint8_t bucket = 0;
-	uint16_t offset_x = 0, offset_y = 0;
-	uint32_t depth = 0, ignored = 0;
-	struct object *object = NULL, *ignored_object = NULL;
+	struct object *part_2 = NULL;
 
-	depth = (uint16_t)(current_object->screen_y + 0x12u);
-	queue_sprite_at_depth(&ignored_object, &depth);
-	if ((uint8_t)current_object->snow_mound.burst_frame == 0u)
+	queue_sprite_at_depth(current_object->screen_y + 18u);
+	if (current_object->snow_mound.burst_frame == 0)
 	{
-		add_to_touchable_list(ignored);
+		add_to_touchable_list();
 		add_to_rider_list();
-		current_object = object_child(object_cursor);
-		object = current_object;
-		current_object = object_child(current_object);
-		current_object = object_child(current_object);
+		current_object = object_cursor->child->child->child;
 		current_object->sprite_frame = object_cursor->sprite_frame;
-		if ((uint8_t)object_cursor->snow_mound.burst_frame != 0u)
-			current_object->sprite_frame = object->sprite_frame;
-		offset_x = 0u;
-		offset_y = 0x15u;
-		place_sprite_near_cursor(offset_x, offset_y);
-		bucket = 0xFFu;
-		queue_sprite_in_bucket(bucket);
+		place_sprite_near_cursor(0u, 21u);
+		queue_sprite_in_bucket(255u);
 		return;
 	}
-	current_object = object_child(object_cursor);
+	current_object = object_cursor->child;
 	current_object->screen_x = object_cursor->screen_x;
 	current_object->screen_y = object_cursor->screen_y;
-	depth = (uint16_t)(current_object->screen_y + 0x11u);
-	queue_sprite_at_depth(&ignored_object, &depth);
-	current_object = object_child(object_cursor);
-	current_object = object_child(current_object);
+	queue_sprite_at_depth(current_object->screen_y + 17u);
+	current_object = object_cursor->child->child;
 	current_object->screen_x = object_cursor->screen_x;
-	current_object->screen_y = object_cursor->screen_y;
-	current_object->screen_y -= 0x16u;
-	queue_sprite(depth);
-	current_object = object_child(object_cursor);
-	object = current_object;
-	current_object = object_child(current_object);
-	current_object = object_child(current_object);
-	current_object->sprite_frame = object_cursor->sprite_frame;
-	if ((uint8_t)object_cursor->snow_mound.burst_frame != 0u)
-		current_object->sprite_frame = object->sprite_frame;
-	offset_x = 0u;
-	offset_y = 0x15u;
-	place_sprite_near_cursor(offset_x, offset_y);
-	bucket = 0xFFu;
-	queue_sprite_in_bucket(bucket);
+	current_object->screen_y = object_cursor->screen_y - 22u;
+	queue_sprite();
+	part_2 = object_cursor->child;
+	current_object = part_2->child->child;
+	current_object->sprite_frame = part_2->sprite_frame;
+	place_sprite_near_cursor(0u, 21u);
+	queue_sprite_in_bucket(255u);
 }
 
-/* Once 0xE objects are free: 0xE ice blocks (sprite 0x7498, box 0x20 x 0x5C, height 0x50, kind 0xC,
-   ice_block_update) at x -0x2B2, z 0x78, 0x5C apart along y from its y; then removed. */
+/* ice_block.state; an ..._AGAIN state, here and below, does what the start does */
+enum { ICE_BLOCK_START, ICE_BLOCK_STILL, ICE_BLOCK_SLIDING, ICE_BLOCK_START_AGAIN };
+
+/* Once enough objects are free, lays a row of ice blocks along y, then goes. */
 void ice_block_row_start(void)
 {
-	uint32_t ignored = 0;
-	struct object *object = NULL;
-	uint16_t blocks_left = 0;
+	struct object *block = NULL;
 
-	current_object->ice_block_row.blocks_left = 0xE;
-	object_set_handler(current_object, FUNCTION_ice_block_row_start);
-	if (game->free_object_stack < current_object->ice_block_row.blocks_left)
+	current_object->ice_block_row.blocks_left = 14;
+	current_object->handler = ice_block_row_start;
+	if (game->free_object_count < current_object->ice_block_row.blocks_left)
 		return;
-	do
+	for (; current_object->ice_block_row.blocks_left > 0; current_object->ice_block_row.blocks_left--)
 	{
-		allocate_object(&ignored, &object);
-		object->sprite_flags = 0x1002u;
-		object->sprite_frame = 0x7498u;
-		object->sprite_palette = 0x9130u;
-		object_set_handler(object, FUNCTION_ice_block_update);
-		object->flags = 2u;
-		object->hitbox_size_x = 0x20u;
-		object->hitbox_size_y = 0x5Cu;
-		object->hitbox_height = 0x50u;
-		object->sprite_offset_x = 0;
-		object->sprite_offset_y = 0;
-		object->hitbox_offset_x = 0;
-		object->hitbox_offset_y = 0;
-		object->kind = 0xCu;
-		object->speed_z = 0;
-		object->ice_block.state = 0u;
-		object->x = -0x2B20000;
-		object->y = current_object->y;
-		object->z = 0x780000;
-		current_object->y_int -= 0x5Cu;
-		blocks_left = current_object->ice_block_row.blocks_left;
-		current_object->ice_block_row.blocks_left = blocks_left - 1u;
-	} while ((int16_t)blocks_left > 1);
+		block = object_or_held(allocate_object(), block);
+		block->sprite_flags = 0x1002u;
+		block->sprite_frame = 0x7498u;
+		block->sprite_palette = 0x9130u;
+		block->handler = ice_block_update;
+		block->flags = FLAG_BOX;
+		block->hitbox_size_x = 32u;
+		block->hitbox_size_y = 92u;
+		block->hitbox_height = 80u;
+		block->sprite_offset_x = 0;
+		block->sprite_offset_y = 0;
+		block->hitbox_offset_x = 0;
+		block->hitbox_offset_y = 0;
+		block->kind = CONTACT_SOLID_STURDY;
+		block->speed_z = 0;
+		block->ice_block.state = ICE_BLOCK_START;
+		block->x = -0x2B20000;
+		block->y = current_object->y;
+		block->z = 0x780000;
+		current_object->y_int -= 92u;
+	}
 	delete_current_object();
 }
 
-/* By state: projected; touchable until touched, then it slides towards -x at 1.0 a frame (pushed by an
-   object that is not a player, at its speed_fraction << 8); it falls past x -0x2BA and is removed below
-   screen y 0x120. */
+/* An ice block rests until touched, then slides towards minus x (at the speed of what pushed it, when that
+   is no player) and falls off the end. */
 void ice_block_update(void)
 {
-	uint16_t margin = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, off_screen = 0, push_speed = 0;
-	struct object *object = NULL, *ignored_object = NULL;
+	uint32_t push_speed = 0;
+	struct object *pusher = NULL;
 
 	switch (current_object->ice_block.state)
 	{
-	case 0:
-	case 3:
+	case ICE_BLOCK_START:
+	case ICE_BLOCK_START_AGAIN:
 		current_object->ice_block.state++;
-		project_object(&ignored, &ignored_2);
+		project_object();
 		return;
-	case 1:
-		margin = 0x50u;
-		off_screen = check_left_screen_margin(margin);
-		if (off_screen != 0u)
+	case ICE_BLOCK_STILL:
+		if (check_left_screen_margin(80u))
 		{
 			delete_current_object();
 			return;
 		}
-		if ((current_object->flags & 4u) == 0u)
+		if ((current_object->flags & FLAG_TOUCHED) != 0u)
 		{
-			add_to_touchable_list(push_speed);
-			update_screen_position(&ignored, &ignored_2);
-			depth = (uint16_t)(current_object->screen_y + 0x20u);
-			queue_sprite_at_depth(&ignored_object, &depth);
-			return;
+			current_object->ice_block.state++;
+			pusher = object_or_first(current_object->touched_by);
+			push_speed = 0x10000u;
+			/* kinds 0 to 2 are the players */
+			if ((int8_t)pusher->kind > CHARACTER_MIGHTY)
+				push_speed = (uint16_t)pusher->speed_fraction << 8;
+			current_object->speed_x = push_speed;
 		}
-		current_object->ice_block.state++;
-		object = object_touched_by(current_object);
-		push_speed = 0x10000u;
-		if ((int8_t)object->kind > 2)
-			push_speed = (uint32_t)object->speed_fraction << 8;
-		current_object->speed_x = push_speed;
-		add_to_touchable_list(push_speed);
-		update_screen_position(&ignored, &ignored_2);
-		depth = (uint16_t)(current_object->screen_y + 0x20u);
-		queue_sprite_at_depth(&ignored_object, &depth);
+		add_to_touchable_list();
+		update_screen_position();
+		queue_sprite_at_depth(current_object->screen_y + 32u);
 		return;
-	case 2:
+	case ICE_BLOCK_SLIDING:
 		current_object->x -= current_object->speed_x;
-		if (current_object->x_int <= -0x2BA)
+		if (current_object->x_int <= -698)
 		{
-			current_object->speed_z += 0x6000u;
+			current_object->speed_z += 0x6000;
 			current_object->z += current_object->speed_z;
 		}
-		project_object(&ignored, &ignored_2);
-		if (current_object->screen_y < 0x120)
+		project_object();
+		if (current_object->screen_y < 288)
 		{
-			depth = (uint16_t)(current_object->screen_y + 0x20u);
-			queue_sprite_at_depth(&ignored_object, &depth);
+			queue_sprite_at_depth(current_object->screen_y + 32u);
 			return;
 		}
 		delete_current_object();
@@ -1147,57 +912,44 @@ void ice_block_update(void)
 	}
 }
 
-/* The ice platform's invisible leader from the spawn record: group_leaders[its leader & 3],
-   end_position, travel = x - reference_x, x, y, z, speed_x 1.0, ice_platform_leader_move; it becomes
-   moving_floor_object. spawned = -1, or 0 with no free object. */
-void spawn_ice_platform_leader(const struct ice_leader_spawn *record, uint32_t *p_spawned, uint32_t *p_travel, uint32_t *p_leader)
-{
-	uint16_t travel = (uint16_t)*p_travel;
-	uint32_t leader = *p_leader;
-	uint16_t reference_x = 0;
+/* how far the ice platform's leader travels to each side */
+#define ICE_PLATFORM_REACH 135
 
-	{
-		struct object unwritten;
-		struct object *made_leader = &unwritten;
-		allocate_object_outside_loop(p_spawned, &made_leader);
-		if (made_leader != &unwritten)
-			leader = address_of(made_leader);
-	}
-	if (*p_spawned != 0u)
-	{
-		game->group_leaders[record->leader & 3u] = leader;
-		OBJECT(leader)->ice_platform_leader.end_position = record->end_position;
-		reference_x = (uint16_t)record->reference_x;
-		travel = (uint16_t)(record->x - reference_x);
-		OBJECT(leader)->ice_platform_leader.travel = travel;
-		OBJECT(leader)->x_int = record->x;
-		OBJECT(leader)->x_fraction = 0u;
-		OBJECT(leader)->y_int = record->y;
-		OBJECT(leader)->y_fraction = 0u;
-		OBJECT(leader)->z_int = record->z;
-		OBJECT(leader)->z_fraction = 0u;
-		OBJECT(leader)->floor_z = OBJECT(leader)->z;
-		object_set_handler(OBJECT(leader), FUNCTION_ice_platform_leader_move);
-		OBJECT(leader)->speed_x = 0x10000;
-		OBJECT(leader)->speed_y = 0;
-		OBJECT(leader)->flags = 0u;
-		OBJECT(leader)->sprite_offset_x = 0;
-		OBJECT(leader)->sprite_offset_y = 0;
-		game->moving_floor_object = leader;
-		*p_spawned = 0xFFFFFFFFu;
-	}
-	*p_travel = (*p_travel & 0xFFFF0000u) | travel;
-	*p_leader = leader;
+/* a state of the ice platform's piece */
+enum { ICE_PIECE_START, ICE_PIECE_CARRIED, ICE_PIECE_FALLING, ICE_PIECE_START_AGAIN };
+
+/* The unseen leader of the moving ice platform, from its stage record. NULL with no object free. */
+struct object *spawn_ice_platform_leader(const struct ice_leader_spawn *record)
+{
+	struct object *leader = NULL;
+
+	leader = allocate_object_outside_loop();
+	if (leader == NULL)
+		return NULL;
+	game->group_leaders[record->leader & 3u] = leader;
+	leader->ice_platform_leader.end_position = record->end_position;
+	leader->ice_platform_leader.travel = record->x - record->reference_x;
+	leader->x_int = record->x;
+	leader->x_fraction = 0u;
+	leader->y_int = record->y;
+	leader->y_fraction = 0u;
+	leader->z_int = record->z;
+	leader->z_fraction = 0u;
+	leader->floor_z = leader->z;
+	leader->handler = ice_platform_leader_move;
+	leader->speed_x = 0x10000;
+	leader->speed_y = 0;
+	leader->flags = 0u;
+	leader->sprite_offset_x = 0;
+	leader->sprite_offset_y = 0;
+	game->moving_floor_object = leader;
+	return leader;
 }
 
-/* The invisible leader of the moving ice platform (moving_floor_object): x + speed_x a frame, turning
-   back (sound 0xF) when travel leaves -0x87..0x87; removed once scroll_position reaches end_position. */
+/* Moves the ice platform to and fro, turning back at the end of its travel. */
 void ice_platform_leader_move(void)
 {
-	uint8_t sound_id = 0;
-	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
-
-	project_object(&ignored, &ignored_2);
+	project_object();
 	if (current_object->ice_platform_leader.end_position <= game->scroll_position)
 	{
 		delete_current_object();
@@ -1205,214 +957,217 @@ void ice_platform_leader_move(void)
 	}
 	current_object->x += current_object->speed_x;
 	current_object->ice_platform_leader.travel += current_object->speed_x_int;
-	if ((uint16_t)(current_object->ice_platform_leader.travel + 0x87u) >= 0x10Fu)
+	if (current_object->ice_platform_leader.travel < -ICE_PLATFORM_REACH || current_object->ice_platform_leader.travel > ICE_PLATFORM_REACH)
 	{
 		current_object->ice_platform_leader.travel = 0;
-		current_object->speed_x = 0u - current_object->speed_x;
-		sound_id = 0xFu;
-		play_sound(sound_id, &ignored_2, &ignored_3);
+		current_object->speed_x = -current_object->speed_x;
+		play_sound(SOUND_EARTHQUAKE);
 	}
 }
 
-/* A piece of the ice platform, by state: at its leader's (parent's) x - member * 0x2D and y, on the
-   platform list, until an icicle lands on it (icicle_landed): ice_platform_piece_parts_2 and it falls
-   until off screen. The last piece (member 3) starts with those parts. */
+/* A piece of the ice platform follows its leader and is stood on until an icicle lands on it: then it
+   falls. The last piece and the falling ones are drawn at another priority. */
 void ice_platform_piece_update(void)
 {
-	uint16_t margin = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, off_screen = 0;
-	struct object *object = NULL, *ignored_object = NULL;
+	struct object *leader = NULL;
 
-	switch (current_object->ice_platform_piece.state)
+	switch (current_object->member_state)
 	{
-	case 0:
-	case 3:
-		current_object->ice_platform_piece.state++;
+	case ICE_PIECE_START:
+	case ICE_PIECE_START_AGAIN:
+		current_object->member_state++;
 		current_object->speed_z = 0;
-		project_object(&ignored, &ignored_2);
-		if (current_object->ice_platform_piece.member == 3u)
-			object_set_part_list(current_object, ice_platform_piece_parts_2_data);
+		project_object();
+		if (current_object->member_number == 3u)
+			current_object->part_list = ice_platform_falling_piece_parts_data;
 		return;
-	case 1:
-		break;
-	case 2:
-		off_screen = is_off_screen();
-		if (off_screen == 0u)
-		{
-			current_object->speed_z += 0x6000u;
-			current_object->z += current_object->speed_z;
-			update_screen_position(&ignored, &ignored_2);
-			depth = current_object->draw_depth;
-			queue_sprite_at_depth(&ignored_object, &depth);
-			return;
-		}
-		delete_current_object();
-		return;
-	}
-	margin = 0x60u;
-	off_screen = check_left_screen_margin(margin);
-	if (off_screen != 0u)
-	{
-		delete_current_object();
-		return;
-	}
-	if (current_object->ice_platform_piece.icicle_landed != 0u)
-	{
-		current_object->ice_platform_piece.state++;
-		object_set_part_list(current_object, ice_platform_piece_parts_2_data);
-	}
-	object = object_parent(current_object);
-	current_object->x = object->x;
-	current_object->y = object->y;
-	current_object->x_int -= current_object->ice_platform_piece.member * 0x2Du;
-	add_to_platform_list();
-	project_object(&ignored, &ignored_2);
-	depth = (uint16_t)(current_object->screen_y + current_object->ice_platform_piece.depth_offset - current_object->sprite_offset_y);
-	current_object->draw_depth = depth;
-	queue_sprite_at_depth(&ignored_object, &depth);
-}
-
-/* With 9 objects free (it takes 35): 5 rows of 7 ice cubes (ice_floor_block_update, sprite 0x7490, the
-   first of each row palette | 0x2000) 0x2E apart from its x, y, on the floor block
-   ice_floor_floors[sprite_frame] at its height; then removed. */
-void ice_floor_start(void)
-{
-	uint32_t cubes_left = 0, ignored = 0, rows_left = 0;
-	struct object *object = NULL;
-
-	if (game->free_object_stack < 9)
-		return;
-	game->ice_row_start_x = current_object->x;
-	game->ice_cube_floor_block = ice_floor_floors[current_object->sprite_frame];
-	rows_left = 5u;
-	do
-	{
-		cubes_left = 7u;
-		do
-		{
-			allocate_object(&ignored, &object);
-			object->sprite_flags = 0x100Au;
-			object->sprite_frame = 0x7490u;
-			object->sprite_palette = 0x9120u;
-			object_set_handler(object, FUNCTION_ice_floor_block_update);
-			object->flags = 0u;
-			object->hitbox_size_x = 0x30u;
-			object->hitbox_size_y = 0x30u;
-			object->hitbox_height = 0x30u;
-			object->sprite_offset_x = 2;
-			object->sprite_offset_y = -0x10;
-			object->hitbox_offset_x = 0;
-			object->hitbox_offset_y = 0;
-			object->speed_z = 0;
-			object->ice_floor_block.state = 0u;
-			object->floor_block = game->ice_cube_floor_block;
-			if ((uint16_t)cubes_left == 8u || (uint16_t)cubes_left == 7u)
-				object->sprite_palette |= 0x2000u;
-			object->x = current_object->x;
-			object->y = current_object->y;
-			current_object->x_int += 0x2Eu;
-			object->floor_z_int = mem_read16(game->floor_blocks + 2u + object->floor_block + 0x10u);
-			object->floor_z_fraction = 0u;
-			object->z = object->floor_z;
-			cubes_left--;
-		} while (cubes_left != 0u);
-		current_object->y_int += 0x2Eu;
-		current_object->x = game->ice_row_start_x;
-		rows_left--;
-	} while (rows_left != 0u);
-	delete_current_object();
-}
-
-/* An ice cube of the floor, by state: a platform until a player stands on it (sound 0x14); it shakes (z
-   +/- 1) for 0x1E frames, 0x12C while that player's invulnerable_timer runs; then palette | 0x2000,
-   sound 0x2A, and it falls until off screen. */
-void ice_floor_block_update(void)
-{
-	uint8_t sound_id = 0;
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, off_screen = 0;
-	struct object *object = NULL, *ignored_object = NULL;
-	uint8_t shake_timer = 0;
-	uint16_t shake_duration = 0;
-
-	switch (current_object->ice_floor_block.state)
-	{
-	case 0:
-	case 4:
-		current_object->ice_floor_block.state++;
-		project_object(&ignored_3, &ignored);
-		return;
-	case 1:
-		off_screen = check_left_screen();
-		if (off_screen != 0u)
+	default: /* every other value too, so the one after ICE_PIECE_START_AGAIN is carried */
+	case ICE_PIECE_CARRIED:
+		if (check_left_screen_margin(96u))
 		{
 			delete_current_object();
 			return;
 		}
-		if ((current_object->flags & 8u) != 0u)
+		if (current_object->icicle_landed != 0u)
 		{
-			object = object_platform(current_object);
-			if ((int8_t)object->kind <= 2)
+			current_object->member_state++;
+			current_object->part_list = ice_platform_falling_piece_parts_data;
+		}
+		leader = current_object->parent;
+		current_object->x = leader->x;
+		current_object->y = leader->y;
+		current_object->x_int -= current_object->member_number * 45u;
+		add_to_platform_list();
+		project_object();
+		current_object->draw_depth = current_object->screen_y + current_object->group_member.depth_offset - current_object->sprite_offset_y;
+		queue_sprite_at_depth(current_object->draw_depth);
+		return;
+	case ICE_PIECE_FALLING:
+		if (!is_off_screen())
+		{
+			current_object->speed_z += 0x6000;
+			current_object->z += current_object->speed_z;
+			update_screen_position();
+			queue_sprite_at_depth(current_object->draw_depth);
+			return;
+		}
+		delete_current_object();
+		return;
+	}
+}
+
+/* ice_floor_block.state */
+enum { ICE_FLOOR_START, ICE_FLOOR_STILL, ICE_FLOOR_SHAKING, ICE_FLOOR_FALLING, ICE_FLOOR_START_AGAIN };
+
+/* Once enough objects are free, lays a floor of ice cubes, 5 rows of 7, on its floor block. */
+void ice_floor_start(void)
+{
+	uint32_t column = 0, row = 0;
+	const struct floor_block *floor = NULL;
+	struct object *cube = NULL;
+
+	if (game->free_object_count < 9)
+		return;
+	game->ice_row_start_x = current_object->x;
+	game->ice_cube_floor_block = ice_floor_floors[current_object->sprite_frame];
+	for (row = 0; row < 5; row++)
+	{
+		for (column = 0; column < 7; column++)
+		{
+			cube = object_or_held(allocate_object(), cube);
+			cube->sprite_flags = 0x100Au;
+			cube->sprite_frame = 0x7490u;
+			cube->sprite_palette = 0x9120u;
+			cube->handler = ice_floor_block_update;
+			cube->flags = 0u;
+			cube->hitbox_size_x = 48u;
+			cube->hitbox_size_y = 48u;
+			cube->hitbox_height = 48u;
+			cube->sprite_offset_x = 2;
+			cube->sprite_offset_y = -16;
+			cube->hitbox_offset_x = 0;
+			cube->hitbox_offset_y = 0;
+			cube->speed_z = 0;
+			cube->ice_floor_block.state = ICE_FLOOR_START;
+			cube->floor_block = game->ice_cube_floor_block;
+			if (column == 0u)
+				cube->sprite_palette |= 0x2000u;
+			cube->x = current_object->x;
+			cube->y = current_object->y;
+			current_object->x_int += 46u;
+			floor = floor_block_at_offset(cube->floor_block);
+			cube->floor_z_int = floor->height;
+			cube->floor_z_fraction = 0u;
+			cube->z = cube->floor_z;
+		}
+		current_object->y_int += 46u;
+		current_object->x = game->ice_row_start_x;
+	}
+	delete_current_object();
+}
+
+/* The screen y of the floor under an object. */
+static int32_t floor_screen_y(const struct object *object)
+{
+	return ((int32_t)((uint32_t)object->projected_y + object->floor_z) >> 16) - game->view_y;
+}
+
+/* A cube of the ice floor holds until a player stands on it, shakes (much longer for an invulnerable one)
+   and then falls. */
+void ice_floor_block_update(void)
+{
+	struct object *rider = NULL;
+
+	switch (current_object->ice_floor_block.state)
+	{
+	case ICE_FLOOR_START:
+	case ICE_FLOOR_START_AGAIN:
+		current_object->ice_floor_block.state++;
+		project_object();
+		return;
+	case ICE_FLOOR_STILL:
+		if (check_left_screen())
+		{
+			delete_current_object();
+			return;
+		}
+		if ((current_object->flags & FLAG_ON_PLATFORM) != 0u)
+		{
+			rider = current_object->platform;
+			/* kinds 0 to 2 are the players */
+			if ((int8_t)rider->kind <= CHARACTER_MIGHTY)
 			{
 				current_object->ice_floor_block.state++;
 				current_object->ice_floor_block.shake_offset = 1;
 				current_object->ice_floor_block.shake_timer = 0u;
-				current_object->ice_floor_block.shake_duration = 0x1E;
-				sound_id = 0x14u;
-				play_sound(sound_id, &ignored, &ignored_2);
-				if (PLAYER(PLAYER_BLOCK(1) + ((uint32_t)object->player << 8) * 2u)->invulnerable_timer > 0)
-					current_object->ice_floor_block.shake_duration = 0x12C;
+				current_object->ice_floor_block.shake_duration = 30;
+				play_sound(SOUND_ICE_SHAKE);
+				if (game->players[rider->player].invulnerable_timer > 0)
+					current_object->ice_floor_block.shake_duration = 300;
 			}
 		}
 		add_to_platform_list();
-		update_screen_position(&ignored_3, &ignored);
-		depth = (uint16_t)current_object->screen_y;
-		current_object->draw_depth = depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
+		update_screen_position();
+		current_object->draw_depth = current_object->screen_y;
+		queue_sprite_at_depth(current_object->draw_depth);
 		return;
-	case 2:
-		shake_duration = current_object->ice_floor_block.shake_duration;
-		current_object->ice_floor_block.shake_duration = shake_duration - 1u;
-		if ((int16_t)shake_duration <= 1)
+	case ICE_FLOOR_SHAKING:
+		if (current_object->ice_floor_block.shake_duration-- <= 1)
 		{
 			current_object->ice_floor_block.state++;
 			current_object->sprite_palette |= 0x2000u;
-			sound_id = 0x2Au;
-			play_sound(sound_id, &ignored, &ignored_2);
+			play_sound(SOUND_ICE_FALL);
 		}
-		shake_timer = current_object->ice_floor_block.shake_timer;
-		current_object->ice_floor_block.shake_timer = shake_timer - 1u;
-		if ((int8_t)shake_timer <= 1)
+		if ((int8_t)current_object->ice_floor_block.shake_timer-- <= 1)
 		{
 			current_object->ice_floor_block.shake_timer = 2u;
 			current_object->z_int += current_object->ice_floor_block.shake_offset;
-			current_object->ice_floor_block.shake_offset = 0u - current_object->ice_floor_block.shake_offset;
+			current_object->ice_floor_block.shake_offset = -current_object->ice_floor_block.shake_offset;
 		}
 		add_to_platform_list();
-		update_screen_position(&ignored_3, &ignored);
-		depth = (uint16_t)current_object->screen_y;
-		current_object->draw_depth = depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
+		update_screen_position();
+		current_object->draw_depth = current_object->screen_y;
+		queue_sprite_at_depth(current_object->draw_depth);
 		return;
-	case 3:
-		off_screen = is_off_screen();
-		if (off_screen != 0u)
+	case ICE_FLOOR_FALLING:
+		if (is_off_screen())
 		{
 			delete_current_object();
 			return;
 		}
-		current_object->speed_z += 0x6000u;
+		current_object->speed_z += 0x6000;
 		current_object->z += current_object->speed_z;
-		update_screen_position(&ignored_3, &ignored);
-		depth = (uint16_t)(((int32_t)((uint32_t)current_object->projected_y + current_object->floor_z) >> 16) - game->view_y + current_object->sprite_offset_y);
-		current_object->draw_depth = depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
+		update_screen_position();
+		current_object->draw_depth = floor_screen_y(current_object) + current_object->sprite_offset_y;
+		queue_sprite_at_depth(current_object->draw_depth);
 		return;
 	}
 }
 
-/* Waits for icicle_dropper_ready (and clears it); then from icicle_dropper_records[sprite_frame]: x, y,
-   z, direction, rides_platform, last_dropper and the path (icicle_dropper_scripts); travel 0x180,
-   wait_timer 1; icicle_dropper_move. current_icicle_dropper = it. */
+/* a dropper's direction (and its icicles') is direction >> 8 (enum quarter); a full turn moves as
+   QUARTER_Y_UP */
+
+/* icicle_update.state */
+enum
+{
+	ICICLE_START,
+	ICICLE_FALLING,
+	ICICLE_STABBING,
+	ICICLE_SINKING,
+	ICICLE_AIM,
+	ICICLE_DROPPING,
+	ICICLE_WITH_PIECE,
+	ICICLE_SINKING_LINED_UP,
+	ICICLE_START_AGAIN,
+};
+
+/* marks a dropper, an icicle and its cracks keep in their own flags */
+#define DROPPER_STARTED 0x80000000u
+#define ROW_LINED_UP 0x1u
+#define CRACKS_STARTED 0x1u
+
+/* Waits until the dropper before it is done, then takes its place, direction and path from
+   icicle_dropper_records. */
 void icicle_dropper_start(void)
 {
 	const struct icicle_dropper_record *dropper_record = NULL;
@@ -1430,991 +1185,848 @@ void icicle_dropper_start(void)
 	current_object->floor_z = current_object->z;
 	current_object->direction = dropper_record->direction;
 	current_object->icicle_dropper.record_flags = dropper_record->flags;
-	object_set_icicle_dropper_path(current_object, record_at(icicle_dropper_scripts_data, dropper_record->script));
-	object_set_handler(current_object, FUNCTION_icicle_dropper_move);
+	current_object->icicle_dropper.path = record_at(icicle_dropper_scripts_data, dropper_record->script);
+	current_object->handler = icicle_dropper_move;
 	current_object->sprite_offset_x = 0;
 	current_object->sprite_offset_y = 0;
-	current_object->icicle_dropper.holding_back = 0u;
+	current_object->chaser.holding_back = 0u;
 	current_object->icicle_dropper.platform_offset = 0;
-	current_object->icicle_dropper.travel = 0x180;
-	current_object->icicle_dropper.wait_timer = 1;
+	current_object->icicle_dropper.travel = 384;
+	current_object->chaser.wait_timer = 1;
 	current_object->flags = 0u;
-	game_set_current_icicle_dropper(current_object);
+	game->group_leaders[2u] = current_object;
 }
 
-/* An invisible chaser that drops rows of icicles: holds back on a player mishap; after wait_timer the
-   pending path record loads once its coordinate or scroll position is reached (riding the ice platform,
-   platform_offset reaching the coordinate ends the path). Then icicle_dropper_move_step. */
+/* The path is over: the next dropper may start. The last dropper goes on to the stage's goal. */
+static void icicle_dropper_end_path(void)
+{
+	game->icicle_dropper_ready = 0xFFu;
+	if (current_object->icicle_dropper.last_dropper != 0u)
+	{
+		current_object->icicle_dropper.finish_timer = 3u;
+		current_object->handler = icicle_dropper_finish;
+		icicle_dropper_finish();
+		return;
+	}
+	delete_current_object();
+}
+
+/* The unseen chaser that drops rows of icicles: holds back after a player's mishap, and takes the next step
+   of its path once the scroll or its own place reaches it. */
 void icicle_dropper_move(void)
 {
-	uint16_t hold_threshold = 0;
-	uint32_t direction = 0;
-	const struct icicle_dropper_step *path = NULL;
-	uint16_t wait_timer = 0;
+	bool reached = false;
 	uint32_t flags = 0;
+	const struct icicle_dropper_step *path = NULL;
 
 	flags = current_object->flags;
-	current_object->flags = flags | 0x80000000u;
-	if ((flags & 0x80000000u) != 0u)
+	current_object->flags = flags | DROPPER_STARTED;
+	if ((flags & DROPPER_STARTED) != 0u)
 	{
-		if (current_object->icicle_dropper.holding_back != 0u)
+		if (current_object->chaser.holding_back != 0u)
 		{
 			icicle_dropper_move_step();
 			return;
 		}
 		if (game->no_player_in_play != 0u || game->player_mishap != 0u || game->player_dropping_in != 0u)
 		{
-			current_object->icicle_dropper.holding_back = 0xFFu;
-			current_object->icicle_dropper.saved_base_speed = current_object->icicle_dropper.base_speed;
-			current_object->icicle_dropper.base_speed = 0;
-			current_object->icicle_dropper.hold_start_position = game->scroll_position;
-			current_object->icicle_dropper.hold_timer = 0xFFu;
-			current_object->icicle_dropper.saved_threshold = current_object->icicle_dropper.screen_threshold;
-			hold_threshold = 0xFFE0u;
-			if (current_object->direction < 0x100 || current_object->direction > 0x200)
-				hold_threshold = 0x160u;
-			current_object->icicle_dropper.screen_threshold = hold_threshold;
+			current_object->chaser.holding_back = 0xFFu;
+			current_object->chaser.saved_base_speed = current_object->chaser.base_speed;
+			current_object->chaser.base_speed = 0;
+			current_object->chaser.hold_start_position = game->scroll_position;
+			current_object->chaser.hold_timer = 255;
+			current_object->chaser.saved_threshold = current_object->chaser.screen_threshold;
+			if (current_object->direction < 256 || current_object->direction > 512)
+				current_object->chaser.screen_threshold = 352;
+			else
+				current_object->chaser.screen_threshold = -32;
 			icicle_dropper_move_step();
 			return;
 		}
 	}
-	wait_timer = current_object->icicle_dropper.wait_timer;
-	current_object->icicle_dropper.wait_timer = wait_timer - 1u;
-	if ((int16_t)wait_timer > 1)
+	if (current_object->chaser.wait_timer-- > 1)
 	{
 		icicle_dropper_move_step();
 		return;
 	}
-	current_object->icicle_dropper.wait_timer = 0;
-	path = object_icicle_dropper_path(current_object);
+	current_object->chaser.wait_timer = 0;
+	path = current_object->icicle_dropper.path;
 	if (current_object->icicle_dropper.rides_platform != 0u)
 	{
-		if ((int16_t)(uint16_t)(current_object->icicle_dropper.platform_offset >> 16u) < path[-1].end_coordinate)
-		{
+		if (current_object->icicle_dropper.platform_offset_int < path[-1].end_coordinate)
 			icicle_dropper_check_scroll_position(path);
-			return;
-		}
-		game->icicle_dropper_ready = 0xFFu;
-		if ((uint8_t)(current_object->icicle_dropper.record_flags >> 8u) != 0u)
-		{
-			current_object->icicle_dropper.finish_timer = 3u;
-			object_set_handler(current_object, FUNCTION_icicle_dropper_finish);
-			icicle_dropper_finish();
-			return;
-		}
-		delete_current_object();
+		else
+			icicle_dropper_end_path();
 		return;
 	}
-	direction = current_object->direction;
-	switch (direction >> 8)
+	switch (current_object->direction >> 8)
 	{
-	case 0:
-		if (current_object->y_int <= path[-1].end_coordinate)
-		{
-			icicle_dropper_coordinate_reached(address_of(path));
-			return;
-		}
-		icicle_dropper_check_scroll_position(path);
-		return;
-	case 1:
-		if (path[-1].end_coordinate <= current_object->x_int)
-		{
-			icicle_dropper_coordinate_reached(address_of(path));
-			return;
-		}
-		icicle_dropper_check_scroll_position(path);
-		return;
-	case 2:
-	case 4:
-		if (path[-1].end_coordinate <= current_object->y_int)
-		{
-			icicle_dropper_coordinate_reached(address_of(path));
-			return;
-		}
-		icicle_dropper_check_scroll_position(path);
-		return;
-	case 3:
-		if (path[-1].end_coordinate < current_object->x_int)
-		{
-			icicle_dropper_check_scroll_position(path);
-			return;
-		}
-		icicle_dropper_coordinate_reached(address_of(path));
+	case QUARTER_Y_DOWN:
+		reached = current_object->y_int <= path[-1].end_coordinate;
+		break;
+	case QUARTER_X_UP:
+		reached = path[-1].end_coordinate <= current_object->x_int;
+		break;
+	case QUARTER_Y_UP:
+	case QUARTER_FULL_TURN:
+		reached = path[-1].end_coordinate <= current_object->y_int;
+		break;
+	case QUARTER_X_DOWN:
+		reached = path[-1].end_coordinate >= current_object->x_int;
+		break;
+	default:
 		return;
 	}
+	if (reached)
+		icicle_dropper_load_record(path);
+	else
+		icicle_dropper_check_scroll_position(path);
 }
 
-/* The dropper reached the pending record's coordinate: icicle_dropper_load_record, skipping the record's
-   scroll position. */
-void icicle_dropper_coordinate_reached(uint32_t path_cursor)
+/* Takes the next step of the path once scroll_position reaches it. */
+void icicle_dropper_check_scroll_position(const struct icicle_dropper_step *step)
 {
-	path_cursor += 2u;
-	icicle_dropper_load_record(path_cursor);
-}
-
-/* The pending path record loads (icicle_dropper_load_record) once scroll_position reaches its scroll
-   position; until then icicle_dropper_move_step. */
-void icicle_dropper_check_scroll_position(const struct icicle_dropper_step *path_cursor)
-{
-	uint16_t record_scroll = 0;
-
-	record_scroll = path_cursor->position;
-	path_cursor = rom_pointer(address_of(path_cursor) + 2u);
-	if (game->scroll_position < record_scroll)
-	{
+	if (game->scroll_position < step->position)
 		icicle_dropper_move_step();
-		return;
-	}
-	icicle_dropper_load_record(address_of(path_cursor));
+	else
+		icicle_dropper_load_record(step);
 }
 
-/* Loads the pending path record's screen_threshold, catch_up_factor, base_speed and wait_timer and moves
-   path to the next; a negative factor ends the path: icicle_dropper_ready = 0xFF and removed (the last
-   dropper: icicle_dropper_finish). */
-void icicle_dropper_load_record(uint32_t path_cursor)
+/* Loads a step of the path; a negative catch_up_factor ends it. */
+void icicle_dropper_load_record(const struct icicle_dropper_step *step)
 {
-	if (ICICLE_DROPPER_STEP(path_cursor - 0x2u)->catch_up_factor < 0)
+	if (step->catch_up_factor < 0)
 	{
-		game->icicle_dropper_ready = 0xFFu;
-		if ((uint8_t)(current_object->icicle_dropper.record_flags >> 8u) != 0u)
-		{
-			current_object->icicle_dropper.finish_timer = 3u;
-			object_set_handler(current_object, FUNCTION_icicle_dropper_finish);
-			icicle_dropper_finish();
-			return;
-		}
-		delete_current_object();
+		icicle_dropper_end_path();
 		return;
 	}
-	current_object->icicle_dropper.screen_threshold = ICICLE_DROPPER_STEP(path_cursor - 0x2u)->screen_threshold;
-	path_cursor += 2u;
-	current_object->icicle_dropper.catch_up_factor = ICICLE_DROPPER_STEP(path_cursor - 0x4u)->catch_up_factor;
-	path_cursor += 2u;
-	current_object->icicle_dropper.base_speed = ICICLE_DROPPER_STEP(path_cursor - 0x6u)->base_speed;
-	path_cursor += 2u;
-	current_object->icicle_dropper.wait_timer = ICICLE_DROPPER_STEP(path_cursor - 0x8u)->wait;
-	current_object->icicle_dropper.path = path_cursor + 4u;
+	current_object->chaser.screen_threshold = step->screen_threshold;
+	current_object->chaser.catch_up_factor = step->catch_up_factor;
+	current_object->chaser.base_speed = step->base_speed;
+	current_object->chaser.wait_timer = step->wait;
+	current_object->icicle_dropper.path = step + 1;
 	icicle_dropper_move_step();
 }
 
-/* On its floor, or riding at moving_floor_object's x - platform_offset + 0x2D; projected. A hold-back
-   ends after 0x300 of scroll, when hold_timer runs out, or for the last dropper once every player
-   finished (catching up); else icicle_dropper_choose_speed. */
+/* The last dropper once every player has finished, before the goal opens. */
+static bool last_dropper_after_all_finished(void)
+{
+	return current_object->icicle_dropper.last_dropper != 0u && game->players_finished[0] == 0xFFu && game->players_finished[1] == 0xFFu && game->players_finished[2] == 0xFFu && game->goal_unlocked == 0u;
+}
+
+/* Back to the threshold and speed from before the hold. */
+static void icicle_dropper_end_hold_back(void)
+{
+	current_object->chaser.holding_back = 0u;
+	current_object->chaser.screen_threshold = current_object->chaser.saved_threshold;
+	current_object->chaser.base_speed = current_object->chaser.saved_base_speed;
+}
+
+/* The dropper stays on its floor, or rides the ice platform, and moves unless it is holding back. */
 void icicle_dropper_move_step(void)
 {
-	uint32_t cursor = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, slope_height = 0;
-	uint8_t hold_timer = 0;
-
 	if (current_object->icicle_dropper.rides_platform == 0u)
 	{
-		find_floor(&ignored, &ignored_2, &ignored_3, &slope_height, &cursor);
+		find_floor();
 		current_object->z = current_object->floor_z;
 	}
-	if (current_object->icicle_dropper.rides_platform != 0u)
+	else
 	{
-		current_object->x = game_moving_floor_object()->x;
+		current_object->x = game->moving_floor_object->x;
 		current_object->x -= current_object->icicle_dropper.platform_offset;
-		current_object->x_int += 0x2Du;
+		current_object->x_int += 45u;
 	}
-	project_object(&ignored, &ignored_2);
-	if (current_object->icicle_dropper.holding_back == 0u)
+	project_object();
+	if (current_object->chaser.holding_back == 0u)
 	{
-		icicle_dropper_choose_speed(slope_height, cursor);
+		icicle_dropper_choose_speed();
 		return;
 	}
-	if ((int16_t)(game->scroll_position - current_object->icicle_dropper.hold_start_position) >= 0x300 || ((uint8_t)(current_object->icicle_dropper.record_flags >> 8u) != 0u && (game->players_finished[0] | ((uint32_t)game->players_finished[1] << 8u) | ((uint32_t)game->players_finished[2] << 16u) | ((uint32_t)game->goal_unlocked << 24u)) == 0xFFFFFFu))
+	if ((int16_t)(game->scroll_position - current_object->chaser.hold_start_position) >= 768 || last_dropper_after_all_finished())
 	{
-		current_object->icicle_dropper.holding_back = 0u;
-		current_object->icicle_dropper.screen_threshold = current_object->icicle_dropper.saved_threshold;
-		current_object->icicle_dropper.base_speed = current_object->icicle_dropper.saved_base_speed;
-		icicle_dropper_catch_up_speed(slope_height, cursor);
+		icicle_dropper_end_hold_back();
+		icicle_dropper_catch_up_speed();
 		return;
 	}
 	if (game->no_player_in_play != 0u)
-		current_object->icicle_dropper.hold_timer = 0xFFu;
-	hold_timer = current_object->icicle_dropper.hold_timer;
-	current_object->icicle_dropper.hold_timer = hold_timer - 1u;
-	if (hold_timer == 0u)
+		current_object->chaser.hold_timer = 255;
+	if (current_object->chaser.hold_timer-- == 0u)
 	{
-		current_object->icicle_dropper.holding_back = 0u;
-		current_object->icicle_dropper.screen_threshold = current_object->icicle_dropper.saved_threshold;
-		current_object->icicle_dropper.base_speed = current_object->icicle_dropper.saved_base_speed;
-		icicle_dropper_catch_up_speed(slope_height, cursor);
+		icicle_dropper_end_hold_back();
+		icicle_dropper_catch_up_speed();
 		return;
 	}
-	icicle_dropper_choose_speed(slope_height, cursor);
+	icicle_dropper_choose_speed();
 }
 
-/* base_speed once the dropper is past screen_threshold in screen_x (the way it moves); else wait_timer
-   is dropped, a hold-back ends and it catches up (icicle_dropper_catch_up_speed). Then
-   icicle_dropper_move_at_speed. */
-void icicle_dropper_choose_speed(uint32_t slope_height, uint32_t cursor)
+/* base_speed once the dropper is past screen_threshold; else it stops waiting and catches up. */
+void icicle_dropper_choose_speed(void)
 {
-	uint16_t move_speed = 0;
-	uint32_t direction = 0;
+	bool past_threshold = false;
 
-	direction = current_object->direction;
-	switch (direction >> 8)
+	switch (current_object->direction >> 8)
 	{
-	case 0:
-	case 3:
-		if (current_object->screen_x <= current_object->icicle_dropper.screen_threshold)
-		{
-			move_speed = (uint16_t)current_object->icicle_dropper.base_speed;
-			icicle_dropper_move_at_speed(move_speed, slope_height, cursor);
-			return;
-		}
-		current_object->icicle_dropper.wait_timer = 0;
-		if (current_object->icicle_dropper.holding_back == 0u)
-		{
-			icicle_dropper_catch_up_speed(slope_height, cursor);
-			return;
-		}
-		current_object->icicle_dropper.holding_back = 0u;
-		current_object->icicle_dropper.screen_threshold = current_object->icicle_dropper.saved_threshold;
-		current_object->icicle_dropper.base_speed = current_object->icicle_dropper.saved_base_speed;
-		icicle_dropper_catch_up_speed(slope_height, cursor);
-		return;
-	case 1:
-	case 2:
-	case 4:
-		if (current_object->icicle_dropper.screen_threshold <= current_object->screen_x)
-		{
-			move_speed = (uint16_t)current_object->icicle_dropper.base_speed;
-			icicle_dropper_move_at_speed(move_speed, slope_height, cursor);
-			return;
-		}
-		current_object->icicle_dropper.wait_timer = 0;
-		if (current_object->icicle_dropper.holding_back == 0u)
-		{
-			icicle_dropper_catch_up_speed(slope_height, cursor);
-			return;
-		}
-		current_object->icicle_dropper.holding_back = 0u;
-		current_object->icicle_dropper.screen_threshold = current_object->icicle_dropper.saved_threshold;
-		current_object->icicle_dropper.base_speed = current_object->icicle_dropper.saved_base_speed;
-		icicle_dropper_catch_up_speed(slope_height, cursor);
+	case QUARTER_Y_DOWN:
+	case QUARTER_X_DOWN:
+		past_threshold = current_object->screen_x <= current_object->chaser.screen_threshold;
+		break;
+	case QUARTER_X_UP:
+	case QUARTER_Y_UP:
+	case QUARTER_FULL_TURN:
+		past_threshold = current_object->chaser.screen_threshold <= current_object->screen_x;
+		break;
+	default:
 		return;
 	}
+	if (past_threshold)
+	{
+		icicle_dropper_move_at_speed(current_object->chaser.base_speed);
+		return;
+	}
+	current_object->chaser.wait_timer = 0;
+	if (current_object->chaser.holding_back != 0u)
+		icicle_dropper_end_hold_back();
+	icicle_dropper_catch_up_speed();
 }
 
-/* The catching-up speed: camera_slope_speed_int (compute_camera_slope_speed with the floor slope's
-   floor_slope_factors entry) x catch_up_factor >> 8, at least base_speed; then
-   icicle_dropper_move_at_speed. */
-void icicle_dropper_catch_up_speed(uint32_t slope_height, uint32_t cursor)
+/* The catching-up speed, from the camera's speed on this slope; at least base_speed. */
+void icicle_dropper_catch_up_speed(void)
 {
-	uint16_t move_speed = 0;
-	uint32_t floor_slope = 0, slope_factor = 0;
+	int16_t move_speed = 0;
+	uint32_t slope_factor = 0;
 
-	slope_factor = 0u;
 	if ((current_object->floor_slope | current_object->floor_type) != 0u)
-	{
-		floor_slope = current_object->floor_slope;
-		slope_factor = floor_slope_factors[(uint16_t)(floor_slope * 2u)];
-	}
-	slope_height = compute_camera_slope_speed(slope_height, slope_factor);
-	move_speed = (uint16_t)((uint32_t)game->camera_slope_speed_int * current_object->icicle_dropper.catch_up_factor) >> 8;
-	if (current_object->icicle_dropper.base_speed < (int16_t)move_speed)
-	{
-		icicle_dropper_move_at_speed(move_speed, slope_height, cursor);
-		return;
-	}
-	move_speed = (uint16_t)current_object->icicle_dropper.base_speed;
-	icicle_dropper_move_at_speed(move_speed, slope_height, cursor);
+		slope_factor = floor_slope_factors[current_object->floor_slope * 2u];
+	compute_camera_slope_speed(slope_factor);
+	/* the product is cut to 16 bits before the shift */
+	move_speed = (uint16_t)((uint32_t)game->camera_slope_speed_int * current_object->chaser.catch_up_factor) >> 8;
+	if (current_object->chaser.base_speed < move_speed)
+		icicle_dropper_move_at_speed(move_speed);
+	else
+		icicle_dropper_move_at_speed(current_object->chaser.base_speed);
 }
 
-/* chaser_speed = move_speed (0x400 for the last dropper once every player finished); after the wait it
-   moves that far along its direction (only platform_offset while riding) and counts travel; unless the
-   row lined up (flags bit 0), drop_icicle_row every 0x400 of travel (0x300 riding). */
-void icicle_dropper_move_at_speed(uint16_t move_speed, uint32_t slope_height, uint32_t cursor)
+/* Moves the dropper at move_speed once its wait is over, and drops a row of icicles every so far unless the
+   last row lined up. */
+void icicle_dropper_move_at_speed(uint16_t move_speed)
 {
-	uint16_t row_spacing = 0;
+	int16_t row_spacing = 0;
 	uint32_t direction = 0, step = 0;
 
 	game->chaser_speed = move_speed;
-	if (current_object->icicle_dropper.wait_timer <= 0)
+	if (current_object->chaser.wait_timer <= 0)
 	{
-		if ((uint8_t)(current_object->icicle_dropper.record_flags >> 8u) != 0u && (game->players_finished[0] | ((uint32_t)game->players_finished[1] << 8u) | ((uint32_t)game->players_finished[2] << 16u) | ((uint32_t)game->goal_unlocked << 24u)) == 0xFFFFFFu)
+		if (last_dropper_after_all_finished())
 			game->chaser_speed = 0x400;
-		direction = current_object->direction;
-		switch (direction >> 8)
+		direction = current_object->direction >> 8;
+		if (direction <= QUARTER_FULL_TURN)
 		{
-		case 0:
 			step = game->chaser_speed;
 			current_object->icicle_dropper.travel += step;
-			step = step << 12;
+			step <<= 12;
 			current_object->icicle_dropper.platform_offset += step;
 			if (current_object->icicle_dropper.rides_platform == 0u)
-				current_object->y -= step;
-			break;
-		case 1:
-			step = game->chaser_speed;
-			current_object->icicle_dropper.travel += step;
-			step = step << 12;
-			current_object->icicle_dropper.platform_offset += step;
-			if (current_object->icicle_dropper.rides_platform == 0u)
-				current_object->x += step;
-			break;
-		case 2:
-		case 4:
-			step = game->chaser_speed;
-			current_object->icicle_dropper.travel += step;
-			step = step << 12;
-			current_object->icicle_dropper.platform_offset += step;
-			if (current_object->icicle_dropper.rides_platform == 0u)
-				current_object->y += step;
-			break;
-		case 3:
-			step = game->chaser_speed;
-			current_object->icicle_dropper.travel += step;
-			step = step << 12;
-			current_object->icicle_dropper.platform_offset += step;
-			if (current_object->icicle_dropper.rides_platform == 0u)
-				current_object->x -= step;
-			break;
+			{
+				switch (direction)
+				{
+				case QUARTER_Y_DOWN:
+					current_object->y -= step;
+					break;
+				case QUARTER_X_UP:
+					current_object->x += step;
+					break;
+				case QUARTER_Y_UP:
+				case QUARTER_FULL_TURN:
+					current_object->y += step;
+					break;
+				case QUARTER_X_DOWN:
+					current_object->x -= step;
+					break;
+				}
+			}
 		}
 	}
-	if ((current_object->flags & 1u) != 0u)
+	if ((current_object->flags & ROW_LINED_UP) != 0u)
 		return;
-	row_spacing = 0x400u;
+	row_spacing = 1024;
 	if (current_object->icicle_dropper.rides_platform != 0u)
-		row_spacing = 0x300u;
-	if ((int16_t)row_spacing <= current_object->icicle_dropper.travel)
+		row_spacing = 768;
+	if (row_spacing <= current_object->icicle_dropper.travel)
 	{
 		current_object->icicle_dropper.travel -= row_spacing;
-		drop_icicle_row(slope_height, pointer_if_any(cursor));
+		drop_icicle_row();
 	}
 }
 
-/* The last dropper's end: once its icicles have counted goal_unlocked up to 3, after finish_timer (3
-   frames) goal_unlocked = 0xFF and it is removed. */
+/* The last dropper waits for its icicles to open the goal, then goes. */
 void icicle_dropper_finish(void)
 {
-	uint16_t finish_timer = 0;
-
 	if ((int8_t)game->goal_unlocked >= 3)
 	{
-		finish_timer = current_object->icicle_dropper.finish_timer;
-		current_object->icicle_dropper.finish_timer = finish_timer - 1u;
-		if ((int16_t)finish_timer <= 1)
+		if ((int16_t)current_object->icicle_dropper.finish_timer-- <= 1)
 		{
 			game->goal_unlocked = 0xFFu;
 			delete_current_object();
-			return;
 		}
 	}
 }
 
-/* Three icicles (icicle_update, kind 0x28) 0xE0 above the dropper, 0x48 apart across its direction,
-   falling after 0x3C-0x5B frames, each with an icicle_shadow_follow shadow. Within 0x40 of the pending
-   path record's coordinate they line up 0x20 short of it (flags bit 0 on them and the dropper). */
-void drop_icicle_row(uint32_t random_value, struct object *block)
+/* A new icicle of the row, above the dropper and icicle_row_offset across its way. */
+static void icicle_place(struct object *icicle)
 {
-	uint16_t end_coordinate = 0, line_coordinate = 0;
-	uint32_t direction = 0, free_count = 0, icicles_left = 0, ignored = 0, ignored_2 = 0;
-	struct object *object = NULL;
-
-	icicles_left = 3u;
-	game->icicle_row_offset = 0x20u;
-	do
+	icicle->sprite_flags = 0x1004u;
+	icicle->sprite_frame = 0x74A0u;
+	icicle->sprite_palette = 0x9140u;
+	icicle->handler = icicle_update;
+	icicle->hitbox_size_x = 40u;
+	icicle->hitbox_centre_x = 0;
+	icicle->hitbox_centre_y = -16;
+	icicle->sprite_offset_x = 0;
+	icicle->sprite_offset_y = 0;
+	icicle->hitbox_height = 160u;
+	icicle->flags = FLAG_SENDS_ITS_WAY;
+	icicle->kind = CONTACT_ICICLE;
+	icicle->speed_z = 1;
+	icicle->direction = current_object->direction;
+	icicle->speed = 0;
+	icicle->icicle_update.dropper_flags = current_object->icicle_dropper.record_flags;
+	icicle->icicle_update.state = ICICLE_START;
+	if (icicle->icicle_update.rides_platform != 0u)
+		icicle->icicle_update.state = ICICLE_AIM;
+	icicle->x = current_object->x;
+	icicle->y = current_object->y;
+	icicle->z = current_object->z;
+	icicle->z_int -= 224u;
+	icicle->floor_z = current_object->z;
+	switch (current_object->direction >> 8)
 	{
-		allocate_object(&free_count, &block);
-		if (free_count == 0u)
-			break;
-		block->sprite_flags = 0x1004u;
-		block->sprite_frame = 0x74A0u;
-		block->sprite_palette = 0x9140u;
-		object_set_handler(block, FUNCTION_icicle_update);
-		block->hitbox_size_x = 0x28u;
-		block->hitbox_centre_x = 0;
-		block->hitbox_centre_y = -0x10;
-		block->sprite_offset_x = 0;
-		block->sprite_offset_y = 0;
-		block->hitbox_height = 0xA0u;
-		block->flags = 0x40000000u;
-		block->kind = 0x28u;
-		block->speed_z = 1;
-		block->direction = current_object->direction;
-		block->speed = 0;
-		block->icicle_update.dropper_flags = current_object->drop_icicle_row.dropper_flags;
-		block->icicle_update.state = 0u;
-		if (block->icicle_update.rides_platform != 0u)
-			block->icicle_update.state = 4u;
-		block->x = current_object->x;
-		block->y = current_object->y;
-		block->z = current_object->z;
-		block->z_int -= 0xE0u;
-		block->floor_z = current_object->z;
-		direction = current_object->direction;
-		switch (direction >> 8)
-		{
-		case 0:
-		case 2:
-		case 4:
-		case 5:
-			block->x_int += game->icicle_row_offset;
-			break;
-		case 1:
-		case 3:
-			block->y_int += game->icicle_row_offset;
-			break;
-		}
-		game->icicle_row_offset += 0x48u;
-		if (block->icicle_update.rides_platform == 0u)
-		{
-			end_coordinate = (uint16_t)object_drop_icicle_row_path(current_object)[-1].end_coordinate;
-			line_coordinate = (uint16_t)end_coordinate;
-			direction = current_object->direction;
-			switch (direction >> 8)
-			{
-			case 0:
-				if ((int16_t)(end_coordinate - current_object->y_int) >= -0x40)
-				{
-					block->y_int = line_coordinate + 0x20u;
-					block->flags |= 1u;
-					current_object->flags |= 1u;
-					block->icicle_update.line_coordinate = object_drop_icicle_row_path(current_object)[-1].end_coordinate;
-				}
-				break;
-			case 1:
-				if ((int16_t)(end_coordinate - current_object->x_int) <= 0x40)
-				{
-					block->x_int = line_coordinate - 0x20u;
-					block->flags |= 1u;
-					current_object->flags |= 1u;
-					block->icicle_update.line_coordinate = object_drop_icicle_row_path(current_object)[-1].end_coordinate;
-				}
-				break;
-			case 2:
-			case 4:
-				if ((int16_t)(end_coordinate - current_object->y_int) <= 0x40)
-				{
-					block->y_int = line_coordinate - 0x20u;
-					block->flags |= 1u;
-					current_object->flags |= 1u;
-					block->icicle_update.line_coordinate = object_drop_icicle_row_path(current_object)[-1].end_coordinate;
-				}
-				break;
-			case 3:
-				if ((int16_t)(end_coordinate - current_object->x_int) >= -0x40)
-				{
-					block->x_int = line_coordinate + 0x20u;
-					block->flags |= 1u;
-					current_object->flags |= 1u;
-					block->icicle_update.line_coordinate = object_drop_icicle_row_path(current_object)[-1].end_coordinate;
-				}
-				break;
-			}
-		}
-		next_random(&random_value, &ignored, &ignored_2);
-		random_value = random_value & ~0xFFE0u;
-		random_value = (random_value & ~0xFFFFu) | (uint16_t)(random_value + 0x3Cu);
-		block->icicle_update.timer = random_value;
-		object = block;
-		allocate_object(&free_count, &block);
-		if (free_count == 0u)
-			break;
-		block->sprite_flags = 0u;
-		block->sprite_palette = 0x1FFEu;
-		block->sprite_frame = 0x5D90u;
-		block->sprite_scale = 1u;
-		object_set_handler(block, FUNCTION_icicle_shadow_follow);
-		block->sprite_offset_x = 0;
-		block->sprite_offset_y = 0;
-		block->flags = 0u;
-		block->speed_z = 0;
-		block->icicle_shadow.blink_timer_word = 0u;
-		object_set_parent(block, object);
-		block->x = object->x;
-		block->y = object->y;
-		block->z = current_object->z;
-		block->floor_z = current_object->z;
-		if (current_object->drop_icicle_row.rides_platform != 0u)
-			current_object->sprite_palette = 0x87A0u;
-		icicles_left--;
-	} while (icicles_left != 0u);
+	case QUARTER_Y_DOWN:
+	case QUARTER_Y_UP:
+	case QUARTER_FULL_TURN:
+	case 5: /* past a full turn counts as minus y */
+		icicle->x_int += game->icicle_row_offset;
+		break;
+	case QUARTER_X_UP:
+	case QUARTER_X_DOWN:
+		icicle->y_int += game->icicle_row_offset;
+		break;
+	}
 }
 
-/* The icicle by state: waits its timer and falls; stabs in (sound 0x29, icicle_buried_part_draw, clips,
-   icicle_cracks_spread), sinks 0x70 and set_icicle_wall_box. On the ice platform it aims where the
-   platform will be and brings its piece down. Lined-up ones with counts_goal count goal_unlocked up. */
+/* Near the end of a leg of the path an icicle lines up short of it, to make a wall there. */
+static void icicle_line_up(struct object *icicle)
+{
+	bool lined_up = false;
+	int16_t end_coordinate = current_object->icicle_dropper.path[-1].end_coordinate;
+
+	switch (current_object->direction >> 8)
+	{
+	case QUARTER_Y_DOWN:
+		if ((int16_t)(end_coordinate - current_object->y_int) >= -64)
+		{
+			icicle->y_int = end_coordinate + 32u;
+			lined_up = true;
+		}
+		break;
+	case QUARTER_X_UP:
+		if ((int16_t)(end_coordinate - current_object->x_int) <= 64)
+		{
+			icicle->x_int = end_coordinate - 32u;
+			lined_up = true;
+		}
+		break;
+	case QUARTER_Y_UP:
+	case QUARTER_FULL_TURN:
+		if ((int16_t)(end_coordinate - current_object->y_int) <= 64)
+		{
+			icicle->y_int = end_coordinate - 32u;
+			lined_up = true;
+		}
+		break;
+	case QUARTER_X_DOWN:
+		if ((int16_t)(end_coordinate - current_object->x_int) >= -64)
+		{
+			icicle->x_int = end_coordinate + 32u;
+			lined_up = true;
+		}
+		break;
+	}
+	if (lined_up)
+	{
+		icicle->flags |= ROW_LINED_UP;
+		current_object->flags |= ROW_LINED_UP;
+		icicle->icicle_update.line_coordinate = end_coordinate;
+	}
+}
+
+/* The shadow that follows an icicle on the floor. */
+static void icicle_add_shadow(struct object *icicle)
+{
+	struct object *shadow = allocate_object();
+
+	shadow->sprite_flags = 0u;
+	shadow->sprite_palette = 0x1FFEu;
+	shadow->sprite_frame = 0x5D90u;
+	shadow->sprite_scale = 1;
+	shadow->handler = icicle_shadow_follow;
+	shadow->sprite_offset_x = 0;
+	shadow->sprite_offset_y = 0;
+	shadow->flags = 0u;
+	shadow->speed_z = 0;
+	shadow->icicle_shadow.blink_timer = 0;
+	shadow->parent = icicle;
+	shadow->x = icicle->x;
+	shadow->y = icicle->y;
+	shadow->z = current_object->z;
+	shadow->floor_z = current_object->z;
+	/* bug kept: the palette goes to the dropper, not to the shadow */
+	if (current_object->icicle_dropper.rides_platform != 0u)
+		current_object->sprite_palette = 0x87A0u;
+}
+
+/* Drops a row of three icicles, each with its shadow, after a short random wait. */
+void drop_icicle_row(void)
+{
+	uint32_t i = 0;
+	struct object *icicle = NULL;
+
+	game->icicle_row_offset = 32u;
+	for (i = 0; i < 3; i++)
+	{
+		if (game->free_object_count == 0)
+			break;
+		icicle = allocate_object();
+		icicle_place(icicle);
+		game->icicle_row_offset += 72u;
+		if (icicle->icicle_update.rides_platform == 0u)
+			icicle_line_up(icicle);
+		icicle->icicle_update.timer = (next_random() & 0x1Fu) + 60;
+		if (game->free_object_count == 0)
+			break;
+		icicle_add_shadow(icicle);
+	}
+}
+
+/* The stabbed icicle, heard while on screen, touchable and drawn at its floor. */
+static void icicle_draw_stabbed(void)
+{
+	if ((uint16_t)(current_object->screen_x + 8u) < 336u)
+		play_sound(SOUND_STAB);
+	update_screen_position();
+	add_to_touchable_list();
+	current_object->draw_depth = floor_screen_y(current_object);
+	queue_sprite_at_depth(current_object->draw_depth);
+}
+
+/* The icicle stabs into its floor: a copy draws the part below (a lined-up one draws itself), clip entries
+   cut it off, and cracks spread round it. */
+static void icicle_stab(void)
+{
+	uint32_t i = 0;
+	struct object *buried_part = NULL, *cracks = NULL, *last = NULL, *previous = NULL;
+
+	if ((current_object->flags & ROW_LINED_UP) == 0u)
+	{
+		buried_part = allocate_object();
+		buried_part->sprite_flags = current_object->sprite_flags;
+		buried_part->sprite_frame = current_object->sprite_frame;
+		buried_part->sprite_palette = current_object->sprite_palette;
+		buried_part->sprite_palette &= 0x1FFFu;
+		buried_part->sprite_palette |= 0x2000u;
+		buried_part->handler = icicle_buried_part_draw;
+		buried_part->x = current_object->x;
+		buried_part->y = current_object->y;
+		buried_part->floor_z = current_object->floor_z;
+		buried_part->parent = current_object;
+		current_object->child = buried_part;
+		last = buried_part;
+	}
+	else
+		last = current_object;
+	for (i = 0; i < 2; i++)
+	{
+		previous = last;
+		last = object_or_held(allocate_piece(), last);
+		last->sprite_flags = 0x5000u;
+		last->sprite_frame = 224u;
+		last->sprite_palette = 0u;
+		last->sprite_scale = 320;
+		last->sprite_layer = 0u;
+		last->screen_y = 0;
+		last->screen_x = 0;
+		last->hitbox_size_x = 0u;
+		last->parent = previous;
+		previous->child = last;
+	}
+	cracks = object_or_held(allocate_object(), last);
+	cracks->sprite_flags = 0x1004u;
+	cracks->sprite_palette = 0x9150u;
+	cracks->handler = icicle_cracks_spread;
+	cracks->x = current_object->x;
+	cracks->y = current_object->y;
+	cracks->floor_z = current_object->floor_z;
+	cracks->z = cracks->floor_z;
+	cracks->flags = 0u;
+	cracks->sprite_offset_x = 0;
+	cracks->sprite_offset_y = 0;
+	cracks->parent = current_object;
+	cracks->animation = icicle_crack_animation_data;
+	cracks->animation_frame = 0xFFu;
+	cracks->animation_speed = 0;
+	cracks->animation_timer = 0;
+	current_object->icicle_update.state++;
+	if ((current_object->flags & ROW_LINED_UP) != 0u)
+		current_object->icicle_update.state = ICICLE_SINKING_LINED_UP;
+}
+
+/* Removes a stabbed icicle with its clip entries. */
+static void icicle_remove_with_clips(void)
+{
+	free_piece(current_object->child);
+	free_piece(current_object->child->child);
+	delete_current_object();
+}
+
+/* The stabbed icicle sinks further, then becomes a wall. */
+static void icicle_sink(void)
+{
+	int16_t depth = 0;
+
+	if (current_object->speed_z != 0)
+	{
+		current_object->z += current_object->speed_z;
+		if ((int16_t)(current_object->z_int - current_object->floor_z_int) >= 112)
+		{
+			current_object->speed_z = 0;
+			set_icicle_wall_box();
+		}
+	}
+	if (game->map_screen_active != 0u || is_off_screen_margin(48u, 160u))
+	{
+		delete_current_object();
+		return;
+	}
+	update_screen_position();
+	add_to_touchable_list();
+	depth = floor_screen_y(current_object) - 16;
+	if (depth < -16)
+		depth = -16;
+	if (depth > 238)
+		depth = 238;
+	current_object->draw_depth = depth;
+	queue_sprite_at_depth(depth);
+}
+
+/* The icicle aimed at the ice platform falls; where it meets a piece it sticks in it and the piece falls. */
+static void icicle_fall_on_platform(void)
+{
+	struct object *platform = NULL;
+
+	if (current_object->z_int >= 800)
+	{
+		delete_current_object();
+		return;
+	}
+	if (current_object->icicle_update.timer-- <= 1)
+	{
+		current_object->icicle_update.timer = 0;
+		current_object->speed_z += 0x6000;
+		current_object->z += current_object->speed_z;
+		if ((current_object->flags & FLAG_ON_PLATFORM) != 0u)
+		{
+			platform = current_object->platform;
+			if (platform->z_int <= current_object->z_int)
+			{
+				current_object->icicle_update.state++;
+				current_object->speed_z = 0;
+				current_object->sprite_palette |= 0x2000u;
+				platform->icicle_landed = 0xFFu;
+			}
+		}
+	}
+	update_screen_position();
+	add_to_rider_list();
+	queue_sprite_at_floor();
+}
+
+/* The wall a lined-up icicle makes stands on its line. */
+static void icicle_snap_to_line(void)
+{
+	switch (current_object->direction >> 8)
+	{
+	case QUARTER_Y_DOWN:
+	case QUARTER_FULL_TURN:
+		current_object->y_int = current_object->icicle_update.line_coordinate;
+		current_object->hitbox_offset_y = 0;
+		break;
+	case QUARTER_X_UP:
+		current_object->x_int = current_object->icicle_update.line_coordinate;
+		break;
+	case QUARTER_Y_UP:
+		current_object->y_int = current_object->icicle_update.line_coordinate;
+		break;
+	case QUARTER_X_DOWN:
+		current_object->x_int = current_object->icicle_update.line_coordinate;
+		current_object->hitbox_offset_x = 0;
+		break;
+	}
+}
+
+/* A lined-up icicle, drawing its own clip entries: sinks, counts towards the goal when it counts_goal and
+   snaps to the line. */
+static void icicle_sink_lined_up(void)
+{
+	uint16_t floor_y = 0;
+
+	if (current_object->speed_z != 0)
+	{
+		current_object->z += current_object->speed_z;
+		if ((int16_t)(current_object->z_int - current_object->floor_z_int) >= 112)
+		{
+			current_object->speed_z = 0;
+			if (current_object->icicle_update.counts_goal != 0u)
+				game->goal_unlocked++;
+			set_icicle_wall_box();
+			icicle_snap_to_line();
+		}
+	}
+	if (game->map_screen_active != 0u || is_off_screen_margin(40u, 160u))
+	{
+		icicle_remove_with_clips();
+		return;
+	}
+	update_screen_position();
+	add_to_touchable_list();
+	current_object->draw_depth = floor_screen_y(current_object);
+	/* the clip entries round itself: the one that resets the clip, the icicle, the floor's */
+	current_object = current_object->child->child;
+	queue_sprite_at_depth(object_cursor->draw_depth);
+	current_object = object_cursor;
+	queue_sprite_at_depth(current_object->draw_depth);
+	floor_y = point_to_screen(current_object->floor_z, current_object->projected_y);
+	current_object = current_object->child;
+	current_object->sprite_frame = floor_y;
+	queue_sprite_at_depth(object_cursor->draw_depth);
+}
+
+/* The icicle aimed at the ice platform moves to where the platform will be when it gets down. */
+static void icicle_aim_at_platform(void)
+{
+	int16_t overshoot = 0, travel = 0;
+	uint32_t shift = 0;
+	const struct object *leader = game->moving_floor_object;
+
+	shift = leader->speed_x * (current_object->icicle_update.timer + 25);
+	/* past an end of its travel the leader will have turned back */
+	travel = ((int32_t)shift >> 16) + leader->ice_platform_leader.travel;
+	if (travel > ICE_PLATFORM_REACH)
+		overshoot = travel - ICE_PLATFORM_REACH;
+	else if (travel < -ICE_PLATFORM_REACH)
+		overshoot = travel + ICE_PLATFORM_REACH;
+	current_object->x += shift - ((uint32_t)(overshoot * 2) << 16);
+	project_object();
+}
+
+/* An icicle: waits and falls; stabs into its floor, sinks and becomes a wall. Over the ice platform it aims
+   where the platform will be and brings a piece down. */
 void icicle_update(void)
 {
-	uint8_t sound_id = 0;
-	uint16_t child = 0, margin_x = 0, margin_y = 0, projected_x = 0, swing_limit = 0;
-	uint32_t depth = 0, direction = 0, floor_z = 0, ignored = 0, ignored_2 = 0, ignored_3 = 0, ignored_4 = 0, landing_offset = 0, off_screen = 0, off_screen_or_clip_y = 0, parts_left = 0, platform_shift = 0, projected_y = 0, screen_y = 0;
-	struct object *object = NULL, *object_4 = NULL, *object_6 = NULL, *ignored_object = NULL;
-	uint16_t timer = 0, timer_2 = 0;
-
 	switch (current_object->icicle_update.state)
 	{
-	case 0:
-	case 8:
+	case ICICLE_START:
+	case ICICLE_START_AGAIN:
 		current_object->icicle_update.state++;
-		project_object(&ignored, &ignored_2);
+		project_object();
 		return;
-	case 1:
-		margin_x = 0x50u;
-		margin_y = 0x140u;
-		off_screen = is_off_screen_margin(margin_x, margin_y);
-		if (off_screen != 0u)
+	case ICICLE_FALLING:
+		if (is_off_screen_margin(80u, 320u))
 		{
 			delete_current_object();
 			return;
 		}
-		timer = current_object->icicle_update.timer;
-		current_object->icicle_update.timer = timer - 1u;
-		if ((int16_t)timer <= 1)
+		if (current_object->icicle_update.timer-- <= 1)
 		{
 			current_object->icicle_update.timer = 0;
-			current_object->speed_z += 0x6000u;
+			current_object->speed_z += 0x6000;
 			current_object->z += current_object->speed_z;
 			if (current_object->floor_z_int <= current_object->z_int)
 				current_object->icicle_update.state++;
 		}
-		update_screen_position(&ignored, &ignored_2);
-		queue_sprite(ignored_2);
+		update_screen_position();
+		queue_sprite();
 		return;
-	case 2:
-		if (game->free_object_stack < 2 || game->free_object_stack_2[0] < 2)
-		{
-			if ((uint16_t)(current_object->screen_x + 8u) < 0x150u)
-			{
-				sound_id = 0x29u;
-				play_sound(sound_id, &ignored_2, &ignored_3);
-			}
-			update_screen_position(&ignored, &ignored_2);
-			add_to_touchable_list(ignored);
-			depth = (uint16_t)(((int32_t)((uint32_t)current_object->projected_y + current_object->floor_z) >> 16) - game->view_y);
-			current_object->draw_depth = depth;
-			queue_sprite_at_depth(&ignored_object, &depth);
-			return;
-		}
-		if ((current_object->flags & 1u) == 0u)
-		{
-			allocate_object(&ignored, &object_4);
-			object_4->sprite_flags = current_object->sprite_flags;
-			object_4->sprite_frame = current_object->sprite_frame;
-			object_4->sprite_palette = current_object->sprite_palette;
-			object_4->sprite_palette &= 0x1FFFu;
-			object_4->sprite_palette |= 0x2000u;
-			object_set_handler(object_4, FUNCTION_icicle_buried_part_draw);
-			object_4->x = current_object->x;
-			object_4->y = current_object->y;
-			object_4->floor_z = current_object->floor_z;
-			object_set_parent(object_4, current_object);
-			object_set_child(current_object, object_4);
-		}
-		else
-			object_4 = current_object;
-		parts_left = 2u;
-		do
-		{
-			object_6 = object_4;
-			allocate_object_2(&ignored, &ignored_3, &object_4);
-			object = object_4;
-			object->sprite_flags = 0x5000u;
-			object->sprite_frame = 0xE0u;
-			object->sprite_palette = 0u;
-			object->sprite_scale = 0x140u;
-			object->sprite_layer = 0u;
-			object->screen_y = 0;
-			object->screen_x = 0;
-			object->hitbox_size_x = 0u;
-			object_set_parent(object_4, object_6);
-			object_set_child(object_6, object_4);
-			parts_left--;
-		} while (parts_left != 0u);
-		allocate_object(&ignored, &object_4);
-		object_4->sprite_flags = 0x1004u;
-		object_4->sprite_palette = 0x9150u;
-		object_set_handler(object_4, FUNCTION_icicle_cracks_spread);
-		object_4->x = current_object->x;
-		object_4->y = current_object->y;
-		object_4->floor_z = current_object->floor_z;
-		object_4->z = object_4->floor_z;
-		object_4->flags = 0u;
-		object_4->sprite_offset_x = 0;
-		object_4->sprite_offset_y = 0;
-		object_set_parent(object_4, current_object);
-		object_set_animation(object_4, icicle_crack_animation_data);
-		object_4->animation_frame = 0xFFu;
-		object_4->animation_speed = 0u;
-		object_4->animation_timer = 0;
+	case ICICLE_STABBING:
+		if (game->free_object_count >= 2 && game->free_piece_count >= 2)
+			icicle_stab();
+		icicle_draw_stabbed();
+		return;
+	case ICICLE_SINKING:
+		icicle_sink();
+		return;
+	case ICICLE_AIM:
 		current_object->icicle_update.state++;
-		if ((current_object->flags & 1u) == 0u)
-		{
-			if ((uint16_t)(current_object->screen_x + 8u) < 0x150u)
-			{
-				sound_id = 0x29u;
-				play_sound(sound_id, &ignored_2, &ignored_3);
-			}
-			update_screen_position(&ignored, &ignored_2);
-			add_to_touchable_list(ignored);
-			depth = (uint16_t)(((int32_t)((uint32_t)current_object->projected_y + current_object->floor_z) >> 16) - game->view_y);
-			current_object->draw_depth = depth;
-			queue_sprite_at_depth(&ignored_object, &depth);
-			return;
-		}
-		current_object->icicle_update.state = 7u;
-		if ((uint16_t)(current_object->screen_x + 8u) < 0x150u)
-		{
-			sound_id = 0x29u;
-			play_sound(sound_id, &ignored_2, &ignored_3);
-		}
-		update_screen_position(&ignored, &ignored_2);
-		add_to_touchable_list(ignored);
-		depth = (uint16_t)(((int32_t)((uint32_t)current_object->projected_y + current_object->floor_z) >> 16) - game->view_y);
-		current_object->draw_depth = depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
+		icicle_aim_at_platform();
 		return;
-	case 3:
-		if ((uint32_t)current_object->speed_z != 0u)
-		{
-			current_object->z += current_object->speed_z;
-			if ((int16_t)(current_object->z_int - current_object->floor_z_int) >= 0x70)
-			{
-				current_object->speed_z = 0;
-				set_icicle_wall_box();
-			}
-		}
-		if (game->map_screen_active != 0u)
+	case ICICLE_DROPPING:
+		icicle_fall_on_platform();
+		return;
+	case ICICLE_WITH_PIECE:
+		if (is_off_screen())
 		{
 			delete_current_object();
 			return;
 		}
-		margin_x = 0x30u;
-		margin_y = 0xA0u;
-		off_screen = is_off_screen_margin(margin_x, margin_y);
-		if (off_screen != 0u)
-		{
-			delete_current_object();
-			return;
-		}
-		update_screen_position(&ignored, &ignored_2);
-		add_to_touchable_list(ignored);
-		depth = (uint16_t)(((int32_t)((uint32_t)current_object->projected_y + current_object->floor_z) >> 16) - game->view_y - 0x10u);
-		if ((int16_t)depth < -0x10)
-			depth = 0xFFF0u;
-		if ((int16_t)depth > 0xEE)
-			depth = 0xEEu;
-		current_object->draw_depth = depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
-		return;
-	case 4:
-		current_object->icicle_update.state++;
-		object = game_moving_floor_object();
-		landing_offset = object->speed_x * ((uint16_t)current_object->icicle_update.timer + 0x19u);
-		platform_shift = landing_offset;
-		landing_offset = (uint16_t)(((int32_t)landing_offset >> 16) + object->ice_platform_leader.travel);
-		swing_limit = 0x87u;
-		if ((int16_t)landing_offset <= 0x87)
-		{
-			swing_limit = (uint16_t)(0u - swing_limit);
-			if ((int16_t)landing_offset < (int16_t)swing_limit)
-				current_object->x += platform_shift - ((uint32_t)(uint16_t)((landing_offset - swing_limit) * 2u) << 16);
-			else
-				current_object->x += platform_shift;
-			project_object(&ignored, &ignored_2);
-			return;
-		}
-		current_object->x += platform_shift - ((uint32_t)(uint16_t)((landing_offset - swing_limit) * 2u) << 16);
-		project_object(&ignored, &ignored_2);
-		return;
-	case 5:
-		if (current_object->z_int >= 0x320)
-		{
-			delete_current_object();
-			return;
-		}
-		timer_2 = current_object->icicle_update.timer;
-		current_object->icicle_update.timer = timer_2 - 1u;
-		if ((int16_t)timer_2 <= 1)
-		{
-			current_object->icicle_update.timer = 0;
-			current_object->speed_z += 0x6000u;
-			current_object->z += current_object->speed_z;
-			if ((current_object->flags & 8u) != 0u)
-			{
-				object = object_platform(current_object);
-				if (object->z_int <= current_object->z_int)
-				{
-					current_object->icicle_update.state++;
-					current_object->speed_z = 0;
-					current_object->sprite_palette |= 0x2000u;
-					object->spawn_arg_1_low = 0xFFu;
-				}
-			}
-		}
-		update_screen_position(&ignored, &ignored_2);
-		add_to_rider_list();
-		queue_sprite_at_floor();
-		return;
-	case 6:
-		off_screen = is_off_screen();
-		if (off_screen != 0u)
-		{
-			delete_current_object();
-			return;
-		}
-		current_object->speed_z += 0x6000u;
+		current_object->speed_z += 0x6000;
 		current_object->z += current_object->speed_z;
-		update_screen_position(&ignored, &ignored_2);
-		depth = (uint16_t)(object_platform(current_object)->draw_depth + 1u);
-		current_object->draw_depth = depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
+		update_screen_position();
+		current_object->draw_depth = object_or_first(current_object->platform)->draw_depth + 1u;
+		queue_sprite_at_depth(current_object->draw_depth);
 		return;
-	case 7:
-		if ((uint32_t)current_object->speed_z != 0u)
-		{
-			current_object->z += current_object->speed_z;
-			if ((int16_t)(current_object->z_int - current_object->floor_z_int) >= 0x70)
-			{
-				current_object->speed_z = 0;
-				if ((uint8_t)(current_object->icicle_update.dropper_flags >> 8u) != 0u)
-					game->goal_unlocked++;
-				set_icicle_wall_box();
-				direction = current_object->direction;
-				switch (direction >> 8)
-				{
-				case 0:
-				case 4:
-					current_object->y_int = current_object->icicle_update.line_coordinate;
-					current_object->hitbox_offset_y = 0;
-					break;
-				case 1:
-					current_object->x_int = current_object->icicle_update.line_coordinate;
-					break;
-				case 2:
-					current_object->y_int = current_object->icicle_update.line_coordinate;
-					break;
-				case 3:
-					current_object->x_int = current_object->icicle_update.line_coordinate;
-					current_object->hitbox_offset_x = 0;
-					break;
-				}
-			}
-		}
-		if (game->map_screen_active != 0u)
-		{
-			child = current_object->child;
-			free_object_2(child);
-			child = object_child(current_object)->child;
-			free_object_2(child);
-			delete_current_object();
-			return;
-		}
-		margin_x = 0x28u;
-		margin_y = 0xA0u;
-		off_screen_or_clip_y = is_off_screen_margin(margin_x, margin_y);
-		if (off_screen_or_clip_y != 0u)
-		{
-			child = current_object->child;
-			free_object_2(child);
-			child = object_child(current_object)->child;
-			free_object_2(child);
-			delete_current_object();
-			return;
-		}
-		update_screen_position(&ignored, &ignored_2);
-		add_to_touchable_list(ignored);
-		current_object->draw_depth = ((int32_t)((uint32_t)current_object->projected_y + current_object->floor_z) >> 16) - game->view_y;
-		depth = current_object->draw_depth;
-		current_object = object_child(current_object);
-		current_object = object_child(current_object);
-		queue_sprite_at_depth(&ignored_object, &depth);
-		current_object = object_cursor;
-		depth = current_object->draw_depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
-		projected_x = (uint16_t)current_object->projected_x;
-		projected_y = current_object->projected_y;
-		floor_z = current_object->floor_z;
-		point_to_screen(projected_x, floor_z, &projected_y, &ignored_4, &screen_y);
-		current_object = object_child(current_object);
-		current_object->sprite_frame = screen_y;
-		depth = object_cursor->draw_depth;
-		queue_sprite_at_depth(&ignored_object, &depth);
+	case ICICLE_SINKING_LINED_UP:
+		icicle_sink_lined_up();
 		return;
 	}
 }
 
-/* The part of a stabbed icicle below the floor: a copy of it (palette | 0x2000) drawn over it after a
-   clip entry whose top is the floor's screen y (project_point) and before one that resets the clip.
-   Removed with them (free_object_2) off screen or once map_screen_active. */
+/* Draws the part of a stabbed icicle below the floor, between a clip entry cut at the floor and one that
+   ends the clip. */
 void icicle_buried_part_draw(void)
 {
-	uint16_t child = 0, margin_x = 0, margin_y = 0;
-	uint32_t depth = 0, floor_z = 0, ignored = 0, off_screen = 0, part_depth = 0, point_x = 0, point_y = 0;
-	struct object *object = NULL, *ignored_object = NULL;
+	uint32_t point_x = 0, point_y = 0;
+	struct object *icicle = NULL;
 
-	object = object_parent(current_object);
-	current_object->screen_x = object->screen_x;
-	current_object->screen_y = object->screen_y;
-	if (game->map_screen_active != 0u)
+	icicle = current_object->parent;
+	current_object->screen_x = icicle->screen_x;
+	current_object->screen_y = icicle->screen_y;
+	if (game->map_screen_active != 0u || is_off_screen_margin(40u, 160u))
 	{
-		child = current_object->child;
-		free_object_2(child);
-		child = object_child(current_object)->child;
-		free_object_2(child);
-		delete_current_object();
+		icicle_remove_with_clips();
 		return;
 	}
-	margin_x = 0x28u;
-	margin_y = 0xA0u;
-	off_screen = is_off_screen_margin(margin_x, margin_y);
-	if (off_screen != 0u)
-	{
-		child = current_object->child;
-		free_object_2(child);
-		child = object_child(current_object)->child;
-		free_object_2(child);
-		delete_current_object();
-		return;
-	}
-	part_depth = (uint16_t)(object_parent(current_object)->draw_depth + 1u);
-	game->buried_part_depth = part_depth;
-	current_object = object_child(current_object);
-	current_object = object_child(current_object);
-	queue_sprite_at_depth(&ignored_object, &part_depth);
+	game->buried_part_depth = current_object->parent->draw_depth + 1u;
+	current_object = current_object->child->child;
+	queue_sprite_at_depth(game->buried_part_depth);
 	current_object = object_cursor;
-	part_depth = game->buried_part_depth;
-	queue_sprite_at_depth(&ignored_object, &part_depth);
+	queue_sprite_at_depth(game->buried_part_depth);
 	point_x = current_object->x;
 	point_y = current_object->y;
-	floor_z = current_object->floor_z;
-	project_point(floor_z, &ignored, &point_x, &point_y);
-	current_object = object_child(current_object);
+	project_point(current_object->floor_z, &point_x, &point_y);
+	current_object = current_object->child;
 	current_object->sprite_flags = (current_object->sprite_flags & ~0xFFFu) | (point_y & 0xFFFu);
-	depth = game->buried_part_depth;
-	queue_sprite_at_depth(&ignored_object, &depth);
+	queue_sprite_at_depth(game->buried_part_depth);
 }
 
-/* The cracks round a stabbed icicle (icicle_crack_animation around its anchor): one step each time the
-   icicle sinks another 0x1C into the floor; drawn over it; removed off screen or once map_screen_active. */
+/* The cracks round a stabbed icicle spread a step each time it sinks further. */
 void icicle_cracks_spread(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, off_screen = 0;
-	struct object *object = NULL, *ignored_object = NULL;
 	uint32_t flags = 0;
+	struct object *icicle = NULL;
 
 	flags = current_object->flags;
-	current_object->flags = flags | 1u;
-	if ((flags & 1u) == 0u)
+	current_object->flags = flags | CRACKS_STARTED;
+	if ((flags & CRACKS_STARTED) == 0u)
 	{
 		current_object->icicle_cracks.next_depth = 0;
-		project_object(&ignored, &ignored_2);
+		project_object();
 		current_object->anchor_x = current_object->projected_x;
 		current_object->anchor_y = current_object->projected_y_int;
 		return;
 	}
-	if (game->map_screen_active != 0u)
+	if (game->map_screen_active != 0u || is_off_screen())
 	{
 		delete_current_object();
 		return;
 	}
-	off_screen = is_off_screen();
-	if (off_screen != 0u)
-	{
-		delete_current_object();
-		return;
-	}
-	object = object_parent(current_object);
-	if (current_object->icicle_cracks.next_depth <= (int16_t)(object->z_int - object->floor_z_int))
+	icicle = current_object->parent;
+	if (current_object->icicle_cracks.next_depth <= (int16_t)(icicle->z_int - icicle->floor_z_int))
 	{
 		animate_around_anchor();
-		current_object->icicle_cracks.next_depth += 0x1Cu;
+		current_object->icicle_cracks.next_depth += 28u;
 	}
-	update_screen_position(&ignored, &ignored_2);
-	depth = (uint16_t)(object_parent(current_object)->draw_depth + 2u);
-	queue_sprite_at_depth(&ignored_object, &depth);
+	update_screen_position();
+	queue_sprite_at_depth(current_object->parent->draw_depth + 2u);
 }
 
-/* An icicle's shadow on the floor (sprite 0x5D90): grows (sprite_scale + 9 up to 0x21C) once the
-   icicle's timer is 0x32 or less; removed off screen or when the icicle has sunk. On the ice platform it
-   moves with it, blinks, and falls with a falling piece. */
+/* An icicle's shadow grows as its fall gets near; over the ice platform it moves with it, blinks, and falls
+   with a falling piece. */
 void icicle_shadow_follow(void)
 {
-	uint32_t depth = 0, ignored = 0, ignored_2 = 0, off_screen = 0;
-	struct object *icicle = NULL, *ignored_object = NULL;
-	uint8_t blink_timer = 0;
+	struct object *icicle = NULL;
 
-	project_object(&ignored, &ignored_2);
-	off_screen = is_off_screen();
-	if (off_screen != 0u)
+	project_object();
+	if (is_off_screen())
 	{
 		delete_current_object();
 		return;
 	}
-	icicle = object_parent(current_object);
-	if ((icicle->icicle_update.state == 3u || icicle->icicle_update.state == 7u) && (uint32_t)icicle->speed_z == 0u)
+	icicle = current_object->parent;
+	if (icicle->handler == icicle_update)
+	{
+		current_object->icicle_shadow.rides_platform = icicle->icicle_update.rides_platform;
+		current_object->icicle_shadow.icicle_state = icicle->icicle_update.state;
+		current_object->icicle_shadow.icicle_timer = icicle->icicle_update.timer;
+	}
+	if ((current_object->icicle_shadow.icicle_state == ICICLE_SINKING || current_object->icicle_shadow.icicle_state == ICICLE_SINKING_LINED_UP) && icicle->speed_z == 0)
 	{
 		delete_current_object();
 		return;
 	}
-	if (icicle->icicle_update.rides_platform != 0u)
+	if (current_object->icicle_shadow.rides_platform != 0u)
 	{
-		current_object->x += game_moving_floor_object()->speed_x;
-		if (icicle->icicle_update.state == 6u)
+		current_object->x += game->moving_floor_object->speed_x;
+		if (current_object->icicle_shadow.icicle_state == ICICLE_WITH_PIECE)
 		{
-			current_object->speed_z += 0x6000u;
+			current_object->speed_z += 0x6000;
 			current_object->z += current_object->speed_z;
 			current_object->sprite_palette |= 0x2000u;
 		}
-		current_object->flags &= ~0x80000u;
-		blink_timer = current_object->icicle_shadow.blink_timer;
-		current_object->icicle_shadow.blink_timer = blink_timer - 1u;
-		if ((int8_t)blink_timer <= 1)
+		current_object->flags &= ~FLAG_HIDDEN;
+		if ((int8_t)current_object->icicle_shadow.blink_timer-- <= 1)
 		{
-			current_object->icicle_shadow.blink_timer_word = 2u;
-			current_object->flags |= 0x80000u;
+			current_object->icicle_shadow.blink_timer = 2;
+			current_object->flags |= FLAG_HIDDEN;
 		}
 	}
-	if (icicle->icicle_update.timer <= 0x32 && (int16_t)current_object->sprite_scale < 0x21C)
+	if (current_object->icicle_shadow.icicle_timer <= 50 && current_object->sprite_scale < 0x21C)
 		current_object->sprite_scale += 9u;
-	if ((current_object->flags & 0x80000u) != 0u)
+	if ((current_object->flags & FLAG_HIDDEN) != 0u)
 		return;
-	icicle = object_parent(current_object);
-	if (icicle->icicle_update.state == 6u)
-		depth = icicle->draw_depth;
+	if (current_object->icicle_shadow.icicle_state == ICICLE_WITH_PIECE)
+		queue_sprite_at_depth(icicle->draw_depth);
 	else
-		depth = (uint16_t)(((int32_t)((uint32_t)current_object->projected_y + current_object->floor_z) >> 16) - game->view_y - 0x20u);
-	queue_sprite_at_depth(&ignored_object, &depth);
+		queue_sprite_at_depth(floor_screen_y(current_object) - 32u);
 }
 
-/* The sunk icicle becomes a wall: a box hitbox (flags bit 1) 0x70 x 0x80 or 0x80 x 0x70 across its
-   direction, with the offsets for that direction. */
+/* The sunk icicle becomes a wall: a box across its way. */
 void set_icicle_wall_box(void)
 {
-	uint32_t direction = 0;
-
-	current_object->flags |= 2u;
-	direction = current_object->direction;
-	switch (direction >> 8)
+	current_object->flags |= FLAG_BOX;
+	switch (current_object->direction >> 8)
 	{
-	case 0:
-		current_object->hitbox_size_x = 0x70u;
-		current_object->hitbox_size_y = 0x80u;
-		current_object->hitbox_offset_x = -0x20;
-		current_object->hitbox_offset_y = -0x40;
+	case QUARTER_Y_DOWN:
+		current_object->hitbox_size_x = 112u;
+		current_object->hitbox_size_y = 128u;
+		current_object->hitbox_offset_x = -32;
+		current_object->hitbox_offset_y = -64;
 		break;
-	case 1:
-		current_object->hitbox_size_x = 0x80u;
-		current_object->hitbox_size_y = 0x70u;
-		current_object->hitbox_offset_x = -0x40;
-		current_object->hitbox_offset_y = -0x40;
+	case QUARTER_X_UP:
+		current_object->hitbox_size_x = 128u;
+		current_object->hitbox_size_y = 112u;
+		current_object->hitbox_offset_x = -64;
+		current_object->hitbox_offset_y = -64;
 		break;
-	case 2:
-	case 4:
-		current_object->hitbox_size_x = 0x70u;
-		current_object->hitbox_size_y = 0x80u;
-		current_object->hitbox_offset_x = -0x20;
-		current_object->hitbox_offset_y = -0x7F;
+	case QUARTER_Y_UP:
+	case QUARTER_FULL_TURN:
+		current_object->hitbox_size_x = 112u;
+		current_object->hitbox_size_y = 128u;
+		current_object->hitbox_offset_x = -32;
+		current_object->hitbox_offset_y = -127;
 		break;
-	case 3:
-		current_object->hitbox_size_x = 0x80u;
-		current_object->hitbox_size_y = 0x70u;
+	case QUARTER_X_DOWN:
+		current_object->hitbox_size_x = 128u;
+		current_object->hitbox_size_y = 112u;
 		current_object->hitbox_offset_x = 0;
-		current_object->hitbox_offset_y = -0x20;
+		current_object->hitbox_offset_y = -32;
 		break;
 	}
 }

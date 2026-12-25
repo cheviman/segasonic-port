@@ -47,7 +47,7 @@ void sampler_synth_level(unsigned voice, uint8_t attenuation);
 void sampler_synth_modulation(unsigned voice, uint8_t sides_and_depth);
 void sampler_synth_off(unsigned voice);
 
-/* The next 'count' samples, left and right, mixed as the board mixes its two kinds of voice */
+/* The next 'count' samples, left and right, mixed as the cabinet mixes its two kinds of voice */
 void sampler_render(int16_t *samples, size_t count);
 
 #endif

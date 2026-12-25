@@ -8,12 +8,13 @@
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    The C is the one without the original's time (src/sound/; sound/schedule.h says the rates). The board runs it
- *    whenever its time moves on (s32_board.time_passes): from its start (sound_reset) once the I/O chip lets it run,
- *    then the ticks and passes before that time, each at its own. While the game holds it in its RAM (sound_held) its
+ *    The C is the one without the original's time (src/sound/; sound/schedule.h says the rates). It runs whenever
+ *    the game's time moves on (game_hooks.time_passes): from its start (sound_reset) once the game lets it run,
+ *    then the ticks and passes before that time, each at its own. While the game holds it (sound_held) its
  *    passes do nothing and no tick is taken, as the original's, which holds its interrupts off then.
  */
-#include "sound/chips.h"
+#include "game/platform.h"
+#include "game/port.h"
 #include "sound/events_log.h"
 #include "sound/program_data.h"
 #include "sound/requests.h"
@@ -21,8 +22,6 @@
 #include "sound/support.h"
 
 #include <string.h>
-
-#define CLEARED_BYTES 0x1F00u    /* E000-FEFF of the RAM shared with the game: what the program's reset clears */
 
 /* the sound program's ways in (sound_symbols.txt) */
 void sound_reset(void);
@@ -33,7 +32,7 @@ uint64_t sound_time;
 
 static struct
 {
-	bool held;           /* by the I/O chip */
+	bool started;        /* the game lets it run */
 	bool running;
 	uint64_t time;       /* it has run up to here */
 	uint64_t next_tick;
@@ -42,7 +41,7 @@ static struct
 
 static void on_time_passes(uint64_t until)
 {
-	if (schedule.held)
+	if (!schedule.started)
 	{
 		if (schedule.time < until)
 			schedule.time = until;
@@ -76,11 +75,9 @@ static void on_time_passes(uint64_t until)
 		schedule.time = until;
 }
 
-static void on_sound_reset(bool held)
+void platform_sound_start(void)
 {
-	if (held)
-		schedule.running = false;
-	schedule.held = held;
+	schedule.started = true;
 }
 
 uint64_t sound_log_time(void)
@@ -88,13 +85,11 @@ uint64_t sound_log_time(void)
 	return sound_time;
 }
 
-/* Hooks the sound program to the game; s32_board.sound_rom has to be set */
-void sound_cpu_attach(void)
+/* Hooks the sound program to the game, whose data has to be loaded */
+void sound_attach(void)
 {
 	sound_data_attach();
-	schedule.time = s32_board.cycles;
-	s32_board.time_passes = on_time_passes;
-	s32_board.sound_reset_changed = on_sound_reset;
+	game_hooks.time_passes = on_time_passes;
 }
 
 /* ---- what the program's C and its data's ask of the runtime ---- */
@@ -106,16 +101,5 @@ void copy_from_data(void *place, const uint8_t *source, uint16_t count)
 
 void sound_memory_reset(void)
 {
-	memset(s32_board.shared_ram, 0, CLEARED_BYTES);
-}
-
-void sound_data_block(int cycles)
-{
-	(void)cycles;    /* the time is the comparison's */
-}
-
-void sound_data_bank(uint8_t port, uint8_t value)
-{
-	(void)port;    /* a position is a pointer into the whole ROM: no window to map */
-	(void)value;
+	sound_requests_clear();
 }

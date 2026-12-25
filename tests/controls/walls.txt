@@ -12,91 +12,42 @@
 # 204FDE is player 1's vitality, refilled every 120 frames.
 1800  press coin1
 +120  press start1
-3300  poke 20F061 08
-+100  poke 20F06E 03
-+0  poke 20F06F 00
-+100  press start1
-3700  poke 20B000 00
-3700  poke 20B001 01
-3700  poke 20B002 00
-3700  poke 20B003 03
-3700  poke 20B004 69
-3700  poke 20B005 12
-3700  poke 20B006 2E
-3700  poke 20B007 08
-3700  poke 20B008 38
-3700  poke 20B009 04
-3700  poke 20B00A 00
-3700  poke 20B00B 00
-3700  poke 20B00C 20
-3700  poke 20B00D 00
-3700  poke 20B00E 00
-3700  poke 20B00F 01
-3700  poke 20B010 00
-3700  poke 20B011 00
-3700  poke 20B012 69
-3700  poke 20B013 12
-3700  poke 20B014 D1
-3700  poke 20B015 08
-3700  poke 20B016 38
-3700  poke 20B017 04
-3700  poke 20B018 14
-3700  poke 20B019 00
-3700  poke 20B01A 08
-3700  poke 20B01B 01
-3700  poke 20B01C 00
-3700  poke 20B01D 01
-3700  poke 20B01E 00
-3700  poke 20B01F 00
-3700  poke 20B020 69
-3700  poke 20B021 12
-3700  poke 20B022 CD
-3700  poke 20B023 0B
-3700  poke 20B024 38
-3700  poke 20B025 04
-3700  poke 20B026 00
-3700  poke 20B027 00
-3700  poke 20B028 FF
-3700  poke 20B029 00
-3700  poke 20B02A 00
-3700  poke 20B02B 01
-3700  poke 20B02C 00
-3700  poke 20B02D 03
-3700  poke 20B02E 00
-3700  poke 20B02F 11
-3700  poke 20B030 00
-3700  poke 20B031 09
-3700  poke 20B032 38
-3700  poke 20B033 04
-3700  poke 20B034 00
-3700  poke 20B035 00
-3700  poke 20B036 10
-3700  poke 20B037 01
-3700  poke 20B038 FF
-3700  poke 20B039 FF
-3701  poke 20F0B2 00
-3701  poke 20F0B3 B0
-3701  poke 20F0B4 20
-3701  poke 20F0B5 00
-3720  poke 204FDE 18
-3840  poke 204FDE 18
-3960  poke 204FDE 18
-4080  poke 204FDE 18
-4200  poke 204FDE 18
-4320  poke 204FDE 18
-4440  poke 204FDE 18
-4560  poke 204FDE 18
-4680  poke 204FDE 18
-4800  poke 204FDE 18
-4920  poke 204FDE 18
-5040  poke 204FDE 18
-5160  poke 204FDE 18
-5280  poke 204FDE 18
-5400  poke 204FDE 18
-5520  poke 204FDE 18
-5640  poke 204FDE 18
-5760  poke 204FDE 18
-5880  poke 204FDE 18
+3300  set game_mode = 0x8
++200  press start1
+3700  made B000 0100
++0    made B002 0300
++0    made B004 1269
++0    made B006 082E
++0    made B008 0438
++0    made B00C 20
++0    made B00E 0100
++0    made B012 1269
++0    made B014 08D1
++0    made B016 0438
++0    made B018 0014
++0    made B01A 08
++0    made B01B 01
++0    made B01C 0100
++0    made B020 1269
++0    made B022 0BCD
++0    made B024 0438
++0    made B028 FF
++0    made B02A 0100
++0    made B02C 0300
++0    made B02E 1100
++0    made B030 0900
++0    made B032 0438
++0    made B036 10
++0    made B037 01
++0    made B038 FFFF
+3701  set wall_spawn_cursor = made_up+0xB000
+3720  set objects[127].health = 0x18
+3840  set objects[127].health = 0x18
+4200  set objects[127].health = 0x18
+4560  set objects[127].health = 0x18
+5040  set objects[127].health = 0x18
+5400  set objects[127].health = 0x18
+5760  set objects[127].health = 0x18
 3900  roll 1 4 4
 4400  roll 1 -4 4
 5000  roll 1 4 -4

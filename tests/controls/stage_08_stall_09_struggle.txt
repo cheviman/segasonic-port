@@ -10,9 +10,8 @@
 # floor 8 sequence; at its step 0xC the trackball is rolled 40 counts a frame.
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 08
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0x8
 3500  press start1
 3600  roll 1 0 -6
 3600  press button1
@@ -47,28 +46,15 @@
 5906  roll 1 0 12
 5974  roll 1 7 7
 5974  press button1
-6000  poke 2085D8 1F
-6000  poke 2085D9 1C
+6000  set players[0].stall_frames = 0x1C1F
 6100  press coin1
 6120  press start1
 6150  press button1
-6200  poke 204FDE 18
+6200  set objects[127].health = 0x18
 6290  roll 1 0 0
-6300  poke 20F061 08
-6320  poke 204FDE 18
-6400  poke 20F06E 09
-6400  poke 20F06F 00
-6440  poke 204FDE 18
+6300  set game_mode = 0x8
+6400  set stage = 0x9
 6500  press start1
-6560  poke 204FDE 18
-6680  poke 204FDE 18
-6800  poke 204FDE 18
-6920  poke 204FDE 18
 6960  roll 1 40 40
-7040  poke 204FDE 18
-7160  poke 204FDE 18
-7280  poke 204FDE 18
 7300  roll 1 0 0
-7400  poke 204FDE 18
-7520  poke 204FDE 18
 7600  end

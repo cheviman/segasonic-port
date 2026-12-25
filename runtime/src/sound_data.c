@@ -8,6 +8,9 @@
  *
  *    license:BSD-3-Clause
  */
+#include "game/data.h"
+#include "game/platform.h"
+#include "game/port.h"
 #include "sound/events_log.h"
 #include "sound/program_data.h"
 #include "sound/requests.h"
@@ -17,16 +20,16 @@
 
 #define SOUND_LINKS 2112    /* room for every table's links */
 
-/* Each table's pointer set to its bytes in the program ROM, then each table of links' pointer moved to an array of
-   pointers made from its words (low byte first, the Z80's order). A word past the ROM's first 40 KB reads the ROM
-   there, as the C read it by its address */
+/* Each table's pointer set to its bytes in the sound's data, then each table of links' pointer moved to an array of
+   pointers made from its words (low byte first, as the data has them). A word past the program's own data reads the
+   samples there */
 void sound_data_attach(void)
 {
 	static const void *links[SOUND_LINKS];
 	size_t used = 0;
 
 	for (size_t index = 0; index < sound_table_count; index++)
-		*sound_tables[index].data = &s32_board.sound_rom[sound_tables[index].address];
+		*sound_tables[index].data = &game_sound[sound_tables[index].address];
 	for (size_t table = 0; table < sound_link_table_count; table++)
 	{
 		const uint8_t *const words = *sound_link_tables[table];
@@ -34,50 +37,68 @@ void sound_data_attach(void)
 
 		if (used + count > SOUND_LINKS)
 		{
-			if (s32_board.log)
-				s32_board.log("sound program: no room for its tables of links");
+			if (game_hooks.log)
+				game_hooks.log("sound program: no room for its tables of links");
 			return;
 		}
 		for (size_t entry = 0; entry < count; entry++)
-			links[used + entry] = &s32_board.sound_rom[words[2 * entry] | words[2 * entry + 1] << 8];
+			links[used + entry] = &game_sound[words[2 * entry] | words[2 * entry + 1] << 8];
 		*sound_link_tables[table] = &links[used];
 		used += count;
 	}
 }
 
-/* ---- the game's side of the program: its request and its hold, which the V60 writes into the shared RAM ---- */
+/* ---- the game's side of the program: the sound it asks for, and its hold ---- */
 
-#define REQUEST_NUMBER 0xE700u
-#define REQUEST_GROUP  0xE701u
-#define HOLD           0xFFFFu
+static struct
+{
+	uint8_t group, number;
+	uint8_t held;
+} asked;
+
+void platform_sound_command(uint8_t group, uint8_t number)
+{
+	asked.number = number;
+	asked.group = group;
+}
+
+void platform_sound_hold(uint8_t hold)
+{
+	asked.held = hold;
+}
+
+void sound_requests_clear(void)
+{
+	asked.group = asked.number = 0;
+}
 
 uint8_t sound_request_group(void)
 {
-	return SOUND_RAM8(REQUEST_GROUP);
+	return asked.group;
 }
 
 uint8_t sound_request_number(void)
 {
-	return SOUND_RAM8(REQUEST_NUMBER);
+	return asked.number;
 }
 
 void sound_request_taken(void)
 {
-	SOUND_EVENT_NAMED("request", SOUND_RAM8(REQUEST_GROUP), SOUND_RAM8(REQUEST_NUMBER));
-	SOUND_RAM8(REQUEST_GROUP) = 0;
+	SOUND_EVENT_NAMED("request", asked.group, asked.number);
+	asked.group = 0;
 }
 
 bool sound_held(void)
 {
-	return SOUND_RAM8(HOLD) != 0;
+	return asked.held != 0;
 }
 
 void sound_invalid_jump(uint32_t address)
 {
-	if (s32_board.log)
+	if (game_hooks.log)
 	{
 		char message[64];
 		snprintf(message, sizeof(message), "sound program: a jump to %04X, past its table", (unsigned)address);
-		s32_board.log(message);
+		game_hooks.log(message);
 	}
 }

@@ -15,8 +15,8 @@
 #   steps (trackball 2 x) to player 3's character and takes it; player 3 joins (6310): its own
 #   character is taken, the join chooser skips to the next free one (0900C5).
 # 204FDE is player 1's vitality, refilled every 120 frames from 3720.
-600  poke 20F41E 03
-600  poke 20F623 01
+600   set cabinet_config = 0x3
++0    set setting_no_start_buttons = 0x1
 1800  press coin1
 1810  press coin1
 1820  press coin2
@@ -33,26 +33,17 @@
 2200  press button2
 2210  press button3
 2250  press button3
-2255  poke 20808F 01
-2370  poke 20808F 00
-3300  poke 20F061 08
-3400  poke 20F06E 03
-3400  poke 20F06F 00
+2255  set players_choosing_character = 0x1
+2370  set players_choosing_character = 0x0
+3300  set game_mode = 0x8
 3500  press start1
-3600  poke 204F3E 00
-3600  poke 204E9E 00
-3720  poke 204FDE 18
-3840  poke 204FDE 18
-3960  poke 204FDE 18
-4080  poke 204FDE 18
-4200  poke 204FDE 18
-4320  poke 204FDE 18
-4440  poke 204FDE 18
-4560  poke 204FDE 18
-4680  poke 204FDE 18
-4800  poke 204FDE 18
-4920  poke 204FDE 18
-5040  poke 204FDE 18
+3600  set objects[125].health = 0x0
++0    set objects[126].health = 0x0
+3720  set objects[127].health = 0x18
+3840  set objects[127].health = 0x18
+4200  set objects[127].health = 0x18
+4680  set objects[127].health = 0x18
+5040  set objects[127].health = 0x18
 5050  press coin2
 5050  press coin3
 5060  press button2
@@ -61,28 +52,18 @@
 5108  roll 3 0 0
 5115  press button3
 5115  press button2
-5160  poke 204FDE 18
-5280  poke 204FDE 18
-5300  poke 208600 16
-5300  poke 208603 00
-5300  poke 208800 16
-5300  poke 208803 00
-5400  poke 204FDE 18
-5520  poke 204FDE 18
-5640  poke 204FDE 18
-5760  poke 204FDE 18
-5880  poke 204FDE 18
-6000  poke 204FDE 18
-6120  poke 204FDE 18
+5300  set players[1].state = 0x16
++0    set players[2].state = 0x16
+5520  set objects[127].health = 0x18
+5880  set objects[127].health = 0x18
 6200  press coin2
 6210  press button2
 6220  roll 2 6 0
-6240  poke 204FDE 18
+6240  set objects[127].health = 0x18
 6258  roll 2 0 0
 6270  press button2
 6290  press coin1
 6300  press coin3
 6310  press button3
-6360  poke 204FDE 18
 6400  press button3
 6600  end

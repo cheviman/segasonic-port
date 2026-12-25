@@ -7,7 +7,7 @@
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    The times are the game's (s32_board.cycles, S32_CPU_CLOCK a second).
+ *    The times are the game's (game_time, GAME_CLOCK a second: game/port.h).
  */
 #ifndef SOUND_SCHEDULE_H
 #define SOUND_SCHEDULE_H
@@ -29,5 +29,8 @@
 
 /* When what the program does now happens */
 extern uint64_t sound_time;
+
+/* Hooks the sound program to the game, whose data has to be loaded */
+void sound_attach(void);
 
 #endif

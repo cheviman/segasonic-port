@@ -11,12 +11,8 @@
  */
 #include "game/data_order.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-
 #include "game/data.h"
-#include "s32/byte_order.h"
-#include "s32/machine.h"
+#include "game/host.h"
 
 typedef struct
 {
@@ -55,23 +51,12 @@ static int next_run(run_reader *reader)
 	return 1;
 }
 
-#if S32_HOST_BIG_ENDIAN
-/* an address of the program's space as the one the map has: the chips' mirrors (game_data_mirror) folded */
-static uint32_t canonical(uint32_t address)
+#if HOST_BIG_ENDIAN
+uint8_t game_data_byte(uint32_t at)
 {
-	address &= S32_PROGRAM_SIZE - 1u;
-	if (address < 0x100000u)
-		return address & ~0x060000u;
-	return address & ~0x080000u;
-}
-
-/* a byte of the image as the chips hold it, for what the board reads by bytes (the protection) */
-static uint8_t original_byte(uint32_t address)
-{
-	const uint32_t at = canonical(address);
 	run_reader run = { 0 };
 
-	/* (from the first run on: the protection asks at a stage's start only) */
+	/* (from the first run on: few of these are read) */
 	while (next_run(&run) && run.offset <= at)
 	{
 		const uint32_t into = at - run.offset;
@@ -92,23 +77,12 @@ void game_data_to_host(void)
 	static int done;
 	run_reader run = { 0 };
 
-#if S32_HOST_BIG_ENDIAN
-	s32_board.program_byte = original_byte;
-#endif
 	if (done)
 		return;
 	done = 1;
-	if (s32_board.program != game_program)
-	{
-		fprintf(stderr, "The program's image is not game_program: its data cannot be put in the host's order\n");
-		exit(3);
-	}
 	while (next_run(&run))
 	{
-#ifdef S32_BYTE_ORDER_CHECK
-		s32_order_program(run.offset, run.count, run.width);
-#endif
-#if S32_HOST_BIG_ENDIAN
+#if HOST_BIG_ENDIAN
 		for (uint32_t number = 0; number < run.count; number++)
 		{
 			uint8_t *value = &game_program[run.offset + number * run.width];
@@ -123,7 +97,4 @@ void game_data_to_host(void)
 		}
 #endif
 	}
-#if S32_HOST_BIG_ENDIAN
-	game_data_mirror();
-#endif
 }

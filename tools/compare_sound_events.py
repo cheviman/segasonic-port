@@ -8,7 +8,7 @@ Author:      Sebastian Toyos
 
 license:BSD-3-Clause
 
-Runs both headless games over scenarios of tests/controls with SONIC_SOUND_EVENTS (sound/events_log.h), or reads two
+Runs both headless games over scenarios of tests/controls with --sound-events, or reads two
 logs written before, and says whether they are the same events in the same order with the same values, and how far
 apart in time.
 
@@ -123,8 +123,8 @@ def compare(name, timed_path, game_path, apart):
 
 def run(binary, script, log, scratch):
     log.unlink(missing_ok=True)
-    result = subprocess.run([str(binary), "--script", str(script), "--sound-hashes", str(scratch)],
-                            env={**os.environ, "SONIC_SOUND_EVENTS": str(log)}, capture_output=True, text=True)
+    result = subprocess.run([str(binary), "--script", str(script), "--sound-hashes", str(scratch), "--sound-events", str(log)],
+                            capture_output=True, text=True)
     scratch.unlink(missing_ok=True)
     if result.returncode or not log.exists():
         raise SystemExit(f"{binary} {script.name}: {(result.stderr.strip().splitlines() or ['no events written'])[-1]}")

@@ -4,14 +4,14 @@ Description: writes one control script per stage: a one-player game sent to that
              game's debug Stage Select Mode, then a trackball walk around it
 Version:     0.1.0
 Created:     11-10-2026
-Modified:    11-10-2026
+Modified:    24-12-2026
 Author:      Sebastian Toyos
 
 Usage: python tools/make_walks.py
 Writes tests/controls/stage_NN.txt for stages 00-11 (hexadecimal, as the game numbers them).
 
 The walk is pseudo-random with a fixed seed per stage, so every run of a script is the same run.
-Stage Select Mode (game mode 8) has no way in from the game itself: the script pokes the mode while a
+Stage Select Mode (game mode 8) has no way in from the game itself: the script sets the mode while a
 game is running, then the stage number, and presses start like a tester would.
 """
 import random
@@ -21,8 +21,6 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "tests" / "controls"
 
 STAGES = 0x12
-GAME_MODE = 0x20F061        # 7061[R25]
-STAGE_NUMBER = 0x20F06E     # 706E[R25], 16 bits
 STAGE_SELECT_MODE = 0x08
 
 COIN_FRAME = 1800           # the region warning is over by then
@@ -63,9 +61,8 @@ def write_script(stage):
         "# A one-player game, sent to the stage through Stage Select Mode, then a trackball walk",
         f"{COIN_FRAME}  press coin1",
         f"+120  press start1",
-        f"{SELECT_FRAME}  poke {GAME_MODE:06X} {STAGE_SELECT_MODE:02X}",
-        f"+100  poke {STAGE_NUMBER:06X} {stage:02X}",
-        f"+0  poke {STAGE_NUMBER + 1:06X} 00",
+        f"{SELECT_FRAME}  set game_mode = 0x{STAGE_SELECT_MODE:X}",
+        f"+100  set stage = 0x{stage:X}",
         "+100  press start1",
     ]
     lines += [f"{frame}  {action}" for frame, action in walk_events(stage)]

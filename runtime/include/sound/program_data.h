@@ -9,7 +9,7 @@
  *    license:BSD-3-Clause
  *    The program's C holds pointers into its songs, playlists and sounds, and into its own state; these are what moves
  *    them over the data, the walks over the state's original bytes and the values the pointers had there
- *    (runtime/src/sound_program_data.c; the image of the bytes, sound_projection.c).
+ *    (runtime/src/sound_program_data.c).
  */
 #ifndef SOUND_PROGRAM_DATA_H
 #define SOUND_PROGRAM_DATA_H
@@ -45,7 +45,7 @@ const uint8_t *playlist_target(const uint8_t *at);
 /* Entry 'number' of a list of sounds */
 const struct sound_header *sound_list_header(const struct sound_list *list, uint8_t number);
 
-/* The YM3438's F-number and the RF5C68's rate of a semitone (0-15) at a pitch bend, in the steps of their runs */
+/* The synthesizer's pitch number and the sampler's rate of a semitone (0-15) at a pitch bend, in the steps of their runs */
 uint16_t fm_fnumber(uint8_t semitone, uint16_t bend);
 uint16_t pcm_pitch_step(uint8_t semitone, uint16_t bend);
 
@@ -71,40 +71,17 @@ void walk_to_controls(struct voice_walk *walk, uint8_t channel);    /* to the ch
    channels, and the original clears what is there */
 void clear_channel(uint8_t index);
 
-/* The rest of two walks over the voices that go on past the 20th (midi.c, play_midi_message: a pitch bend whose count a
-   retune lost, and controller 0x11 with 0), over the original's bytes and in its time. The timed C's alone: nothing
-   there can give an event (tools/sound_rewrites.py), so the game's C stops at the 20th (sound_layer_chips.c) */
-void retune_past_voices(uint8_t voices_left, uint8_t channel, const struct midi_part *part);
-void vibrato_past_voices(uint8_t voices_left, uint8_t preset, bool flags_first);
-
-/* The original's bytes of the state (sound_projection.c, generated): all of them into the RAM shared with the game, or
-   one, 'at' counted from the RAM's start */
-void sound_project(void);
-uint8_t sound_image_read(uint16_t at);
-void sound_image_write(uint16_t at, uint8_t value);
-
-/* ... where a member is a pointer: the value it had in the original, of the member's address */
-uint16_t voice_address(const void *member);
-uint16_t song_address(const void *member);
-uint16_t playlist_address(const void *member);
-
-/* ... and a voice's number (0-7 sampled, 8-19 synthesizer) as the byte the original has in its place: the sampled
-   voice's RF5C68 channel, or 80-8E (sound_projection.c). walk_channel_of is that byte's low three bits, which the
-   original's note off hands back to its walk as a channel */
+/* A voice's number (0-7 sampled, 8-19 synthesizer), and the byte the original has in its place, which the walks come
+   across: the sampled voice's channel, or 80-8E. walk_channel_of is that byte's low three bits, which the original's
+   note off hands back to its walk as a channel */
 uint8_t voice_number(const struct voice *voice);    /* which of sound->voices 'voice' is */
 uint8_t voice_chip_code(uint8_t number);
-uint16_t voice_code(const void *member);
 uint8_t walk_channel_of(uint8_t number);
 
-/* The program's reset of the RAM shared with the game, beside its own state's */
+/* The program's reset, beside its own state's: what the game had asked for is forgotten */
 void sound_memory_reset(void);
 
 /* The tables set over the program's data (sound_data.c) */
 void sound_data_attach(void);
-
-/* What sound_program_data.c does of the original's beside the C: its time and its bank ports. The comparison's runtime
-   (sound_cpu.c) does them, the game's (sound_schedule.c) has neither */
-void sound_data_block(int cycles);
-void sound_data_bank(uint8_t port, uint8_t value);
 
 #endif

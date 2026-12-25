@@ -35,277 +35,171 @@
 #    (20F60F): clamp_coin_setting brings it back to 9 (09E5FE); setting_coin_number poked to 18
 #    (20F61B) and COIN/CREDIT SETTING pressed once: setting 26, free play, saved on EXIT; after test mode
 #    apply_settings turns free play on (09F733).
-600   press test                    # test mode, cursor on EXIT
-+30   press service                 # cursor 0
-+10   press service                 # cursor 1
-+10   press service                 # cursor 2
-+10   press service                 # cursor 3
-+10   press service                 # cursor 4
-+20   poke 20F200 00                # C.R.T.: 4 bpp, not flipped, window 0,0-1FF,DF
-+0    poke 31FF01 08
-+0    poke 20F206 00
-+0    poke 20F207 00
-+0    poke 20F208 00
-+0    poke 20F209 00
-+0    poke 20F20A FF
-+0    poke 20F20B 01
-+0    poke 20F20C DF
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 00                # C.R.T.: 4 bpp, flipped, window 0,0-1FF,DF
-+0    poke 31FF01 0A
-+0    poke 20F206 00
-+0    poke 20F207 00
-+0    poke 20F208 00
-+0    poke 20F209 00
-+0    poke 20F20A FF
-+0    poke 20F20B 01
-+0    poke 20F20C DF
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 01                # C.R.T.: 8 bpp, not flipped, window 31,41-104,91
-+0    poke 31FF01 08
-+0    poke 20F206 31
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 04
-+0    poke 20F20B 01
-+0    poke 20F20C 91
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 00                # C.R.T.: 4 bpp, not flipped, window 31,41-104,91
-+0    poke 31FF01 08
-+0    poke 20F206 31
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 04
-+0    poke 20F20B 01
-+0    poke 20F20C 91
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 01                # C.R.T.: 8 bpp, flipped, window 31,41-104,91
-+0    poke 31FF01 0A
-+0    poke 20F206 31
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 04
-+0    poke 20F20B 01
-+0    poke 20F20C 91
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 00                # C.R.T.: 4 bpp, flipped, window 31,41-104,91
-+0    poke 31FF01 0A
-+0    poke 20F206 31
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 04
-+0    poke 20F20B 01
-+0    poke 20F20C 91
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 00                # C.R.T.: 4 bpp, not flipped, window 37,41-39,91
-+0    poke 31FF01 08
-+0    poke 20F206 37
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 39
-+0    poke 20F20B 00
-+0    poke 20F20C 91
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 00                # C.R.T.: 4 bpp, flipped, window 101,41-102,91
-+0    poke 31FF01 0A
-+0    poke 20F206 01
-+0    poke 20F207 01
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 02
-+0    poke 20F20B 01
-+0    poke 20F20C 91
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 00                # C.R.T.: 4 bpp, not flipped, window 22,41-22,91
-+0    poke 31FF01 08
-+0    poke 20F206 22
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 22
-+0    poke 20F20B 00
-+0    poke 20F20C 91
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 01                # C.R.T.: 8 bpp, not flipped, window 0,0-100,90
-+0    poke 31FF01 08
-+0    poke 20F206 00
-+0    poke 20F207 00
-+0    poke 20F208 00
-+0    poke 20F209 00
-+0    poke 20F20A 00
-+0    poke 20F20B 01
-+0    poke 20F20C 90
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 01                # C.R.T.: 8 bpp, not flipped, window 0,41-100,D0
-+0    poke 31FF01 08
-+0    poke 20F206 00
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 00
-+0    poke 20F20B 01
-+0    poke 20F20C D0
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 00                # C.R.T.: 4 bpp, not flipped, window 0,41-100,D0
-+0    poke 31FF01 08
-+0    poke 20F206 00
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 00
-+0    poke 20F20B 01
-+0    poke 20F20C D0
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 01                # C.R.T.: 8 bpp, flipped, window 0,41-100,D0
-+0    poke 31FF01 0A
-+0    poke 20F206 00
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 00
-+0    poke 20F20B 01
-+0    poke 20F20C D0
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 00                # C.R.T.: 4 bpp, flipped, window 0,41-100,D0
-+0    poke 31FF01 0A
-+0    poke 20F206 00
-+0    poke 20F207 00
-+0    poke 20F208 41
-+0    poke 20F209 00
-+0    poke 20F20A 00
-+0    poke 20F20B 01
-+0    poke 20F20C D0
-+0    poke 20F20D 00
-+1    press test                    # colour bars
-+20   press test                    # crosshatch
-+20   press test                    # back to the menu
-+20   poke 20F200 01                # back to what the test mode set
-+0    poke 31FF01 08
-+0    poke 20F206 00
-+0    poke 20F207 00
-+0    poke 20F208 00
-+0    poke 20F209 00
-+0    poke 20F20A FF
-+0    poke 20F20B 01
-+0    poke 20F20C DF
-+0    poke 20F20D 00
-+10   press service                 # cursor 5 GAME ASSIGNMENTS
-+10   poke 20F625 01                # CABINET TYPE 3P
-+0    poke 20F624 01                # MOVING SEAT USE
+600   press test                                # test mode, cursor on EXIT
++30   press service                             # cursor 0
++10   press service                             # cursor 1
++10   press service                             # cursor 2
++10   press service                             # cursor 3
++10   press service                             # cursor 4
++20   set bitmap_8bpp = 0x0                     # C.R.T.: 4 bpp, not flipped, window 0,0-1FF,DF
++0    mode 08
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
+# 751: C.R.T.: 4 bpp, flipped, window 0,0-1FF,DF
++20   mode 0A
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x1                     # C.R.T.: 8 bpp, not flipped, window 31,41-104,91
++0    set bitmap_window_left = 0x31
++0    set bitmap_window_top = 0x41
++0    set bitmap_window_right = 0x104
++0    set bitmap_window_bottom = 0x91
++0    mode 08
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x0                     # C.R.T.: 4 bpp, not flipped, window 31,41-104,91
++0    mode 08
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x1                     # C.R.T.: 8 bpp, flipped, window 31,41-104,91
++0    mode 0A
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x0                     # C.R.T.: 4 bpp, flipped, window 31,41-104,91
++0    mode 0A
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_window_left = 0x37             # C.R.T.: 4 bpp, not flipped, window 37,41-39,91
++0    set bitmap_window_right = 0x39
++0    mode 08
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_window_left = 0x101            # C.R.T.: 4 bpp, flipped, window 101,41-102,91
++0    set bitmap_window_right = 0x102
++0    mode 0A
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_window_left = 0x22             # C.R.T.: 4 bpp, not flipped, window 22,41-22,91
++0    set bitmap_window_right = 0x22
++0    mode 08
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x1                     # C.R.T.: 8 bpp, not flipped, window 0,0-100,90
++0    set bitmap_window_left = 0x0
++0    set bitmap_window_top = 0x0
++0    set bitmap_window_right = 0x100
++0    set bitmap_window_bottom = 0x90
++0    mode 08
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_window_top = 0x41              # C.R.T.: 8 bpp, not flipped, window 0,41-100,D0
++0    set bitmap_window_bottom = 0xD0
++0    mode 08
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x0                     # C.R.T.: 4 bpp, not flipped, window 0,41-100,D0
++0    mode 08
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x1                     # C.R.T.: 8 bpp, flipped, window 0,41-100,D0
++0    mode 0A
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x0                     # C.R.T.: 4 bpp, flipped, window 0,41-100,D0
++0    mode 0A
++1    press test                                # colour bars
++20   press test                                # crosshatch
++20   press test                                # back to the menu
++20   set bitmap_8bpp = 0x1                     # back to what the test mode set
++0    set bitmap_window_top = 0x0
++0    set bitmap_window_right = 0x1FF
++0    set bitmap_window_bottom = 0xDF
++0    mode 08
++10   press service                             # cursor 5 GAME ASSIGNMENTS
++10   set setting_moving_seat = 0x1             # CABINET TYPE 3P
++0    set setting_cabinet_type = 0x1
+# 1564: MOVING SEAT USE
 +0    press test
-+20   poke 20CA1E 08                # cursor on the hidden item 8
-+0    press test                    # SMALL/LARGE
-+20   press test                    # and back
-+20   poke 20CA1E 07                # cursor on EXIT
-+0    poke 20F600 53                # magic word SEGA
-+0    poke 20F601 45
-+0    poke 20F602 47
-+0    poke 20F603 41
-+0    press test                    # EXIT, saves
-+20   press service                 # cursor 6
-+10   press service                 # cursor 7
-+10   press service                 # cursor 8
-+10   press service                 # cursor 10
-+10   press test                    # leave test mode: init_system
-+300  press test                    # test mode again
-+30   poke 20F604 00                # ROM stamp of the settings
-+0    poke 20F605 00
-+0    press service                 # cursor 0
-+10   press service                 # cursor 1
-+10   press service                 # cursor 2
-+10   press service                 # cursor 3
-+10   press service                 # cursor 4
-+10   press service                 # cursor 5
-+10   press test                    # GAME ASSIGNMENTS
-+20   press service                 # 0 GAME DIFFICULTY: four values
++20   set test_cursor = 0x8                     # cursor on the hidden item 8
++0    press test                                # SMALL/LARGE
++20   press test                                # and back
++20   set test_cursor = 0x7                     # cursor on EXIT
++0    set eeprom_magic = 0x41474553
+# 1624: magic word SEGA
++0    press test                                # EXIT, saves
++20   press service                             # cursor 6
++10   press service                             # cursor 7
++10   press service                             # cursor 8
++10   press service                             # cursor 10
++10   press test                                # leave test mode: init_system
++300  press test                                # test mode again
++30   set eeprom_rom_stamp = 0x0                # ROM stamp of the settings
++0    press service                             # cursor 0
++10   press service                             # cursor 1
++10   press service                             # cursor 2
++10   press service                             # cursor 3
++10   press service                             # cursor 4
++10   press service                             # cursor 5
++10   press test                                # GAME ASSIGNMENTS
++20   press service                             # 0 GAME DIFFICULTY: four values
 +10   press test
 +10   press test
 +10   press test
 +10   press test
-+10   press service                 # 1
-+10   press service                 # 2
-+10   press service                 # 3
-+10   press service                 # 4
-+10   press service                 # 5
-+10   press service                 # 7 EXIT (6 MOVING SEAT is skipped)
-+10   press test                    # saves
-+20   press service                 # cursor 6
-+10   press service                 # cursor 7
-+10   press service                 # cursor 8
-+10   press service                 # cursor 10
-+10   press test                    # leave test mode
-+300  poke 701F2F 0A                # saved_credits[0]: 10 credits
-+200  press test                    # test mode again
-+30   press test                    # EXIT at once
-+300  press test                    # test mode again
-+30   poke 701F3F 5A                # a byte of the bookkeeping block
-+0    press test                    # EXIT at once
-+300  press test                    # test mode again
-+30   poke 701F3F A5                # a byte of the bookkeeping block
-+0    poke 701F7F A5                # and of its backup copy
-+0    press service                 # cursor 0
-+10   press service                 # cursor 1
-+10   press service                 # cursor 2
-+10   press service                 # cursor 3
-+10   press service                 # cursor 4
-+10   press service                 # cursor 5
-+10   press service                 # cursor 6
-+10   poke 20F60F 0A                # COIN TO CREDIT 10
-+0    poke 20F61B 18                # COIN/CREDIT SETTING #25
-+0    press test                    # COIN ASSIGNMENTS
-+20   press service                 # 0
-+10   press service                 # 1
-+10   press service                 # 2 COIN/CREDIT SETTING
-+10   press test                    # setting 26: free play
-+10   press service                 # 3
-+10   press service                 # 4 EXIT
-+10   press test                    # saves
-+20   press service                 # cursor 7
-+10   press service                 # cursor 8
-+10   press service                 # cursor 10
-+10   press test                    # leave test mode
++10   press service                             # 1
++10   press service                             # 2
++10   press service                             # 3
++10   press service                             # 4
++10   press service                             # 5
++10   press service                             # 7 EXIT (6 MOVING SEAT is skipped)
++10   press test                                # saves
++20   press service                             # cursor 6
++10   press service                             # cursor 7
++10   press service                             # cursor 8
++10   press service                             # cursor 10
++10   press test                                # leave test mode
++300  saved 0AF 0A                            # saved_credits[0]: 10 credits
++200  press test                                # test mode again
++30   press test                                # EXIT at once
++300  press test                                # test mode again
++30   saved 0BF 5A                            # a byte of the bookkeeping block
++0    press test                                # EXIT at once
++300  press test                                # test mode again
++30   saved 0BF A5                            # a byte of the bookkeeping block
++0    saved 0FF A5                            # and of its backup copy
++0    press service                             # cursor 0
++10   press service                             # cursor 1
++10   press service                             # cursor 2
++10   press service                             # cursor 3
++10   press service                             # cursor 4
++10   press service                             # cursor 5
++10   press service                             # cursor 6
++10   set setting_coins_per_credit = 0xA        # COIN TO CREDIT 10
++0    set setting_coin_number = 0x18
+# 3524: COIN/CREDIT SETTING #25
++0    press test                                # COIN ASSIGNMENTS
++20   press service                             # 0
++10   press service                             # 1
++10   press service                             # 2 COIN/CREDIT SETTING
++10   press test                                # setting 26: free play
++10   press service                             # 3
++10   press service                             # 4 EXIT
++10   press test                                # saves
++20   press service                             # cursor 7
++10   press service                             # cursor 8
++10   press service                             # cursor 10
++10   press test                                # leave test mode
 +400  end

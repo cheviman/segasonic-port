@@ -38,60 +38,55 @@
 +20   press coin1
 +60   press start1
 +30   press start2
-2700  poke 204BA2 40                # the how-to-play hand's sprite_flags D000 -> D040 (flip 1)
-2701  poke 204BA2 80                # D080 (flip 2)
-2702  poke 204BA2 C0                # D0C0 (both)
-2703  poke 204BA2 00                # 4000
-+0    poke 204BA3 40
-2704  poke 204BA3 80                # 8000
-2705  poke 204BA3 D0                # D000 again
-3300  poke 20F061 08                # Stage Select Mode
-+100  poke 20F06E 06                # stage 6
-+0    poke 20F06F 00
+2700  set objects[121].sprite_flags = 0xD040    # the how-to-play hand's sprite_flags D000 -> D040 (flip 1)
+2701  set objects[121].sprite_flags = 0xD080    # D080 (flip 2)
+2702  set objects[121].sprite_flags = 0xD0C0    # D0C0 (both)
+2703  set objects[121].sprite_flags = 0xD000    # 4000
+# 2705: D000 again
+3300  set game_mode = 0x8                       # Stage Select Mode
++100  set stage = 0x6                           # stage 6
 +100  press start1
-3600  poke 20F061 09                # game mode 9 for one frame
-+1    poke 20F061 10
-3700  poke 204FDE 18
-+0    poke 204F3E 18
-4000  poke 209097 02                # palette cycle copy twice
-4060  poke 209097 00
+3600  set game_mode = 0x9                       # game mode 9 for one frame
++1    set game_mode = 0x10
+3700  set objects[126].health = 0x18
++0    set objects[127].health = 0x18
 # cycle 1, stage 6
-4100  poke 204FDE 18
-+0    poke 204F3E 18
-+0    poke 20853C 01                # rings 1, 5, 0
-+0    poke 20873C 05
-+0    poke 20893C 00
-+0    poke 20F061 1D                # stage results
+4100  set game_mode = 0x1D
++0    set players[0].stage_rings = 0x1
++0    set players[1].stage_rings = 0x5
+# 4100: rings 1, 5, 0
+# 4100: stage results
 # cycle 2, stage 5
-5300  poke 204FDE 18
-+0    poke 204F3E 18
-+0    poke 20853C 01                # rings 1, 5, 9
-+0    poke 20873C 05
-+0    poke 20893C 09
-+0    poke 20F061 1D
+5300  set game_mode = 0x1D
++0    set players[0].stage_rings = 0x1
++0    set players[1].stage_rings = 0x5
++0    set players[2].stage_rings = 0x9
+# 5300: rings 1, 5, 9
 # cycle 3, stage 8
-6700  poke 204FDE 18
-+0    poke 204F3E 18
-+0    poke 20853C 6E                # rings 110, 105, 110
-+0    poke 20873C 69
-+0    poke 20893C 6E
-+0    poke 20F061 1D
+6700  set game_mode = 0x1D
++0    set players[0].stage_rings = 0x6E
++0    set players[1].stage_rings = 0x69
++0    set players[2].stage_rings = 0x6E
+# 6700: rings 110, 105, 110
 # cycle 4, stage 9
-8550  poke 204FDE 18
-+0    poke 204F3E 18
-+0    poke 20853C 32                # rings 50, 110, 110
-+0    poke 20873C 6E
-+0    poke 20893C 6E
-+0    poke 20F061 1D
-9600  poke 209055 59                # stage 9's map: the Eggman's sound count
+8550  set objects[127].health = 0x18
++0    set game_mode = 0x1D
++0    set players[0].stage_rings = 0x32
++0    set players[1].stage_rings = 0x6E
++0    set players[2].stage_rings = 0x6E
+# 8550: rings 50, 110, 110
+9600  set map_stage_09_sound_count = 0x59       # stage 9's map: the Eggman's sound count
 # cycle 5, stage A
-10100 poke 204FDE 18
-+0    poke 204F3E 18
-+0    poke 20853C 3C                # rings 60, 60, 10
-+0    poke 20873C 3C
-+0    poke 20893C 0A
-+0    poke 20F061 1D
-11060 poke 2048B0 01                # stage A's map: the Eggman's hands, field 30 = 1
-+0    poke 2048B1 00
-+0    poke 2048C7 00                # field 47 = 0
+10100 set objects[126].health = 0x18
++0    set game_mode = 0x1D
++0    set players[0].stage_rings = 0x3C
++0    set players[1].stage_rings = 0x3C
++0    set players[2].stage_rings = 0xA
+# 10100: rings 60, 60, 10
+11060 set objects[116].flags_low_byte = 0x1     # stage A's map: the Eggman's hands, field 30 = 1
++0    set objects[116].flags = 0x1
++0    set objects[116].kind = 0x0
++0    set objects[116].map_eggman.timer = 1
++0    set objects[116].map_eggman.pose = 0
+# 11060: field 47 = 0
 11700 end

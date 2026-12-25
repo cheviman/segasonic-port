@@ -7,8 +7,8 @@
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    The sound program calls these, an event each; a port plays them on its own mixer or hardware. For the comparison
- *    with the reference, tools/sound_reference/sound_layer_chips.c writes each event to the board's chips as the original does. The names are OutRunners'
+ *    The sound program calls these, an event each; a port plays them on its own mixer or hardware. The
+ *    names are OutRunners'
  *    where they mean the same. SegaSonic has no screens, engines or tyres: a voice number says all.
  */
 #ifndef SOUND_LAYER_H
@@ -70,7 +70,7 @@ void synth_note_off(uint8_t voice);
 void synth_pedal_off(uint8_t voice);    /* the note off of a voice the sustain pedal held: the same to the ear */
 
 /* The port's side of the game's layer (not of the comparison's, which writes chips): what has sounded up to 'time'
-   (s32_board.cycles) since the last call, at most 'max' pairs of left and right, SAMPLER_RATE (sound/sampler.h) a
+   (game_time) since the last call, at most 'max' pairs of left and right, SAMPLER_RATE (sound/sampler.h) a
    second. The first call starts the sound; a program that never calls renders nothing */
 size_t sound_layer_samples(uint64_t time, int16_t *samples, size_t max);
 

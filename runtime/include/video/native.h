@@ -1,14 +1,13 @@
 /**
  *    Name:        native.h
- *    Description: the picture's own state (SONIC_VIDEO_NATIVE): what video/layer.h's calls set, in the host's order
+ *    Description: the picture's own state: what video/layer.h's calls set, in the host's order
  *    Version:     0.1.0
  *    Created:     22-12-2026
  *    Modified:    22-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    runtime/src/video_layer_native.c sets it; runtime/src/video_lists.c makes each frame's lists of it (video/frame.h);
- *    runtime/src/video_board.c shows it in the board's shapes to what still reads and writes by address.
+ *    runtime/src/video_layer_native.c sets it; runtime/src/video_lists.c makes each frame's lists of it (video/frame.h).
  */
 #ifndef VIDEO_NATIVE_H
 #define VIDEO_NATIVE_H
@@ -90,6 +89,15 @@ struct video_visibility
 	bool disabled;                    /* the chip's second switch */
 };
 
+/* the sprites' screen, apart from the planes': the list of a frame is drawn with these as they are when it goes out */
+struct video_sprite_settings
+{
+	uint8_t flip;                     /* bit 0: left to right, bit 1: top to bottom */
+	bool wide;
+	bool shadows;                     /* a sprite may darken what is under it */
+	uint8_t see_through[2];           /* 0-3 each: how many colours of a sprite drawn through a table let it through */
+};
+
 struct video_settings
 {
 	bool screen_flip;
@@ -116,6 +124,7 @@ struct video_settings
 	struct { uint8_t font_bank; uint8_t page; } text;
 	struct { uint16_t word; uint16_t first; uint8_t bank; bool per_line; } backdrop;    /* 'word' as set */
 	struct { uint16_t scroll_x; uint16_t scroll_y; uint16_t palette; } bitmap;
+	struct video_sprite_settings sprites;
 };
 
 /* A priority and palette setting of the mixer; 'palette_base' is its bits 4-7 in place */
@@ -153,15 +162,15 @@ struct video
 	union video_list_entry list[VIDEO_LIST_ENTRIES];
 	struct video_settings settings;
 	struct video_mixer mixer;
+	struct video_sprite_settings sprites_shown;    /* those the list shown now was drawn with */
 };
 
 extern struct video video_state;
 
-/* power-on state, and the board's video, sprite and palette memories led here (s32_board.video_read/write): for what
-   the game still reads and writes by address (the memory tests) (video_board.c) */
-void video_native_attach(void);
+/* the picture as it is when the game starts */
+void video_power_on(void);
 
-/* video_layer_native.c's writes, which video_board.c makes too: a word of the tile memory, a colour of the palette
+/* video_layer_native.c's writes: a word of the tile memory, a colour of the palette
    ('number' with VIDEO_SECOND_FORMAT: given in the second format), a word of the sprite list, a setting of the
    mixer by its place in struct video_mixing_table (video/layer.h) */
 void video_state_put_cell(uint32_t index, uint16_t word);
@@ -169,8 +178,6 @@ void video_state_put_colour(uint32_t number, uint16_t data, uint16_t mask);
 uint16_t video_state_colour(uint32_t number);
 void video_state_put_list(uint32_t index, uint16_t data, uint16_t mask);
 void video_state_put_mixer(uint32_t number, uint16_t value);
-/* a word written into the tile memory where the settings are (video_board.c: by the chip's layout) */
-void video_board_setting(uint32_t index, uint16_t word);
 /* the settings a word of flags stands for */
 void video_state_set_mode(uint16_t flags, bool on);
 void video_state_set_planes(uint16_t planes, bool hidden);

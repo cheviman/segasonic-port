@@ -33,168 +33,70 @@
 # Pokes 204FDE 18: player 1's vitality, every 120 frames.
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 03
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
 3500  press start1
-3600  poke 20B100 00
-3600  poke 20B101 01
-3600  poke 20B102 34
-3600  poke 20B103 00
-3600  poke 20B104 05
-3600  poke 20B105 00
-3600  poke 20B106 F2
-3600  poke 20B107 11
-3600  poke 20B108 A0
-3600  poke 20B109 08
-3600  poke 20B10A 7F
-3600  poke 20B10B 7F
-3600  poke 20B10C FF
-3600  poke 20B10D FF
-3600  poke 20B200 00
-3600  poke 20B201 01
-3600  poke 20B202 00
-3600  poke 20B203 00
-3600  poke 20B204 F2
-3600  poke 20B205 11
-3600  poke 20B206 A0
-3600  poke 20B207 08
-3600  poke 20B208 38
-3600  poke 20B209 04
-3600  poke 20B20A 7C
-3600  poke 20B20B 01
-3600  poke 20B20C FF
-3600  poke 20B20D 00
-3600  poke 20B20E FF
-3600  poke 20B20F FF
-3600  poke 20B000 00
-3600  poke 20B001 00
-3600  poke 20B002 C9
-3600  poke 20B003 15
-3600  poke 20B004 B4
-3600  poke 20B005 FC
-3600  poke 20B006 38
-3600  poke 20B007 04
-3600  poke 20B008 05
-3600  poke 20B009 00
-3600  poke 20B00A 00
-3600  poke 20B00B 00
-3600  poke 20B00C 30
-3600  poke 20B00D 00
-3600  poke 20B00E 00
-3600  poke 20B00F 00
-3600  poke 20B010 C9
-3600  poke 20B011 15
-3600  poke 20B012 F4
-3600  poke 20B013 FC
-3600  poke 20B014 38
-3600  poke 20B015 04
-3600  poke 20B016 23
-3600  poke 20B017 00
-3600  poke 20B018 00
-3600  poke 20B019 01
-3600  poke 20B01A 07
-3600  poke 20B01B 08
-3600  poke 20B01C 00
-3600  poke 20B01D 00
-3600  poke 20B01E 39
-3600  poke 20B01F 13
-3600  poke 20B020 84
-3600  poke 20B021 FC
-3600  poke 20B022 38
-3600  poke 20B023 04
-3600  poke 20B024 13
-3600  poke 20B025 00
-3600  poke 20B026 01
-3600  poke 20B027 00
-3600  poke 20B028 00
-3600  poke 20B029 00
-3600  poke 20B02A 00
-3600  poke 20B02B 00
-3600  poke 20B02C 69
-3600  poke 20B02D 12
-3600  poke 20B02E E4
-3600  poke 20B02F FC
-3600  poke 20B030 38
-3600  poke 20B031 04
-3600  poke 20B032 01
-3600  poke 20B033 00
-3600  poke 20B034 02
-3600  poke 20B035 00
-3600  poke 20B036 01
-3600  poke 20B037 02
-3600  poke 20B038 00
-3600  poke 20B039 00
-3600  poke 20B03A 09
-3600  poke 20B03B 13
-3600  poke 20B03C 04
-3600  poke 20B03D FD
-3600  poke 20B03E 38
-3600  poke 20B03F 04
-3600  poke 20B040 22
-3600  poke 20B041 00
-3600  poke 20B042 00
-3600  poke 20B043 00
-3600  poke 20B044 00
-3600  poke 20B045 00
-3600  poke 20B046 00
-3600  poke 20B047 00
-3600  poke 20B048 F9
-3600  poke 20B049 12
-3600  poke 20B04A B4
-3600  poke 20B04B FC
-3600  poke 20B04C 38
-3600  poke 20B04D 04
-3600  poke 20B04E 00
-3600  poke 20B04F 00
-3600  poke 20B050 00
-3600  poke 20B051 00
-3600  poke 20B052 00
-3600  poke 20B053 0C
-3600  poke 20B054 FF
-3600  poke 20B055 FF
-3601  poke 20F084 00
-3601  poke 20F085 B1
-3601  poke 20F086 20
-3601  poke 20F087 00
-3601  poke 20F0B2 00
-3601  poke 20F0B3 B2
-3601  poke 20F0B4 20
-3601  poke 20F0B5 00
-3601  poke 208000 00
-3601  poke 208001 B0
-3601  poke 208002 20
-3601  poke 208003 00
-3604  poke 20F084 3A
-3604  poke 20F085 F3
-3604  poke 20F086 01
-3604  poke 20F087 00
-3606  poke 20F0B2 2A
-3606  poke 20F0B3 05
-3606  poke 20F0B4 09
-3606  poke 20F0B5 00
-3609  poke 208076 00
-3612  poke 208000 D2
-3612  poke 208001 01
-3612  poke 208002 10
-3612  poke 208003 00
-3620  poke 204FDE 18
-3650  poke 203E60 04
+3600  made B002 15C9
++0    made B004 FCB4
++0    made B006 0438
++0    made B008 0005
++0    made B00C 0030
++0    made B010 15C9
++0    made B012 FCF4
++0    made B014 0438
++0    made B016 0023
++0    made B018 0100
++0    made B01A 0807
++0    made B01E 1339
++0    made B020 FC84
++0    made B022 0438
++0    made B024 0013
++0    made B026 0001
++0    made B02C 1269
++0    made B02E FCE4
++0    made B030 0438
++0    made B032 0001
++0    made B034 0002
++0    made B036 0201
++0    made B03A 1309
++0    made B03C FD04
++0    made B03E 0438
++0    made B040 0022
++0    made B048 12F9
++0    made B04A FCB4
++0    made B04C 0438
++0    made B052 0C00
++0    made B054 FFFF
++0    made B100 0100
++0    made B102 0034
++0    made B104 0005
++0    made B106 11F2
++0    made B108 08A0
++0    made B10A 7F
++0    made B10B 7F
++0    made B10C FFFF
++0    made B200 0100
++0    made B204 11F2
++0    made B206 08A0
++0    made B208 0438
++0    made B20A 017C
++0    made B20C FF
++0    made B20E FFFF
+3601  set type_spawn_cursor = made_up+0xB000
++0    set ring_spawn_cursor = made_up+0xB100
++0    set wall_spawn_cursor = made_up+0xB200
+3604  set ring_spawn_cursor = stage_03_ring_rows+0xC
+3606  set wall_spawn_cursor = wall_spawns+0x188
+3609  set electric_fence_state = 0x0
+3612  set type_spawn_cursor = stage_03_type_spawns+0xE
+3620  set objects[127].health = 0x18
+3650  set objects[99].turtle.stroke_step = 4
 3700  roll 1 -12 -12
 3700  press button1
 3730  press button1
-3740  poke 204FDE 18
-3860  poke 204FDE 18
-3980  poke 204FDE 18
-4100  poke 204FDE 18
-4220  poke 204FDE 18
-4300  poke 20E44B 04
-4300  poke 20E44B 04
-4301  poke 20E44B 07
-4301  poke 20E44B 07
-4302  poke 20E44B 05
-4302  poke 20E44B 05
-4304  poke 20E44B 06
-4304  poke 20E44B 06
-4340  poke 204FDE 18
+3860  set objects[127].health = 0x18
+4220  set objects[127].health = 0x18
+4300  set scroll_mode = 0x4
+4301  set scroll_mode = 0x7
+4302  set scroll_mode = 0x5
+4304  set scroll_mode = 0x6
 4400  end

@@ -28,7 +28,7 @@ STEP = re.compile(r"\bvideo_(?:\w+_(?:right|left|down|up|down_wide|move|next|nex
                   r"cells_from|colours_from)\((&?)(\w+)")
 WRITE = re.compile(r"^(\(?\*?[A-Za-z_]\w*\)?(?:(?:->|\.)\w+|\[[^\]]*\])*)\s*(?:(?:[-+*/|&^]|<<|>>)?=(?!=)|\+\+|--)")
 VIDEO_VALUE = re.compile(r"\bVIDEO_\w+|\bvideo_\w+|\bTEXT_CELL\b|\bPALETTE_RAM\b|\bSPRITE_RAM\b|\bSPRITE_CONTROL\b|"
-                         r"\bMIXER_REGISTERS\b|\bmixer_\w+\b|\bio_\w+|\b0x(?:3[01]|40|50|60|61)[0-9A-F]{4}u|\b0xD80000u")
+                         r"\bMIXER_REGISTERS\b|\bbitmap_address\b|\bmixer_\w+\b|\bio_\w+|\b0x(?:3[01]|40|50|60|61)[0-9A-F]{4}u|\b0xD80000u")
 DECLARATION = re.compile(r"(?:const )?(?:struct \w+ |u?int\d+_t |bool |video_\w+_place )\**\w+")
 
 
@@ -122,7 +122,9 @@ def removed_statements(function, before, after):
             for statement in old[first:last]:
                 spots[statement].append((new[start:end], start))
     # the variables that hold places of the video: put there from one, or handed to the layer's calls
-    places = {"sprite_entry", "video_base", "mixer_register", "register_cursor"}
+    places = {"sprite_entry", "video_base", "mixer_register", "register_cursor", "bitmap_base",
+              "pixel_address", "bottom_address", "right_address", "start_y", "done_bits", "done_address",
+              "chain_done_address"}
     places |= {name for statement in new for name in re.findall(r"\bvideo_\w+\(&?\*?(\w+)", statement)}
     for _ in range(3):
         for statement in old:

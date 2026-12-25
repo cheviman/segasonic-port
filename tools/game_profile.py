@@ -15,6 +15,7 @@ settings for the V60 program, which it puts in the core's modules when it is imp
 shares and what they hold, the game's variables (from R25, 0x208000), the object handler's slots, and the
 sound board's chip for the Z80 program (its RF5C68).
 """
+import re
 import sys
 from pathlib import Path
 
@@ -61,17 +62,86 @@ memory.OBJECT_TYPES = True
 # the registers that carry objects, handed back as they were where none is made
 memory.OBJECT_LEFTOVERS = (3, 11)
 memory.OBJECT_ALLOCATORS = frozenset(("allocate_object_or_start_list",))
-# coins, credits and bookkeeping stay as they are: system/coins.c, the frame's start by credits and the test mode's
+# coins, credits and bookkeeping stay as they are: arcade/coins.c, the frame's start by credits and the test mode's
 # coin and bookkeeping screens
 memory.OBJECT_UNTYPED = frozenset("""
     apply_settings update_coins pulse_coin_counter add_service_credit add_coin save_credits copy_credit_counts
     draw_attract_credits erase_attract_credits blink_start_prompt erase_start_prompt draw_credit_count
     draw_credit_count_now build_fraction_glyph erase_credit_count add_to_credit_pool take_from_credit_pool
-    run_frame run_frame_check_p2_start run_frame_start_game
+    game_frame run_frame_check_p2_start run_frame_start_game
     test_coin_assignments test_coin_assignments_draw_main_page test_coin_assignments_spare_return apply_coin_setting
     draw_coin_setting_number test_coin_assignments_manual_page test_coin_assignments_spare_return_2 clamp_coin_setting
     draw_coin_credit_table draw_coin_credit_cell test_bookkeeping
 """.split())
+# the results nothing reads out of the C (result_params.py). Coins, credits and bookkeeping keep their text and
+# the signatures of what they call; the frame's start by credits (run_frame*) is not frozen: it calls coins.c, whose
+# functions are, and the game's modes
+memory.OBJECT_STRICT = True
+memory.RESULT_PARAMS = True
+# (read in engine/objects.c: each returns before the write where the count is 0)
+# (build_ending_scene's register holds the video destination its scripts left: no object to go on with)
+memory.ALLOCATION_FORMS = False    # (cut half way: the allocations are written by hand over the finished C)
+memory.ALLOCATION_LEAVE = r"coin|credit|bookkeeping"
+memory.ALLOCATION_SPARE = frozenset({("build_ending_scene", "scene_actor")})
+# registers that hold a list or a template's address and then what an allocator hands back: the address goes where it
+# is kept, not through the object's variable (with no object to go on with, what is written there is dropped, as the
+# original's writes to the program ROM are)
+memory.ALLOCATION_BEFORE = (
+    ("tornado_start",
+     "\tobject = tornado_record->whirlwind_list_offset + tornado_whirlwind_lists_ADDRESS;\n"
+     "\tset_halves32(&current_object->part_list, object);\n",
+     "\tset_halves32(&current_object->part_list, tornado_record->whirlwind_list_offset + tornado_whirlwind_lists_ADDRESS);\n"),
+    ("spawn_object_groups_build_group",
+     "\t\t\tobject = GROUP_SPAWN_RECORD(record - 0x14u)->member_template + stage_object_records_ADDRESS;\n"
+     "\t\t\tgame->group_record = object;\n",
+     "\t\t\tgame->group_record = GROUP_SPAWN_RECORD(record - 0x14u)->member_template + stage_object_records_ADDRESS;\n"))
+# game mode 0x12's register holds a player where its loop left it, and the sign after: the sign's own variable
+memory.ALLOCATION_TEXTS = (
+    ("game_mode_event_12",
+     "\t{\n\t\tstruct object *result_object = (void *)object;\n"
+     "\t\tspawn_sign_results(x, y, kind, (uint16_t)count, &pressed, &result_object);\n"
+     "\t\tobject = (void *)result_object;\n\t}\n"
+     "\tgame->event_12_fast_scroll = 0u;\n\tgame->scroll_mode = 7u;\n\tgame->game_mode = 3u;\n"
+     "\trun_game_mode((uint16_t)pressed, position, done_count, x, address_of(object), p_speed_value, count);\n",
+     "\t{\n\t\t/* (with none free the register keeps the player the loop left) */\n\t\tstruct object *sign = NULL;\n\n"
+     "\t\tspawn_sign_results(x, y, kind, (uint16_t)count, &pressed, &sign);\n"
+     "\t\tgame->event_12_fast_scroll = 0u;\n\t\tgame->scroll_mode = 7u;\n\t\tgame->game_mode = 3u;\n"
+     "\t\trun_game_mode((uint16_t)pressed, position, done_count, x,\n"
+     "\t\t              sign != NULL ? address_of(sign) : address_of(object), p_speed_value, count);\n\t}\n"),
+    ("check_platforms_results", "\tobject = 0x20F01Eu;\n", "\tobject = rider_list_head_ADDRESS;\n"),
+    # places of the current player and of player 1 worked out as numbers: the players themselves
+    ("player_hud_init", "PLAYER(player - 0x142u)", "current_player"),
+    ("player_hud_init", "PLAYER(player - 0x172u)", "current_player"),
+    ("player_hud_init", "PLAYER(player - 0x1A2u)", "current_player"),
+    ("update_scroll_results", "uint32_t end_script = 0;", "struct player *first_player = NULL;"),
+    ("update_scroll_results", "end_script = PLAYER_BLOCK(1);", "first_player = &game->players[0];"),
+    ("update_scroll_results", "PLAYER(end_script)", "first_player"),
+    # an allocation that took the spare object hands a number its address, 0: the two that clear an object read it
+    # with OBJECT() (a throwaway copy, where the original's writes to the program ROM go), not as NULL
+    ("init_object", "init_object_fields(pointer_if_any(object), mode)", "init_object_fields(OBJECT(object), mode)"),
+    ("init_object_2", "init_object_fields(pointer_if_any(object), mode)", "init_object_fields(OBJECT(object), mode)"))
+memory.ALLOCATION_DEFINES = (
+    "/* the head of the riders' list seen as an object: the field of it that links the list is game->rider_list */",
+    "#define rider_list_head_ADDRESS 0x20F01Eu")
+
+memory.RESULT_ALLOCATORS = {"allocate_object": (0, 1), "allocate_object_outside_loop": (0, 1),
+                            "take_free_object": (0, 1), "allocate_object_2": (0, 2)}
+memory.RESULT_FROZEN = (memory.OBJECT_UNTYPED - {"game_frame", "run_frame_check_p2_start", "run_frame_start_game"}) \
+    | {"update_bookkeeping_checksum", "load_bookkeeping", "reset_bookkeeping", "compute_bookkeeping_crc",
+       "queue_coin_sound"}
+# values that come in which reach nothing a function does, but for going back in the same parameter (facts of the
+# program, each checked in the C):
+memory.RESULT_UNREAD = frozenset((
+    # draw_queued_strings starts each string with string_started 0, and its first character drawn sets size, width
+    # and the record's height before any use: what the three come in with is used by no character
+    ("draw_queued_strings", "p_height"), ("draw_queued_strings", "size"), ("draw_queued_strings", "width"),
+    # build_sprite_list sets the height's low half from the frame's record before each use of it, in every sprite
+    # kind that draws, and the sprite's height field is 16 bits wide: what comes in only goes back (the high half
+    # always, and reaches the test mode's colours through the frame's scale)
+    ("build_sprite_list", "p_height"),
+    # queue_string_record passes mode 0, and queue_string then takes its text from the record before using it
+    ("queue_string_record", "p_text"),
+))
 # with no tornado cactus_update measures the distance to the data at address 0 of the program, read as an object
 # (its projected_x and projected_y_int)
 memory.EMPTY_LINKS = {("cactus_update", "distance_to_object"): ".projected_x = -29984, .projected_y_int = -1887"}
@@ -81,15 +151,26 @@ memory.CONVERTED_CALL_RESULTS = frozenset((
     "spawn_object_with_pieces", "spawn_objects", "add_pieces_to_current_object", "spawn_sign", "place_sign",
     "spawn_eggman_booth", "find_floor"))
 memory.NOTES = {
-    "variables": ["/* the game's variables in work RAM (the original code reaches them from R25, which holds",
+    "variables": ["/* the game's variables in work RAM (the original code reaches them from a base it keeps at",
                   "   GAME_VARIABLES; some code adds offsets it reads from tables) */"],
     "scoped": ["/* work RAM as one family of functions uses it (their scratch variables) */"],
     "tables": ["/* data in the program ROM the code reads */"],
-    "hardware": ["/* the board's registers (read and written through the bus) */"],
+    "hardware": ["/* the board's memory and chips, read and written where they are */"],
 }
-signatures.CONTEXT = (14, 18, 20, 21, 22, 23, 24, 26, 32)
+signatures.CONTEXT = (14, 18, 20, 22, 23, 24, 32)
+# R21 is the free objects' stack's address wherever the code reads it (but compute_eeprom_crc, which counts its
+# bytes in it), and R26 a fill word whose high half stays 0: neither is a global of the C
+memory.REGISTER_ADDRESSES = {21: (0x20E900, {"compute_eeprom_crc": 17})}
+memory.REGISTER_ZERO_HIGH = frozenset((26,))
+memory.REGISTER_NAMES = {26: "fill_value"}
+# two functions count in R18 (current_player) a number of their own: a local, put in the register on the way out
+memory.CONTEXT_WALKS = {"crawler_init": (18, 27), "build_ranking_display": (18, 27)}
 signatures.INITIAL = {32: 0x20FF00}
 signatures.SCRATCH_CONTEXT = {14: 0x0000FFFF}
+# R14 is global only for the value one piece of code leaves to another (symbols.txt: carried_depth): what a function
+# works out and reads itself is a local, and a value a call takes or hands back goes in C
+memory.SCRATCH_OWN_WEBS = True
+memory.SCRATCH_THROUGH_PARAMS = True
 # R14 is a parameter and a result in the functions that are no global users of it (core 6180863). Where a user of
 # the global jumps to one of them (draw_mine_with_bubbles, a "br" at 013D5E), what it hands back goes to the global:
 # the next object's handler reads it there (mine_splash_animate queues its spray at r14 + 2)
@@ -120,7 +201,9 @@ memory.HOST = "world"
 memory.HOST_VARIABLES = frozenset(("vblank_hook", "vblank_start_hook"))
 memory.CODE_FIELDS = frozenset(("object.handler", "object.next_handler", "vblank_hook", "vblank_start_hook"))
 memory.CODE_TABLES = True
-MEASURES_APART = {"projection.c": "the code's addresses, for the runtime and the frame's comparison: not the game's C"}
+MEASURES_APART = {
+    "arcade/": "the board's own logic, kept as the original and not translated, as in OutRunners: coins and credits, the RAM tests, the test mode",
+}
 # a code field compared with a function, and return addresses the program keeps (next_handler of what
 # spawn_objects and spawn_object_with_pieces make), are numbers too
 memory.CODE_COMPARES = True
@@ -146,12 +229,18 @@ memory.UNREAD_ADDRESSES = False
 memory.DATA_LAYOUT = True
 memory.TABLES_BY_NAME = True
 
-# ---- the video layer ----
+# ---- the video layer (build/p100/video, video2) ----
 # the board's video and I/O registers the game writes or reads by name, printed as the calls of video/layer.h and
 # game/platform.h (tools/video_layer_rules.py; runtime/src/video_layer.c writes the board)
 import video_layer_rules  # noqa: E402
+import register_rules  # noqa: E402
 
-memory.SOURCE_REWRITE = video_layer_rules
+import machine_rules  # noqa: E402  (what is left of the machine, as platform calls; runs the video's first)
+memory.SOURCE_REWRITE = machine_rules
+memory.CODE_STATE = True    # (no address of the program in a handler of the state)
+# a member of its own for each handler where the state is laid out natural, and the timed spawns' setter
+memory.CODE_STATE_APART = True
+memory.CODE_STATE_OFFSET_SETTERS = frozenset(("object.handler",))
 # the places of the video as types of their own, over all the functions at once
 import video_types  # noqa: E402
 
@@ -267,12 +356,46 @@ memory.STATE_HOST_BLOCKS = (("object", 0x5000, 0x30, 255),)
 # the memory with places as named state (tools/core named_state.py): pool 2's blocks as an array of records, the
 # depth buckets as the array of heads they are, the links between objects through one typed pair
 memory.STATE_PIECE_ARRAYS = (("pool_2", "object_piece", "object", 0x5000, 0x30, 255),)
+# (static sprite blocks outside the pools, their addresses from a table: an entry of the ranking is an object and its
+# four parts, a joining player's chooser an object and one)
+memory.STATE_BLOCK_ARRAYS = (
+    ("ranking_entries", "ranking_entry_block", (("entry", "object", 1), ("pieces", "object_piece", 4)),
+     0xDB00, 0x160, 3),
+    ("join_choosers", "join_chooser_block", (("chooser", "object", 1), ("pieces", "object_piece", 1)),
+     0xCE7A, 0xD0, 3),
+)
+memory.STATE_ADDRESS_BLOCKS = {
+    0x9102: (0x2FE, "the map's stage badges, queued as sprites: names below +30 of each"),
+    0x9FC0: (0x30, "the banner's and the demo prompt's sprite, its fields the state's banner_sprite_ names"),
+    0x9450: (0, "bridge_0_sag, passed in current_player as an address"),
+    0x9550: (0, "bridge_1_sag, passed in current_player as an address"),
+    0x9600: (0, "the wall editor's count, the address its arrows are counted from"),
+    0xE590: (0, "player_status, put in a player_object nothing reads before it is set again"),
+    0xF60A: (0, "eeprom_write_count, the address compute_eeprom_crc reads bytes from"),
+    0xB500: (0, "bitmap_draw_buffer, walked by address"),
+    0xF64A: (0, "into the EEPROM's block, read by address"),
+}
 memory.STATE_HEAD_ARRAYS = (("sprite_buckets", "sprite_buckets_ADDRESS"),)
 memory.OBJECT_LINK_PAIR = True
+memory.LINK_TESTS = True
+memory.STATE_NATURAL_LAYOUT = True
+# the lists whose links are pointers, linked by platform_list_next and by hit_list_next (the objects in them are of
+# pool 1)
+memory.STATE_LINK_POINTERS = {"game": ("rider_list", "platform_list", "wall_list", "hitter_list", "touchable_list",
+                                       "zone_list"),
+                              "object": ("platform_list_next", "hit_list_next",
+                                         ("next_listed_geyser", "const struct listed_geyser *", 4, 0))}
+memory.STATE_LINK_NUMBERS = {"FUNCTION_ring_tally_percent_update": "ring_tally_percent_view.percent"}
+# face_movement_direction writes facing before it reads it; drop_rings' random_value is read only after the loop wrote it
+memory.DEAD_ARGUMENTS = {"face_movement_direction": "facing", "drop_rings": "random_value"}
+memory.STATE_SAME_LAYOUT = ("object", "player")
+# (sprite part lists are copied into pool objects, from their start or from +40 (sand_streams_update's, to +72), and
+# walked by address: the object's bytes below +72 stay as on the board)
+memory.STATE_NATURAL_HOLDS = {"object": ((0x0, 0x72),), "player": ((0x0, 0x72),)}
 _STACK_2_LOOP = """	block = 0x205000u;
 	pool_blocks_left = 0xFFu;
 	game->free_object_stack_2[0] = 0xFF;
-	stack_slot = 0x20EA12u;
+	stack_slot = free_object_stack_2_ADDRESS + 0x2u;
 	do
 	{
 		mem_write16(stack_slot, block);
@@ -283,6 +406,7 @@ _STACK_2_LOOP = """	block = 0x205000u;
 	*p_block = block;
 	*p_stack_slot = stack_slot;"""
 memory.STATE_REWRITES = {
+    "convert_64_to_bcd": register_rules.BCD_REWRITES,
     "reset_object_pool_2": (
         ("uint32_t block = 0, pool_blocks_left = 0, stack_slot = 0;", "uint32_t piece = 0;"),
         (_STACK_2_LOOP, """	game->free_object_stack_2[0] = 0xFF;
@@ -358,6 +482,17 @@ memory.STATE_REWRITES = {
          """for (link = game->rider_list; (int16_t)link >= 0; link = rider->platform_list_next)
 	{
 		rider = object_from_link(link);"""),),
+    # the static blocks' parts by name
+    "start_ranking_entry": (
+        ("next_block = LINKED(address_of(block), (uint16_t)(address_of(block) + 0xA0u));",
+         "next_block = address_of(&game->ranking_entries[player].pieces[0]);"),
+        ("""piece = pointer_to(next_block);
+		next_block = (next_block & ~0xFFFFu) | (uint16_t)(next_block + 0x30u);""",
+         """piece = (struct object *)&game->ranking_entries[player].pieces[4u - pieces_left];
+		next_block = address_of(&game->ranking_entries[player].pieces[5u - pieces_left]);"""),),
+    "start_join_character_chooser": (
+        ("object_set_child(block, block);\n\tblock->child += 0xA0u;",
+         "object_set_child(block, (const struct object *)&game->join_choosers[player].pieces);"),),
     # the players by index: the original counts on from a block before the first one
     "update_grey_screen": (
         ("\tplayer_block = pointer_to(0x208200u);\n", ""),
@@ -379,23 +514,22 @@ memory.STATE_OVERLAYS = _overlays(
      [("link", offset, "object") + tuple(name for name in _QUEUED if name not in ("sprite_height", "sprite_width"))
       for offset in (0x8502, 0x8702, 0x8902)]),
     # pointers to a structure of the state, made from a constant
-    (("0x20F01Eu",), [("link", 0xF01E, "object", "platform_list_next")]),
+    (("0x20F01Eu",), "an address only, kept for its page"),
     (("0x209102u",), [(0x9102, 1, 0)]),
     (("0x209FC0u",), _queued(0x9FC0)),
     (("0x20F64Au",), [(0xF64A, 1, 0)]),
     (("wall_editor_arrow_count_ADDRESS",), [(0x9600, 1, 0)]),
-    (("0x200000u | mem_read16(free_objects + free_count * 2u)",
-      "0x200000u | mem_read16(free_objects + mem_read16(free_objects) * 2u)", "0x200000u",
+    (("0x200000u | (uint16_t)game->free_object_stack[free_count]",
+      "0x200000u | (uint16_t)game->free_object_stack[(uint16_t)game->free_object_stack[0]]", "0x200000u",
       "GAME_VARIABLES + player_block_offsets[player_index]",
       "GAME_VARIABLES + vine_scroll_stop_player_blocks[player_index]",
       "GAME_VARIABLES + treadmill_player_blocks[player_index]"), "a structure's own start"),
-    (("GAME_VARIABLES", "0x20FE00u"), "the whole of the variables cleared; the V60's stacks"),
+    (("GAME_VARIABLES",), "the whole of the variables cleared"),
     # accesses by address
     (("GAME_VARIABLES + distance_to_player_offsets[player_index]",), _words(0x8022, 3)),
     (("GAME_VARIABLES + direction_to_player_offsets[player_index]",), _words(0x801C, 3)),
     (("GAME_VARIABLES + chooser_trackball_offsets[kind]",), [(0xF062, 3, 4, 2)]),
     (("GAME_VARIABLES + pending_offset",), _COINS),
-    (("0x20B600u",), _SCRATCH),
     (("bitmap_draw_buffer_ADDRESS", "address_of(last_object)", "address_of(last_object) - 0x2u",
       "address_of(last_object) - 0x4u", "address_of(last_object) - 0x8u", "address_of(last_object) - 0xAu",
       "address_of(last_object) - 0xEu", "address_of(last_object) - 0x10u", "address_of(last_object) - 0x14u",
@@ -404,8 +538,6 @@ memory.STATE_OVERLAYS = _overlays(
       "address_of(object_cursor) - 0xAu", "address_of(object_cursor) - 0xEu",
       "address_of(object_cursor) - 0x10u", "address_of(object_cursor) - 0x14u",
       "address_of(object_cursor) - 0x16u"), _SCRATCH),
-    (("0x20E902u",), _words(0xE900, 0x80)),
-    (("0x20EA12u",), _words(0xEA10, 0x1B8)),
     (("0x209090u", "0x2090A0u"), "the address kept in palette_cycle_set"),
     (("bridge_0_load_ADDRESS",), [(0x9400, 0x50, 1, 1)]),
     (("bridge_1_load_ADDRESS",), [(0x9500, 0x50, 1, 1)]),
@@ -451,12 +583,10 @@ memory.STATE_OVERLAYS = _overlays(
     (("nbg0_scroll_x_ADDRESS",), _words(0xF280, 0x20)),
     (("video_registers_latched_ADDRESS",), _words(0xF2C2, 0x20)),
     (("vram_script_dictionary_ADDRESS",), _words(0xF300) + _words(0xF304, 0x7E)),
-    (("frames_to_wait_ADDRESS",), _bytes(0xF000)),
     (("p1_coins_ADDRESS", "p2_coins_ADDRESS", "p3_coins_ADDRESS", "coin_counter_1_on_ADDRESS",
       "coin_counter_2_on_ADDRESS"), _COINS),
     (("escape_tens_digit_ADDRESS",), _words(0xE65A, 2)),
-    (("free_object_stack_ADDRESS",), _words(0xE900, 0x80)),
-    (("free_object_stack_2_ADDRESS",), _words(0xEA10, 0x1B8)),
+    (("free_object_stack_2_ADDRESS",), _words(0xEA10, 0x100)),
     (("group_leader_0_held_ADDRESS",), _bytes(0xE652)),
     (("group_leaders_1_3_held_ADDRESS",), _bytes(0xE654)),
     (("wall_editor_side_text_ADDRESS",), _bytes(0xDA43, 0xC)),
@@ -475,9 +605,90 @@ memory.STATE_OVERLAYS = _overlays(
 # ---- end of the byte order ----
 # the cursors over the program's data as const pointers (coins and credits left as they are)
 memory.DATA_CURSORS = True
+import sig_rules  # noqa: E402
+memory.SIGNATURE_RULES = sig_rules
+import carried_rules  # noqa: E402  (after the signatures: the frame's values as variables, then the numbered names)
+import numbered_rules  # noqa: E402
+memory.AFTER_SIGNATURES = (carried_rules.run, numbered_rules.apply)
+# (carried_rules takes the modes' scale as the pointer result_params leaves)
+memory.POINTER_RESULTS = (r"run_game_mode|game_mode_\w+|event_12_stage_frame|attract_\w+|run_system_mode_frame"
+                          r"|game_frame|run_frame_\w+")
 memory.DATA_CURSORS_KEPT = frozenset({"coins", "coins.c"})
+# the text, script and list cursors: many callers hand a register that also carries numbers, so a place put in it
+# and handed at once goes through a cursor of its own
+memory.DATA_CURSOR_SITES = True
+memory.DATA_CURSOR_PLACES = (
+    (None, r"\w*_texts\w*\[.*\]"), (None, r"text_entry\[0\]"),    # (tables of the texts' addresses)
+    (None, r"TILE_SET_VRAM_SCRIPTS\(\w+\)\[\d+\]"),
+    ("attract_title", r"0x644u"),
+    ("queue_string_giving_scale", r"x"))    # (mode 0: x is the record)    # (a text in the program's data with no name)
+# (move_input_test_cursors hands its text on as the sizes of what it draws)
+# (the end of Sonic's walking and running animation sets, 2 bytes before the jump sets: no label of its own)
+memory.ROM_PLACES = {0x11230C: ("sonic_attack_jump_animations", -2)}
+# (a result only: nothing reads what comes in, so a leftover number there is never made a pointer)
+memory.DATA_CURSOR_OUTPUTS = frozenset((name, "p_text") for name in ("queue_string_record", "queue_string_record_giving_palette"))
+memory.ROM_RECORD_TABLES = frozenset({"floor_types", "spiked_roller_events"})    # (floor_attribute, event_offset: u16)
+memory.DATA_CURSOR_NUMBERS = frozenset({("move_input_test_cursors", "text"), ("erase_text", "text")})
+# (their variable is also tested or returned as a number)
+memory.DATA_CURSOR_BOUNDS = frozenset({"erase_text", "load_tile_set", "erase_vram_script", "erase_vram_script_bytes"})
+# the arrays of the state the C walks by address, as pointers to their elements, at their own width
+memory.STATE_CURSORS = {
+    "group_slots": ("uint16_t", "game->group_slots"),
+    "nearby_floor_blocks": ("uint16_t", "game->nearby_floor_blocks"),
+    "free_object_stack": ("uint16_t", "(uint16_t *)game->free_object_stack"),    # (int16_t: its halfwords written)
+    # (player_status, player_2_status, player_3_status: three members in a row, walked from the first)
+    "player_status": ("uint8_t", "(uint8_t *)game + offsetof(struct game, player_status)"),
+    "players_finished": ("uint8_t", "game->players_finished"),
+    "group_leader_0_held": ("uint8_t", "&game->group_leader_0_held"),
+    "group_leaders_1_3_held": ("uint8_t", "&game->group_leaders_1_3_held"),
+    "bridge_0_plank_count": ("uint16_t", "&game->bridge_0_plank_count"),
+    "bridge_1_plank_count": ("uint16_t", "&game->bridge_1_plank_count"),
+    "bridge_0_last_plank": ("uint16_t", "&game->bridge_0_last_plank"),
+    "bridge_1_last_plank": ("uint16_t", "&game->bridge_1_last_plank"),
+    "trackball_step_sums": ("uint16_t", "game->trackball_step_sums"),
+    "bridge_0_sag": ("uint16_t", "(uint16_t *)&game->bridge_0_sag"),
+    "bridge_1_sag": ("uint16_t", "(uint16_t *)&game->bridge_1_sag"),
+    "escape_tens_digit": ("uint16_t", "(uint16_t *)&game->escape_tens_digit"),    # (then escape_units_digit)
+    "sound_queue": ("uint8_t", "game->sound_queue"),
+}
+memory.STATE_OBJECTS = {
+    name: ("struct palette_cycle", f"(struct palette_cycle *)&game->{name}")
+    for name in ("palette_cycle_0", "palette_cycle_1")
+}
+memory.STATE_RECORDS = {
+    "centipede_path": ("struct centipede_path_point", 4, "&game->centipede_path"),
+    "string_queue": ("struct queued_string", 0xC, "&game->string_queue"),
+}
+# (no STATE_COPIES: a block over several members is copied value by value at its address, never by memcpy: the
+# natural layout pads and orders each side's members its own way)
+import number_places  # noqa: E402
+import typed_places  # noqa: E402
+
+memory.TYPED_REWRITES = typed_places.rewrites() + number_places.rewrites()
+memory.LAST_GONE = typed_places.GONE
+memory.RECORD_POINTER_CASTS = True
+memory.ROM_POINTED = True
+# (the FD1149 protection watches the write of cleared_stages (20E5C4) and picks the stage: runtime's machine.c,
+# level_load_protection)
+memory.STATE_WRITERS = {"cleared_stages": ("set_cleared_stages", "game->cleared_stages", """\
+/* Sets cleared_stages and, by it, the stage to play (stage_order); no stage set-up is done yet */
+static void set_cleared_stages(uint16_t count)
+{
+	game->cleared_stages = count;
+	game->stage = read_unaligned16((const uint8_t *)stage_order_data + count * 2u);    /* (at an odd address) */
+	game->stage_init_flags = 0u;
+}
+
+""")}
+memory.STATE_PLACES = {
+    "bridge_0_sag": "&game->bridge_0_sag", "bridge_1_sag": "&game->bridge_1_sag", "ranking": "&game->ranking",
+    "vblank_copies": "&game->vblank_copies", "bitmap_draw_buffer": "&game->bitmap_draw_buffer",
+    "wall_editor_arrow_count": "&game->wall_editor_arrow_count", "eeprom_write_count": "&game->eeprom_write_count",
+    "trackball_1_x": "&game->trackball_1_x", "player_status": "&game->player_status",
+}
+memory.STATE_PLACES_MOVED = frozenset({"trackball_1_x"})
 # ======== links: the places of the data the state's fields hold (22-12-2026) ========
-# each field's bytes keep the original's address, as the code fields'; the C
+# (the census: build/p100/rom_fields.txt) each field's bytes keep the original's address, as the code fields'; the C
 # takes and gives typed pointers through generated pairs in game.h (tools/core field_accessors.py)
 # (the walks over the data keep their typed pointers in every way of writing a function)
 memory.WALK_NOTES_COPIED = True
@@ -489,6 +700,14 @@ memory.ROM_ACCESSORS_KEPT = ("test_coin_assignments", "test_coin_assignments_dra
                              "test_coin_assignments_manual_page", "test_bookkeeping")
 memory.ROM_ACCESSORS = {
     "object.animation": "struct frame_animation",
+    "object.animate_sign.palette_list": "void",
+    "object.screen_sign.palette_list": "void",
+    "object.fire_vent.palette_list": "void",
+    "object.eggman_speech.script": "void",
+    "object.geyser_front.next_listed_geyser": "void",
+    "player.hud_gauge_anim": "void",
+    "player.hud_ring_effect_anim": "void",
+    "palette_cycle.frames": "void",
     "object.player_view.palette_list": "struct player_palette_list",
     "game.section_end_list": "uint16_t",
     "object.speed_x": "void",
@@ -716,9 +935,21 @@ uint16_t voice_code(const void *member)
 SOUND_IGNORES = frozenset("""
     memory.CODE_ACCESSORS memory.CODE_COMPARES memory.CODE_FIELDS memory.CODE_OFFSET_FUNCTIONS
     memory.CODE_RETURNS memory.CODE_TABLES memory.CONVERTED_CALL_RESULTS memory.DATA_CURSORS
-    memory.DATA_CURSORS_KEPT memory.DATA_LAYOUT memory.EMPTY_LINKS memory.HOST memory.HOST_SYNCED
+    memory.RESULT_PARAMS memory.RESULT_FROZEN memory.RESULT_UNREAD memory.SIGNATURE_RULES
+    memory.AFTER_SIGNATURES memory.POINTER_RESULTS memory.DATA_CURSORS_KEPT memory.LAST_REWRITES
+    memory.FINAL_REWRITES memory.NARROW_RMW memory.NARROW_RMW_BITS memory.DATA_CURSOR_BOUNDS
+    memory.DATA_CURSOR_NUMBERS memory.DATA_CURSOR_PLACES memory.ALLOCATION_BEFORE memory.ALLOCATION_DEFINES
+    memory.ALLOCATION_FORMS memory.ALLOCATION_LEAVE memory.ALLOCATION_SPARE memory.ALLOCATION_TEXTS
+    memory.RESULT_ALLOCATORS
+    memory.DATA_CURSOR_SITES memory.DATA_LAYOUT memory.EMPTY_LINKS memory.HOST memory.HOST_SYNCED
     memory.HOST_VARIABLES memory.LOADED_TABLES memory.OBJECT_ALLOCATORS memory.OBJECT_LEFTOVERS
+    memory.LINK_TESTS memory.DEAD_ARGUMENTS memory.STATE_LINK_NUMBERS memory.STATE_LINK_POINTERS
     memory.OBJECT_LINKS memory.OBJECT_LINK_PAIR memory.OBJECT_TYPES memory.OBJECT_UNTYPED memory.PROGRAM_JOINS
+    memory.STATE_OBJECTS memory.STATE_RECORDS memory.STATE_COPIES memory.ROM_POINTED
+    memory.LAST_GONE memory.RECORD_POINTER_CASTS memory.TYPED_REWRITES memory.TREE_PASSES
+    memory.OBJECT_STRICT
+    memory.STATE_CURSORS memory.STATE_PLACES memory.STATE_PLACES_MOVED memory.STATE_WRITERS
+    memory.ROM_RECORD_TABLES memory.ROM_PLACES memory.DATA_CURSOR_OUTPUTS
     memory.ROM_ACCESSORS memory.ROM_ACCESSORS_KEPT memory.ROM_FUNCTION memory.ROM_MACRO memory.ROM_OR_RAM
     memory.SOURCE_REWRITE memory.SOURCE_TYPES memory.STATE memory.STATE_BLOCKS memory.STATE_HEAD_ARRAYS
     memory.STATE_HOST_BLOCKS memory.STATE_HOST_ORDER memory.STATE_HOST_SPLIT memory.STATE_OVERLAYS
@@ -726,3 +957,125 @@ SOUND_IGNORES = frozenset("""
     memory.TYPED_POINTERS memory.UNREAD_ADDRESSES memory.WALK_NOTES_COPIED pointers.ROM_FUNCTION
     pointers.RECORD_POINTERS pointers.RECORD_OFFSETS emit.TAIL_CALL_GLOBALS
 """.split())
+
+# ---- widths (widths1) ----
+# variables take the signedness and width their reads want, casts that change no value go (core c_widths.py).
+# The coins and the board's tests keep their text. video/*.c too since casts1: the video rules that match its text
+# run before this pass.
+memory.C_WIDTHS = {"keep": ("arcade/coins.c", "board_memory_tests.c", "projection.c")}
+
+# ---- out parameters (widths2) ----
+memory.C_OUT_PARAMS = {
+    "structs": {"check_hit": {"name": "hit_test", "comment": "engine/contacts.c: what check_hit's tests leave."}},
+}
+
+# ---- shifts, demanded bits and loops (shifts1) ----
+memory.C_DEMAND = {"keep": ("arcade/coins.c", "board_memory_tests.c", "projection.c", "table.c")}
+# (nonzero: the counts of loops that the ROM's own lists and constants hold)
+memory.C_IDIOMS = {"keep": ("arcade/coins.c", "board_memory_tests.c", "projection.c", "table.c"),
+                   "nonzero": (r"SPRITE_PART_LIST\(\w+\)->count", r"VRAM_SCRIPT_\w+\(\*?\w+\)->count",
+                               r"PALETTE_LOAD_LIST\(\w+\)->entry_count", r"bounds_list->count",
+                               r"(?:roller_wall_fragment|ram_target_debris|lava_steam_puff|falling_rock|stage_00_rock)_count",
+                               r"brick_wall_(?:bricks|dust)"),
+                   # (each returns its argument where it finds nothing to do, and sets it before any other read)
+                   "handed": ("check_zones", "check_walls", "keep_player_on_screen")}
+# the layers' page registers are two halfwords (quadrants 0 and 1, 2 and 3), and the sprite control's high half is
+# mixer_blend (core c_pairs.py)
+memory.C_PAIRS = {"nbg0_pages": "pair", "nbg1_pages": "pair", "nbg2_pages": "pair", "nbg3_pages": "pair",
+                  "mixer_sprite_control": "low"}
+
+# ---- values put together piece by piece (parts1) ----
+memory.C_RANGES = {"keep": ("arcade/coins.c", "board_memory_tests.c", "projection.c", "table.c")}
+
+# ---- each access at its member's width (bits1) ----
+# the word operations by address that change one halfword are done on it (layer_bit is below 16: the assets' check,
+# tools/formats/stages.py layer_blending_from_text)
+memory.NARROW_RMW = True
+memory.NARROW_RMW_BITS = frozenset({"layer_bit_2"})
+memory.LAST_REWRITES = (
+    # the mixer's blend halfwords, walked and written by a typed pointer
+    ("apply_stage_layer_blending", r"\bcursor = 0, ", ""),
+    ("apply_stage_layer_blending", r", layer_shadow = 0;", r";\n\tuint16_t *layer_blend = NULL;"),
+    ("apply_stage_layer_blending", r"\bcursor = mixer_text_blend_ADDRESS;",
+     "layer_blend = &RAM16(mixer_text_blend_ADDRESS);"),
+    ("apply_stage_layer_blending", r"mem_write16\(cursor, [^\n]*\n(\t*)cursor \+= 2u;",
+     r"*layer_blend &= ~0x1000u;\n\1layer_blend++;"),
+    ("apply_stage_layer_blending", r"\blayer_shadow = (GAME_VARIABLES [^\n]*);", r"layer_blend = &RAM16(\1);"),
+    ("apply_stage_layer_blending", r"mem_write16\(layer_shadow, mem_read16\(layer_shadow\) ([&|]) ([^\n]*)\);",
+     r"*layer_blend \1= \2;"),
+    # the ranking: a record moved as a record; saved and read back field by field
+    ("enter_ranking_initials_save_record", r"\brecord_initials = 0, record_rings = 0, ", ""),
+    ("enter_ranking_initials_save_record", r"\t*record_rings = read_cursor->rings_long;\n", ""),
+    ("enter_ranking_initials_save_record",
+     r"record_initials = read_cursor->initials;\n\t*dest->rings_long = record_rings;\n\t*dest->initials = record_initials;",
+     "*dest = *read_cursor;"),
+    ("enter_ranking_initials_save_record",
+     r"mem_write32\(copy_dest, copy_source->rings_long\);\n(\t*)copy_dest \+= 4u;\n\t*mem_write32\(copy_dest, copy_source->initials\);",
+     r"mem_write16(copy_dest, copy_source->rings);\n\1mem_write8(copy_dest + 2u, copy_source->character);\n"
+     r"\1mem_write8(copy_dest + 3u, copy_source->stages_reached);\n\1copy_dest += 4u;\n"
+     r"\1mem_write8(copy_dest, copy_source->first_initial);\n\1mem_write8(copy_dest + 1u, copy_source->second_initial);\n"
+     r"\1mem_write8(copy_dest + 2u, copy_source->third_initial);\n\1mem_write8(copy_dest + 3u, copy_source->initials_pad);"),
+    ("copy_ranking_records",
+     r"mem_write32\(dest, mem_read32\(source\)\);\n(\t*)source \+= 4u;\n\t*dest \+= 4u;\n\t*mem_write32\(dest, mem_read32\(source\)\);",
+     r"mem_write16(dest, saved_read16(source));\n\1mem_write8(dest + 2u, saved_read8(source + 2u));\n"
+     r"\1mem_write8(dest + 3u, saved_read8(source + 3u));\n\1source += 4u;\n\1dest += 4u;\n"
+     r"\1mem_write8(dest, saved_read8(source));\n\1mem_write8(dest + 1u, saved_read8(source + 1u));\n"
+     r"\1mem_write8(dest + 2u, saved_read8(source + 2u));\n\1mem_write8(dest + 3u, saved_read8(source + 3u));"),
+) + tuple(
+    # two halfwords cleared, each by its own write (the bridges' sag, the groups' slots)
+    (function, r"(\t*)mem_write32\((%s), fill_word\);" % place,
+     r"\1mem_write16(\2, 0u);\n\1mem_write16(\2 + 2u, 0u);")
+    # (the groups' slots are cleared through their own pointer: tools/typed_places.py's cursors)
+    for function, place in (("compute_bridge_sag", "clear_dest"),))
+
+# the longs stepped by halves where only one half takes part: the member of that half (the spiked rollers' events
+# offset stays below 0x10000 as it steps)
+_ROLLER = r"(\w+)->spiked_roller\."
+_ROLLER_LONG = _ROLLER + r"event_offset_long"
+memory.FINAL_REWRITES = (
+    ("stage/game_modes.c", r"mem_write16\(layer_shadow, mem_read16\(layer_shadow\) \| ([^\n]*)\);", r"*layer_blend |= \1;"),
+    ("objects/stage_03.c", r"set_halves32\(&" + _ROLLER_LONG + r", program_halves32\(&\1->spiked_roller\.event_offset_long\) \+ \(8u\)\);",
+     r"\1->spiked_roller.event_offset += 8u;"),
+    ("objects/stage_03.c", r"set_halves32\(&" + _ROLLER_LONG + r", \(program_halves32\(&\1->spiked_roller\.event_offset_long\) & 0xFFFFu\)"
+     r" \| \((\w+) << 16u\)\);", r"\1->spiked_roller.roller_kind = \2;"),
+    ("objects/stage_03.c", r"\(program_halves32\(&" + _ROLLER_LONG + r"\) >> 16u\)", r"\1->spiked_roller.roller_kind"),
+    ("objects/stage_0a.c", r"\bpart_scale = mem_read32\((program_halves32\(&\w+->part_list\) \+ 8u)\);",
+     r"part_scale = mem_read16(\1);"),
+) + tuple(    # (into a halfword: the low half of the long is sprite_frame's)
+    (name, r"\bpart_list = program_halves32\(&(\w+)->part_list\);", r"part_list = \1->sprite_frame;")
+    for name in ("objects/stage_08.c", "objects/stage_0a.c", "objects/stage_10.c"))
+
+# ---- check_hits' radius ends nowhere ----
+# The five stage frames that call check_hits_giving_box hand its radius to check_platforms_giving_loads as the sag
+# step, which only goes back (compute_bridge_sag sets its own before using it); after that call no frame reads it (in
+# the screen wipe it lands in edges_done, of which update_screen_wipe reads only the upper byte, for a 0xFFFF test
+# that cannot pass). So the parameters go, from the last reader back. check_hit's radius stays in its struct
+_CONTACTS = "engine/contacts.c"
+for _name, _old, _new in (
+        (_CONTACTS, "uint32_t *p_edge_or_centre_y, uint32_t *p_radius, ", "uint32_t *p_edge_or_centre_y, "),
+        ("game.h", "uint32_t *p_edge_or_centre_y, uint32_t *p_radius, ", "uint32_t *p_edge_or_centre_y, "),
+        (_CONTACTS, "test.radius = *p_radius;", "test.radius = 0u;"),
+        (_CONTACTS, "\t*p_radius = test.radius;\n", ""),
+        (_CONTACTS, "radius = 0, centre_offset = 0", "centre_offset = 0"),
+        (_CONTACTS, "&edge_or_centre_y, &radius, ", "&edge_or_centre_y, "),
+        (_CONTACTS, "uint32_t *p_sag, uint32_t *p_sag_step, ", "uint32_t *p_sag, "),
+        ("game.h", "uint32_t *p_sag, uint32_t *p_sag_step, ", "uint32_t *p_sag, "),
+        (_CONTACTS, "uint32_t sag_step = *p_sag_step;", "uint32_t sag_step = 0;"),
+        (_CONTACTS, "uint16_t sag_step = *p_sag_step;", "uint16_t sag_step = 0;"),
+        (_CONTACTS, "\t*p_sag_step = sag_step;\n", ""),
+        (_CONTACTS, "span = 0, sag_step = 0, ", "span = 0, "),
+        (_CONTACTS, "&sag, &sag_step, &load_count", "&sag, &load_count"),
+        (_CONTACTS, "&sag, &sag_step, p_load_count", "&sag, p_load_count")):
+    memory.FINAL_REWRITES += ((_name, re.escape(_old), _new.replace("\\", "\\\\")),)
+# (the five frames' calls of the two, by name: the routines beside them take the same variables)
+memory.FINAL_REWRITES += tuple(
+    (name, rf"((?:check_hits_giving_box|check_platforms_giving_loads)\([^\n]*?&carried_scale|"
+           rf"(?:check_hits_giving_box|check_platforms_giving_loads)\([^\n]*?p_speed_value), &{radius}, &count, ",
+     r"\1, &count, ")
+    for name, radius in (("stage/events.c", "stage_number"), ("stage/game_modes.c", r"\w+")))
+
+# ---- signs (casts1) ----
+# (the projection's casts are not counted: it takes one for each read of a member that flips)
+# (off in p1: cut half way in casts1; its session turns it on)
+# memory.C_SIGNS = {"keep": ("arcade/coins.c", "board_memory_tests.c"), "apart": ("projection.c",)}
+

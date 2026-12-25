@@ -1,6 +1,6 @@
 /**
  *    Name:        rom_set.c
- *    Description: the player's ROM set into the board's memory (game/data.h), from a .zip or a folder
+ *    Description: the player's ROM set into the game's regions (game/data.h), from a .zip or a folder
  *    Version:     0.2.0
  *    Created:     20-10-2026
  *    Modified:    20-10-2026
@@ -209,6 +209,8 @@ static void sprite_lanes(uint32_t base, uint8_t *const *lanes, uint32_t size)
 		}
 }
 
+uint8_t *game_rom_program;
+
 const char *game_rom_set_load(const char *source)
 {
 	static char problem[96];
@@ -231,16 +233,18 @@ const char *game_rom_set_load(const char *source)
 	for (file = 0; file < FILES && !problem[0]; file++)
 		if (!chips[file])
 			snprintf(problem, sizeof(problem), "no %s (or not this version of it)", files[file].name);
+	if (!problem[0] && !game_rom_program && !(game_rom_program = (uint8_t *)malloc(GAME_ROM_PROGRAM_SIZE)))
+		snprintf(problem, sizeof(problem), "no memory for it");
 	if (!problem[0])
 	{
 		for (copy = 0; copy < 4; copy++)
 		{
-			memcpy(game_program + copy * 0x20000u, chips[IC17], 0x20000u);
-			memcpy(game_program + 0x080000u + copy * 0x20000u, chips[IC8], 0x20000u);
+			memcpy(game_rom_program + copy * 0x20000u, chips[IC17], 0x20000u);
+			memcpy(game_rom_program + 0x080000u + copy * 0x20000u, chips[IC8], 0x20000u);
 			memcpy(game_sound + copy * 0x40000u, chips[IC36], 0x40000u);
 		}
-		interleave16(game_program + 0x100000u, chips[IC18], chips[IC9], 0x40000u);
-		memcpy(game_program + 0x180000u, game_program + 0x100000u, 0x80000u);
+		interleave16(game_rom_program + 0x100000u, chips[IC18], chips[IC9], 0x40000u);
+		memcpy(game_rom_program + 0x180000u, game_rom_program + 0x100000u, 0x80000u);
 		interleave16(game_tiles, chips[IC14], chips[IC5], 0x100000u);
 		memset(game_sprites, 0xFF, GAME_SPRITES_SIZE);
 		sprite_lanes(0x000000u, &chips[IC32], 0x200000u);

@@ -11,96 +11,68 @@
 # Pokes 204FDE 18: player 1's vitality, every 120 frames until 8500.
 1800  press coin1
 1920  press start1
-3300  poke 20F061 08
-3400  poke 20F06E 0A
-3400  poke 20F06F 00
+3300  set game_mode = 0x8
+3400  set stage = 0xA
 3500  press start1
 3600  roll 1 12 12
 3600  press button1
-3620  poke 204FDE 18
+3620  set objects[127].health = 0x18
 3645  press button1
 3690  press button1
 3735  press button1
-3740  poke 204FDE 18
 3780  press button1
 3825  press button1
-3860  poke 204FDE 18
 3870  press button1
 3915  press button1
 3960  press button1
-3980  poke 204FDE 18
 4005  press button1
 4050  press button1
 4080  roll 1 12 0
 4080  press button1
-4100  poke 204FDE 18
 4125  press button1
 4170  press button1
 4215  press button1
-4220  poke 204FDE 18
 4260  press button1
 4305  press button1
-4340  poke 204FDE 18
+4340  set objects[127].health = 0x18
 4350  press button1
 4395  press button1
 4440  press button1
-4460  poke 204FDE 18
 4485  press button1
 4530  press button1
 4560  roll 1 12 12
-4580  poke 204FDE 18
-4700  poke 204FDE 18
-4820  poke 204FDE 18
-4940  poke 204FDE 18
+4700  set objects[127].health = 0x18
 5040  roll 1 12 12
-5060  poke 204FDE 18
-5180  poke 204FDE 18
-5300  poke 204FDE 18
-5420  poke 204FDE 18
+5180  set objects[127].health = 0x18
 5520  roll 1 12 12
-5540  poke 204FDE 18
-5660  poke 204FDE 18
-5780  poke 204FDE 18
-5900  poke 204FDE 18
+5900  set objects[127].health = 0x18
 6000  roll 1 -12 12
 6000  press button1
-6020  poke 204FDE 18
 6045  press button1
 6090  press button1
 6135  press button1
-6140  poke 204FDE 18
 6180  press button1
 6225  press button1
-6260  poke 204FDE 18
+6260  set objects[127].health = 0x18
 6270  press button1
 6315  press button1
 6360  press button1
-6380  poke 204FDE 18
 6405  press button1
 6450  press button1
 6480  roll 1 -12 12
-6500  poke 204FDE 18
-6620  poke 204FDE 18
-6740  poke 204FDE 18
-6860  poke 204FDE 18
+6620  set objects[127].health = 0x18
+6860  set objects[127].health = 0x18
 6960  roll 1 -12 12
-6980  poke 204FDE 18
-7100  poke 204FDE 18
-7220  poke 204FDE 18
-7340  poke 204FDE 18
+6980  set objects[127].health = 0x18
+7220  set objects[127].health = 0x18
 7440  roll 1 12 0
-7460  poke 204FDE 18
-7580  poke 204FDE 18
-7700  poke 204FDE 18
-7820  poke 204FDE 18
+7460  set objects[127].health = 0x18
+7820  set objects[127].health = 0x18
 7920  roll 1 12 12
-7940  poke 204FDE 18
-8060  poke 204FDE 18
-8180  poke 204FDE 18
-8300  poke 204FDE 18
+8180  set objects[127].health = 0x18
+8300  set objects[127].health = 0x18
 8400  roll 1 12 12
-8420  poke 204FDE 18
-8500  poke 204FDE 01
+8500  set objects[127].health = 0x1
 8530  roll 1 0 0
 8554  roll 1 12 12
 8880  roll 1 12 12

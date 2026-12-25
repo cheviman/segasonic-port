@@ -1,7 +1,7 @@
 """
 Name:        sound_samples_report.py
 Description: which samples and patches each song, effect and voice plays, from the sound program's data (assets), what
-             they take, and the same of each events log (SONIC_SOUND_EVENTS), checked against the data
+             they take, and the same of each events log (sonic_game_headless --sound-events), checked against the data
 Version:     0.1.0
 Created:     22-12-2026
 Modified:    22-12-2026

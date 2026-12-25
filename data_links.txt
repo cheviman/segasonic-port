@@ -1,0 +1,208 @@
+# Where the program's data holds the place of other data or a function: what tools/make_pack.py turns into links by
+# name, so that the game needs no address. Each line: the kind, the piece (assets/data/layout.json) and the places in
+# it, one by one (0xNN) or a run of them (first:step:count).
+#   link      a 32-bit place of other data; 0 and FFFFFFFF are none
+#   upper     the same, 0x100000 short: the tile set lists of stages 3 to 16 and their VRAM scripts, which the
+#             original reads in the data ROMs' half
+#   function  a function of the game
+#   block     two pieces: the game reads on from the first through the ones after it up to the second, which stay together (a table
+#             of offsets and what they lead to; lists whose size is where the next one starts)
+
+link     metal_wall_part_tables 0x0:4:6
+link     stage_tile_sets 0x0:4:19
+link     scroll_skip_value_lists 0x0:4:3
+link     stage_palette_sets 0x0:4:19
+link     stage_far_layer_block_maps 0x0:4:16
+link     stage_template_0_animation 0x0
+link     stage_template_0_hitbox_height 0x10:26:5
+link     object_pair_templates 0x4 0x16 0x1E 0x30
+link     burning_boulder_records 0x4
+link     sink_swirl_effects 0x2 0x6 0xC 0x10
+link     ranking_portrait_frames 0x0:4:3
+link     stage_object_records 0xA:22:13 0x120 0x128 0x13E 0x14C 0x154 0x16A 0x178:22:3 0x1C2:22:3
+link     rope_plank_animation 0x0
+link     rope_plank_animation_2 0x0
+link     rope_plank_hitbox_size 0x10 0x14 0x20 0x28 0x2C 0x40 0x44
+link     falling_rocks 0xA:14:8
+link     stage_06_lightning_strikes 0x6:10:20
+link     stage_map_trails 0xC 0x10 0x20:4:3 0x40
+link     ring_tally_portraits 0x0:4:3
+link     ram_test_patterns 0x4:4:4
+link     stage_spawns_by_type 0x0:4:19
+link     default_palette_list 0x2:8:3 0x16:8:4
+link     tile_bank_1_palette_list 0x2 0xA
+link     tile_bank_0_palette_list 0x2 0xA
+link     stage_palettes 0x0:8:20
+link     sonic_stuck_struggle_animations 0x0:4:3
+link     ray_stuck_struggle_animations 0x0:4:3
+link     mighty_stuck_struggle_animations 0x0:4:3
+link     player_palette_lists 0x0:4:57
+link     sonic_trap_struggle_animations 0x0:4:4
+link     ray_trap_struggle_animations 0x0:4:4
+link     mighty_trap_struggle_animations 0x0:4:4
+link     cabinet_type_texts 0x0 0x4
+link     credits_to_start_texts 0x0 0x4
+link     coins_per_credit_texts 0x0:4:10
+link     bonus_adder_texts 0x0:4:10
+link     coin_setting_texts 0x0:4:26
+link     coin_setting_texts_individual 0x0:4:15
+link     input_test_on_texts_3p 0x0 0x4
+link     input_test_on_texts_2p 0x0:4:8
+link     input_test_on_texts_no_start_3p 0x0
+link     input_test_on_texts_no_start_2p 0x0:4:6
+link     input_test_off_texts_3p 0x0 0x4
+link     input_test_off_texts_2p 0x0:4:8
+link     input_test_off_texts_no_start_3p 0x0
+link     input_test_off_texts_no_start_2p 0x0:4:6
+link     small_large_texts 0x0 0x4
+
+upper    stage_04_tile_sets 0x0:4:101
+upper    stage_05_tile_sets 0x0:4:24
+upper    stage_03_tile_sets 0x0:4:77
+upper    stage_09_tile_sets 0x0:4:73
+upper    stage_0a_tile_sets 0x0:4:70
+upper    stage_0b_tile_sets 0x0:4:106
+upper    stage_10_tile_sets 0x0:4:56
+upper    stage_08_tile_sets 0x0:4:73
+upper    tile_set_script_lists 0x0:8:4 0x24:8:4 0x4C 0x58:8:5 0x7C 0x84 0x88:8:3 0x9C 0xA4 0xA8 0xB0 0xBC:8:3
+upper    tile_set_script_lists 0xD0:8:3 0xE4:8:5 0x108:8:13 0x16C:8:6 0x198 0x19C:8:8 0x1D8 0x1E0 0x1E4:8:9
+upper    tile_set_script_lists 0x228:8:3 0x23C 0x244 0x248:8:3 0x25C 0x264 0x268 0x270:4:3 0x280 0x288 0x28C 0x294
+upper    tile_set_script_lists 0x298:8:3 0x2AC 0x2B0 0x2B8 0x2BC 0x2C4 0x2C8:8:19 0x35C 0x364 0x368 0x370 0x374
+upper    tile_set_script_lists 0x37C 0x380:8:4 0x39C 0x3A4 0x3B0:8:12 0x414:8:8 0x450 0x454 0x45C:4:3 0x46C:4:3
+upper    tile_set_script_lists 0x47C:4:3 0x48C:4:3 0x49C:4:3 0x4AC:4:3 0x4BC:4:3 0x4CC:4:3 0x4DC:4:3 0x4EC:4:3
+upper    tile_set_script_lists 0x4FC:4:3 0x50C:4:3 0x51C:4:3 0x52C:4:3 0x53C:4:3 0x54C:4:3 0x55C:4:3 0x56C:4:3
+upper    tile_set_script_lists 0x57C:4:3 0x58C:4:3 0x59C:4:3 0x5AC:4:3 0x5BC:4:3 0x5CC:4:3 0x5DC:4:3 0x5EC:4:3
+upper    tile_set_script_lists 0x5FC:4:3 0x60C:4:3 0x61C:4:3 0x62C:4:3 0x63C:4:3 0x64C:4:3 0x65C:4:3 0x66C:4:3
+upper    tile_set_script_lists 0x67C:4:3 0x68C:4:4 0x6A0:4:3 0x6B0:4:3 0x6C0:4:3 0x6D0:4:3 0x6E0:4:3 0x6F0:4:3
+upper    tile_set_script_lists 0x700:4:4 0x714:4:3 0x724:4:3 0x734:4:3 0x744:4:3 0x754:4:3 0x764:4:3 0x774:4:3
+upper    tile_set_script_lists 0x784:4:3 0x794:4:3 0x7A4:8:6 0x7D0 0x7D4 0x7DC 0x7E0:8:3 0x7F4 0x7FC 0x800 0x808:4:3
+upper    tile_set_script_lists 0x818:4:3 0x828:4:3 0x838 0x83C 0x844:4:3 0x854 0x858 0x860 0x864 0x86C:4:3 0x87C:4:3
+upper    tile_set_script_lists 0x88C:4:3 0x89C 0x8A0 0x8A8 0x8AC:8:3 0x8C8 0x8D0 0x8D4:8:3 0x8E8:8:3 0x8FC 0x904
+upper    tile_set_script_lists 0x908 0x910 0x914 0x91C 0x920 0x928 0x92C 0x934 0x938 0x940 0x944 0x94C 0x950 0x958
+upper    tile_set_script_lists 0x95C 0x964 0x968 0x970 0x974 0x97C 0x980 0x988 0x98C:8:3 0x9A0 0x9A8 0x9AC 0x9B4
+upper    tile_set_script_lists 0x9B8 0x9C0:4:3 0x9D0:8:8 0xA0C 0xA14 0xA18 0xA20 0xA24 0xA2C 0xA30 0xA38 0xA3C 0xA44
+upper    tile_set_script_lists 0xA48 0xA50 0xA54 0xA5C 0xA60 0xA68 0xA6C 0xA74 0xA78 0xA80 0xA84 0xA8C 0xA90 0xA98
+upper    tile_set_script_lists 0xA9C 0xAA4 0xAA8 0xAB0 0xAB4 0xABC 0xAC0 0xAC8 0xACC 0xAD4 0xAD8 0xAE0 0xAE4 0xAEC
+upper    tile_set_script_lists 0xAF0 0xAF8 0xAFC 0xB04 0xB08:8:60 0xCE4 0xCEC 0xCF8:8:4 0xD14 0xD1C 0xD20 0xD28
+upper    tile_set_script_lists 0xD2C 0xD34 0xD38 0xD40 0xD44 0xD4C 0xD50 0xD58 0xD5C 0xD64 0xD68 0xD70 0xD74 0xD7C
+upper    tile_set_script_lists 0xD80 0xD88 0xD8C 0xD94 0xD98 0xDA0 0xDA4 0xDAC 0xDB0 0xDB8 0xDBC 0xDC4 0xDC8
+upper    tile_set_script_lists 0xDD0:4:3 0xDE0:4:3 0xDF0 0xDF4 0xDFC 0xE00 0xE08 0xE0C 0xE14 0xE18 0xE20 0xE24 0xE2C
+upper    tile_set_script_lists 0xE30 0xE38 0xE3C 0xE44 0xE48 0xE50 0xE54 0xE5C 0xE60 0xE68 0xE6C 0xE74 0xE78 0xE80
+upper    tile_set_script_lists 0xE84 0xE8C 0xE90 0xE98 0xE9C 0xEA4 0xEA8 0xEB0 0xEB4 0xEBC 0xEC0 0xEC8 0xECC 0xED4
+upper    tile_set_script_lists 0xED8 0xEE0 0xEE4 0xEEC 0xEF0 0xEF8 0xEFC 0xF04 0xF08 0xF10 0xF14 0xF1C 0xF20 0xF28
+upper    tile_set_script_lists 0xF2C 0xF34 0xF38 0xF40 0xF44 0xF4C 0xF50 0xF58 0xF5C 0xF64 0xF68 0xF70 0xF74 0xF7C
+upper    tile_set_script_lists 0xF80 0xF88 0xF8C 0xF94 0xF98 0xFA0 0xFA4 0xFB0 0xFB4 0xFBC 0xFC0 0xFC8 0xFCC 0xFD4
+upper    tile_set_script_lists 0xFD8 0xFE0 0xFE4 0xFEC 0xFF0 0xFF8 0xFFC 0x1004 0x1008 0x1010 0x1014 0x101C 0x1020
+upper    tile_set_script_lists 0x1028 0x102C 0x1034 0x1038 0x1040 0x1044 0x104C 0x1050 0x1058 0x105C 0x1064 0x1068
+upper    tile_set_script_lists 0x1070 0x1074 0x107C 0x1080 0x1088 0x108C 0x1094 0x1098 0x10A0 0x10A4 0x10AC 0x10B0
+upper    tile_set_script_lists 0x10B8 0x10BC 0x10C4 0x10C8 0x10D0 0x10D4 0x10DC 0x10E0 0x10E8 0x10EC 0x10F4 0x10F8
+upper    blank_tile_set_lists 0x0:8:4 0x24:8:4
+
+function player_objects 0x2:4:6
+function player_objects_alt 0x2:4:6
+function stage_template_0_handler 0x0
+function stage_template_0_hitbox_height 0x14:26:5
+function stage_spawns_by_handler 0x2E 0x40:12:21 0x13E:12:37 0x2FC:12:9 0x36A 0x376 0x384:12:3 0x3AA:12:45
+function stage_spawns_by_handler 0x5C8:12:16 0x68A:12:51 0x8F0:12:19 0x9D6:12:53 0xC54:12:3 0xC7A:12:14 0xD24:12:4
+function stage_spawns_by_handler 0xD56:12:20
+function object_pair_templates 0x0 0x12 0x1A 0x2C
+function object_steps 0x2:6:3
+function object_kinds 0x8:12:34
+function spawns_with_next_handler 0xC:14:4
+function scenery_sprite_kinds 0x24:12:14
+function stage_object_records 0x6:22:23
+function rope_plank_palette 0x2
+function rope_plank_hitbox_size 0xC:24:3
+function object_types 0x4:8:45
+
+block    mixer_defaults mixer_default_far_layer
+block    stage_events stage_shared_events
+block    stage_layer_blending stage_shared_layer_blending
+block    stage_name_banners stage_10_name_banner
+block    spike_panel_step_durations spike_panel_head_offsets
+block    flame_machine_rod_sprites flame_machine_back_wall_offsets
+block    flame_machine_flame_sprites flame_machine_flame_shadow_sprites
+block    ice_launcher_frames ice_launcher_hitbox_sizes
+block    underwater_explosion_frames mine_flash_steps
+block    stage_block_maps stage_01_02_11_12_block_map
+block    stage_section_directions_x stage_04_section_directions_y
+block    stage_section_limits_x stage_04_section_limits_y
+block    stage_section_ends stage_04_section_ends
+block    stage_initial_tile_sets stage_shared_initial_tile_sets
+block    stage_scroll_modes stage_04_scroll_modes
+block    stage_fast_scroll_ranges stage_0a_to_13_fast_scroll_ranges
+block    stage_section_speeds stage_04_section_speeds
+block    stage_section_follow_speeds stage_04_section_follow_speeds
+block    stage_0b_to_0f_far_layer_page_map stage_shared_far_layer_page_map
+block    stage_template_spawns stage_0b_ring_rows
+block    stage_object_templates stage_template_0_hitbox_height
+block    spiked_roller_animation spiked_roller_frames
+block    blank_fireball_animation boulder_animation
+block    object_steps roller_back_zone_limits
+block    how_to_play_button_hand_animation how_to_play_button_hand_parts
+block    tornado_records tornado_kind_0_end_record
+block    wall_kinds wall_kind_second_sprites
+block    lava_rock_parts lava_column_parts
+block    stage_object_records_2 rope_plank_hitbox_size
+block    rope_bridge_rope_offsets rope_bridge_rope_2_dy
+block    event_1a_scroll_script event_1a_scroll_script_step_1
+block    map_marker_layouts map_number_badge_sprites
+block    next_stage_map_icons stage_map_sounds_1
+block    sprite_list_header sprite_buffer_swaps
+block    eeprom_defaults default_settings
+block    start_prompt_positions_3p start_prompt_position_p3
+block    start_prompt_positions_2p common_credit_position
+block    credit_positions_3p credit_position_p3
+block    sine_table cosine_of_300
+block    text_palettes stage_10_cycle_palettes_1
+block    stage_floor_blocks stage_10_floor_blocks
+block    floor_slopes floor_slope_direction_tables
+block    floor_types floor_attribute_wall_heights
+block    stage_floor_block_bounds stage_11_12_floor_block_bounds
+block    teetering_animations ray_far_edge_fall_animation
+block    sonic_bounce_records sonic_bounce_000_animation
+block    ray_bounce_records ray_bounce_200_animation
+block    mighty_bounce_records mighty_bounce_200_animation
+block    hud_gauge_positions_2p hud_portrait_positions_3p
+block    hud_portrait_positions_2p hud_portrait_sprites
+block    stage_goals stage_goal_records
+block    tumble_effect_y_offsets ray_tumble_animations
+block    sonic_trap_struggle_animations sonic_trap_struggle_level_animations
+block    stage_restart_points stage_11_12_restart_points
+block    player_path_offsets player_paths
+block    bookkeeping_defaults starting_health_by_vitality
+block    game_assignments_cursor_positions coin_assignments_cursor_positions
+block    test_menu_text individual_mode_text
+block    coin_assignments_common_text coin_assignments_text
+block    coin_manual_page_common_text coin_manual_page_text
+block    coin_setting_text_1 coin_setting_text_1_individual
+block    coin_setting_text_6 coin_setting_text_6_individual
+block    coin_setting_text_8 coin_setting_text_8_individual
+block    coin_setting_text_9 coin_setting_text_9_individual
+block    coin_setting_text_10 coin_setting_text_10_individual
+block    coin_setting_text_11 coin_setting_text_11_individual
+block    coin_setting_text_12 coin_setting_text_12_individual
+block    coin_setting_text_15 coin_setting_text_15_individual
+block    coin_setting_text_17 coin_setting_text_17_individual
+block    coin_setting_text_18 coin_setting_text_18_individual
+block    coin_setting_text_19 coin_setting_text_19_individual
+block    coin_setting_text_21 coin_setting_text_21_individual
+block    coin_setting_text_22 coin_setting_text_22_individual
+block    coin_setting_text_24 coin_setting_text_24_individual
+block    coin_setting_text_26 coin_setting_text_26_individual
+block    coin_setting_text_manual coin_setting_text_manual_individual
+block    input_test_text_3p input_test_text
+block    input_test_chute_3_text input_test_chute_2_text
+block    input_test_bits_3p input_test_bits_2p
+block    input_test_bits_no_start_3p input_test_bits_no_start_2p
+block    input_test_on_texts_3p input_test_on_texts_2p
+block    input_test_on_texts_no_start_3p input_test_on_texts_no_start_2p
+block    input_test_off_texts_3p input_test_off_texts_2p
+block    input_test_off_texts_no_start_3p input_test_off_texts_no_start_2p
+block    backup_clear_done_text backup_clear_completed_text
+block    eeprom_caution_text eeprom_write_count_text
+block    stage_05_tile_sets stage_03_tile_sets
+block    stage_03_tile_set_42_script_2 stage_03_end_script_1
+block    stage_03_tile_set_44_script stage_03_end_script_3
+block    stage_03_tile_set_4c_script stage_03_end_script_2
+block    stage_08_tile_set_41_script_0 title_waving_background_script

@@ -18,9 +18,14 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PACK_VERSION   2u
+#define PACK_VERSION   3u
 
-static uint8_t *const regions[5] = { game_program, game_tiles, game_sprites, game_sound, game_synth };
+static const uint8_t *region_of(uint32_t region)
+{
+	const uint8_t *const regions[] = { game_rom_program, game_tiles, game_sprites, game_sound, game_synth };
+
+	return regions[region];
+}
 
 static int put16(FILE *output, uint32_t value)
 {
@@ -32,6 +37,20 @@ static int put16(FILE *output, uint32_t value)
 static int put32(FILE *output, uint32_t value)
 {
 	return put16(output, value & 0xFFFFu) && put16(output, value >> 16);
+}
+
+static int put_names(FILE *output, const pack_name *names, uint32_t count)
+{
+	int written = 1;
+
+	for (uint32_t index = 0; index < count && written; index++)
+	{
+		const uint32_t length = (uint32_t)strlen(names[index].name);
+
+		written = put32(output, names[index].place) && put16(output, length)
+			&& fwrite(names[index].name, 1, length, output) == length;
+	}
+	return written;
 }
 
 const char *game_data_extract(const char *source, const char *pack)
@@ -48,7 +67,8 @@ const char *game_data_extract(const char *source, const char *pack)
 	if (!(output = fopen(pack, "wb")))
 		return "the assets pack cannot be written";
 	written = fwrite("SSAP", 1, 4, output) == 4 && put16(output, PACK_VERSION) && put16(output, 0u)
-		&& put32(output, pack_piece_count);
+		&& put32(output, pack_program_size) && put32(output, pack_piece_count) && put32(output, pack_name_count)
+		&& put32(output, pack_link_count) && put32(output, pack_function_count);
 	for (index = 0; index < pack_piece_count && written; index++)
 	{
 		const pack_piece *piece = &pack_pieces[index];
@@ -58,8 +78,12 @@ const char *game_data_extract(const char *source, const char *pack)
 			&& put32(output, piece->offset) && put32(output, piece->size)
 			&& fwrite(piece->name, 1, name, output) == name
 			&& (piece->kind == 1 ? fputc(piece->fill, output) != EOF
-				: fwrite(regions[piece->region] + piece->offset, 1, piece->size, output) == piece->size);
+				: fwrite(region_of(piece->region) + piece->source, 1, piece->size, output) == piece->size);
 	}
+	written = written && put_names(output, pack_names, pack_name_count);
+	for (index = 0; index < pack_link_count && written; index++)
+		written = put32(output, pack_links[index].place) && put32(output, pack_links[index].target);
+	written = written && put_names(output, pack_functions, pack_function_count);
 	if (fclose(output) != 0 || !written)
 	{
 		remove(pack);

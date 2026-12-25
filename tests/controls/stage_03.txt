@@ -2,10 +2,8 @@
 # A one-player game, sent to the stage through Stage Select Mode, then a trackball walk
 1800  press coin1
 +120  press start1
-3300  poke 20F061 08
-+100  poke 20F06E 03
-+0  poke 20F06F 00
-+100  press start1
+3300  set game_mode = 0x8
++200  press start1
 3600  roll 1 0 9
 3751  roll 1 4 4
 3901  roll 1 -7 7
@@ -91,108 +89,108 @@
 9739  roll 1 0 12
 9739  press button1
 9866  roll 1 0 4
-10034  roll 1 10 0
-10034  press button1
-10191  roll 1 -10 -10
-10328  roll 1 -7 7
-10376  roll 1 -10 10
-10376  press button1
-10413  roll 1 -12 -12
-10510  roll 1 12 12
-10567  roll 1 4 4
-10657  roll 1 12 0
-10657  press button1
-10712  roll 1 0 -6
-10800  press coin1
-10829  roll 1 4 4
-10860  press start1
-10982  roll 1 -8 0
-11021  roll 1 -5 5
-11076  roll 1 12 0
-11250  roll 1 7 7
-11343  roll 1 0 -8
-11474  roll 1 0 -5
-11564  roll 1 0 -6
-11739  roll 1 6 -6
-11807  roll 1 11 -11
-11969  roll 1 0 6
-11969  press button1
-12000  press coin1
-12049  roll 1 -7 -7
-12060  press start1
-12216  roll 1 -10 0
-12395  roll 1 -7 0
-12493  roll 1 0 -7
-12493  press button1
-12615  roll 1 6 -6
-12767  roll 1 -11 11
-12939  roll 1 0 0
-12987  roll 1 0 -4
-13075  roll 1 7 7
-13166  roll 1 -6 0
-13166  press button1
-13200  press coin1
-13205  roll 1 -6 0
-13260  press start1
-13315  roll 1 5 5
-13315  press button1
-13412  roll 1 -4 0
-13590  roll 1 -4 -4
-13590  press button1
-13704  roll 1 5 -5
-13704  press button1
-13883  roll 1 10 -10
-13883  press button1
-13994  roll 1 -5 0
-14052  roll 1 -5 0
-14177  roll 1 -11 -11
-14177  press button1
-14274  roll 1 -12 -12
-14400  press coin1
-14430  roll 1 8 0
-14460  press start1
-14604  roll 1 0 6
-14750  roll 1 0 9
-14887  roll 1 0 11
-14962  roll 1 6 6
-15131  roll 1 0 -9
-15131  press button1
-15230  roll 1 0 4
-15329  roll 1 -9 -9
-15473  roll 1 9 9
-15531  roll 1 5 5
-15589  roll 1 -10 10
-15600  press coin1
-15660  press start1
-15719  roll 1 0 6
-15798  roll 1 0 6
-15798  press button1
-15892  roll 1 -4 0
-16035  roll 1 0 -9
-16214  roll 1 12 -12
-16320  roll 1 4 -4
-16350  roll 1 -11 11
-16350  press button1
-16497  roll 1 -4 4
-16640  roll 1 -6 0
-16640  press button1
-16692  roll 1 4 0
-16781  roll 1 12 -12
-16781  press button1
-16800  press coin1
-16860  press start1
-16897  roll 1 -6 -6
-16897  press button1
-16935  roll 1 -7 -7
-17016  roll 1 -11 11
-17056  roll 1 -6 6
-17207  roll 1 0 -7
-17314  roll 1 0 0
-17446  roll 1 4 -4
-17569  roll 1 12 -12
-17701  roll 1 7 0
-17701  press button1
-17825  roll 1 12 -12
-17825  press button1
-17908  roll 1 0 0
-18000  end
+10034 roll 1 10 0
+10034 press button1
+10191 roll 1 -10 -10
+10328 roll 1 -7 7
+10376 roll 1 -10 10
+10376 press button1
+10413 roll 1 -12 -12
+10510 roll 1 12 12
+10567 roll 1 4 4
+10657 roll 1 12 0
+10657 press button1
+10712 roll 1 0 -6
+10800 press coin1
+10829 roll 1 4 4
+10860 press start1
+10982 roll 1 -8 0
+11021 roll 1 -5 5
+11076 roll 1 12 0
+11250 roll 1 7 7
+11343 roll 1 0 -8
+11474 roll 1 0 -5
+11564 roll 1 0 -6
+11739 roll 1 6 -6
+11807 roll 1 11 -11
+11969 roll 1 0 6
+11969 press button1
+12000 press coin1
+12049 roll 1 -7 -7
+12060 press start1
+12216 roll 1 -10 0
+12395 roll 1 -7 0
+12493 roll 1 0 -7
+12493 press button1
+12615 roll 1 6 -6
+12767 roll 1 -11 11
+12939 roll 1 0 0
+12987 roll 1 0 -4
+13075 roll 1 7 7
+13166 roll 1 -6 0
+13166 press button1
+13200 press coin1
+13205 roll 1 -6 0
+13260 press start1
+13315 roll 1 5 5
+13315 press button1
+13412 roll 1 -4 0
+13590 roll 1 -4 -4
+13590 press button1
+13704 roll 1 5 -5
+13704 press button1
+13883 roll 1 10 -10
+13883 press button1
+13994 roll 1 -5 0
+14052 roll 1 -5 0
+14177 roll 1 -11 -11
+14177 press button1
+14274 roll 1 -12 -12
+14400 press coin1
+14430 roll 1 8 0
+14460 press start1
+14604 roll 1 0 6
+14750 roll 1 0 9
+14887 roll 1 0 11
+14962 roll 1 6 6
+15131 roll 1 0 -9
+15131 press button1
+15230 roll 1 0 4
+15329 roll 1 -9 -9
+15473 roll 1 9 9
+15531 roll 1 5 5
+15589 roll 1 -10 10
+15600 press coin1
+15660 press start1
+15719 roll 1 0 6
+15798 roll 1 0 6
+15798 press button1
+15892 roll 1 -4 0
+16035 roll 1 0 -9
+16214 roll 1 12 -12
+16320 roll 1 4 -4
+16350 roll 1 -11 11
+16350 press button1
+16497 roll 1 -4 4
+16640 roll 1 -6 0
+16640 press button1
+16692 roll 1 4 0
+16781 roll 1 12 -12
+16781 press button1
+16800 press coin1
+16860 press start1
+16897 roll 1 -6 -6
+16897 press button1
+16935 roll 1 -7 -7
+17016 roll 1 -11 11
+17056 roll 1 -6 6
+17207 roll 1 0 -7
+17314 roll 1 0 0
+17446 roll 1 4 -4
+17569 roll 1 12 -12
+17701 roll 1 7 0
+17701 press button1
+17825 roll 1 12 -12
+17825 press button1
+17908 roll 1 0 0
+18000 end

@@ -9,7 +9,7 @@ Author:      Sebastian Toyos
 
 license:BSD-3-Clause
 
-The notes are those of the events logs (SONIC_SOUND_EVENTS) in --logs: up to 8 a patch, spread over its pitches.
+The notes are those of the events logs (sonic_game_headless --sound-events) in --logs: up to 8 a patch, spread over its pitches.
 Both sides are brought to 48 kHz by linear interpolation, as the port does, and their energy summed in six bands. A
 patch's error in a band is the two sums' ratio; bands 30 dB or more under the patch's whole energy are left out.
 Needs numpy (python, not the free-threaded py).

@@ -15,14 +15,11 @@
 #ifndef VIDEO_PLACE_NUMBERS_H
 #define VIDEO_PLACE_NUMBERS_H
 
-#ifdef SONIC_VIDEO_NATIVE
-
 /* where each kind's numbers start */
 #define VIDEO_NUMBERS_OF_TILES     0x300000u
 #define VIDEO_NUMBERS_NAMED_TEXT   0x310000u    /* what the program's data names a text cell from */
 #define VIDEO_NUMBERS_OF_TEXT      0x31F000u
 #define VIDEO_NUMBERS_OF_SPRITES   0x400000u
-#define VIDEO_NUMBERS_OF_SETTINGS  0x500006u
 #define VIDEO_NUMBERS_OF_COLOURS   0x600000u
 
 /* 'at' is the entry's index plus 1, so that 0 is no place (number 0); entries of 1 << shift numbers. Turned, not
@@ -53,7 +50,6 @@ VIDEO_PLACE_NUMBERS(cell, VIDEO_NUMBERS_OF_TILES, 1u)
 VIDEO_PLACE_NUMBERS(line, VIDEO_NUMBERS_OF_TILES, 1u)
 VIDEO_PLACE_NUMBERS(colour, VIDEO_NUMBERS_OF_COLOURS, 1u)
 VIDEO_PLACE_NUMBERS(sprite, VIDEO_NUMBERS_OF_SPRITES, 4u)
-VIDEO_PLACE_NUMBERS(setting, VIDEO_NUMBERS_OF_SETTINGS, 1u)
 
 /* the places the program's data names by an offset */
 static inline uint32_t video_text_named_number(uint32_t offset) { return VIDEO_NUMBERS_NAMED_TEXT | offset; }
@@ -63,22 +59,5 @@ static inline uint32_t video_colour_named_number(uint32_t offset) { return VIDEO
    memory it is */
 static inline uint32_t video_bitmap_number(uint32_t x, uint32_t y) { return VIDEO_NUMBERS_OF_TILES + y * 0x200u + x; }
 static inline uint32_t video_bitmap_byte(uint32_t number) { return (number - VIDEO_NUMBERS_OF_TILES) & 0x1FFFFu; }
-
-#else
-
-/* the comparison build: a place is its number */
-#define VIDEO_PLACE_NUMBERS(kind) \
-	static inline video_##kind##_place video_##kind##_place_of(uint32_t number) \
-	{ video_##kind##_place place = { number }; return place; } \
-	static inline uint32_t video_##kind##_number(video_##kind##_place place) { return place.at; }
-
-VIDEO_PLACE_NUMBERS(text)
-VIDEO_PLACE_NUMBERS(cell)
-VIDEO_PLACE_NUMBERS(line)
-VIDEO_PLACE_NUMBERS(colour)
-VIDEO_PLACE_NUMBERS(sprite)
-VIDEO_PLACE_NUMBERS(setting)
-
-#endif
 
 #endif

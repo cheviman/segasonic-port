@@ -133,6 +133,7 @@ static void wide_how_to_play(void);
 static void debug_sections(void);
 static void start_game(void);
 static void open_lan_pages(void);
+static void rest_lan_page(void);
 static void run_lan(void);
 static bool lan_open;              /* a MULTIPLAYER page is on screen (system mode 1, OPTIONS' place) */
 
@@ -259,7 +260,10 @@ void attract_warning(uint32_t *p_pixels, uint32_t *p_text)
 	if (console_lan_playing())
 		start_game();    /* (a LAN game: at once, as START GAME starts one, on every device alike) */
 	else if (console_lan_page_after())
+	{
 		open_lan_pages();    /* (a LAN game over: MULTIPLAYER, what went wrong on it) */
+		rest_lan_page();
+	}
 }
 
 /* The next attract screen, in the console's order */
@@ -971,6 +975,8 @@ static const char name_letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-";
 #define LAN_LEAVE_ROW       20u     /* its LEAVE, */
 #define LAN_ROOM_PROBLEM    24u     /* and what went wrong */
 #define LAN_ROWS_LAST       27u
+#define LAN_REST            90      /* a second and a half: the hands still on the game's controls as it ends, */
+#define LAN_REST_QUIET      30      /* and until none has pressed anything for half a second */
 #define LAN_ROOMS_SHOWN     8       /* (arcade-lan's LAN_ROOMS: the rooms a search keeps) */
 
 static int lan_page;
@@ -982,6 +988,7 @@ static char code_edit[CONSOLE_LAN_CODE_LENGTH + 1];    /* CODE: the code being w
 static int code_at;
 static int code_room;         /* and JOIN's line of its room */
 static uint32_t lan_blink;
+static int lan_rest;          /* frames the page a game ended on takes no controls yet (LAN_REST) */
 
 static void erase_lan_page(void)
 {
@@ -1009,6 +1016,14 @@ static void open_lan_pages(void)
 	show_lan_page(LAN_MAIN, LAN_HOST);
 	system_mode = MODE_OPTIONS;
 	system_mode_step = 0u;
+}
+
+/* The page a game ended on: a player still rolling and jumping, the game gone from under them, chose HOST or wrote on
+   NAME there, and what had gone wrong was wiped before anyone read it (as outrunners-port's race that opened the
+   title's menu, 278e21d) */
+static void rest_lan_page(void)
+{
+	lan_rest = LAN_REST;
 }
 
 /* Back to the title and its menu, on MULTIPLAYER; out of any room */
@@ -1325,8 +1340,18 @@ static void room_page(int step)
 /* A frame of the MULTIPLAYER pages: the network's datagrams (and a game's start), then the page shown */
 static void run_lan(void)
 {
-	const int step = cursor_step(&lan_travel, &lan_wait, (int16_t)trackball_1_y, ACTION_UP, ACTION_DOWN);
+	int step;
 
+	if (lan_rest > 0)
+	{
+		lan_rest--;
+		if ((actions != 0u || picked()) && lan_rest < LAN_REST_QUIET)
+			lan_rest = LAN_REST_QUIET;
+		actions = actions_held = 0u;
+		inputs_pressed &= ~(PRESSED_START_1 | PRESSED_BUTTON_1);
+		lan_wait = lan_x_wait = MENU_PAUSE;    /* (nor the trackball) */
+	}
+	step = cursor_step(&lan_travel, &lan_wait, (int16_t)trackball_1_y, ACTION_UP, ACTION_DOWN);
 	lan_blink++;
 	console_lan_update();
 	switch (lan_page)
@@ -4105,6 +4130,7 @@ void console_power_on(void)
 	lan_open = false;
 	name_then = -1;
 	lan_blink = 0u;
+	lan_rest = 0;
 }
 
 /* The pause's EXIT, the board reset by the port: as at power-on, and the title opens its menu on START GAME once its

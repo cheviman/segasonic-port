@@ -49,6 +49,15 @@ int picture_tile_pen(uint32_t tile, int x, int y);
 #define PICTURE_CELLS  0x10000
 void picture_set_cells(const uint16_t *words, const uint8_t *marks);
 
+/* ---- a frame drawn elsewhere (the GPU: ports/sdl/gl_mixer.c) ---- */
+
+/* The port's own cells as picture_set_cells was given them ('marks' NULL: none) */
+void picture_cells(const uint16_t **words, const uint8_t **marks);
+
+/* In place of picture_draw_frame, for a frame its port draws from the lists (video/frame.h): picture_frame's width and
+   picture_side are this frame's, its pixels the ones they were */
+void picture_drawn_elsewhere(void);
+
 /* ---- the rows shared among threads (runtime/src/picture_workers.c) ---- */
 
 /* Starts 'count' threads beside the caller's (at most 7; 0 or less: none), as many as the port's machine has room

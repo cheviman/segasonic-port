@@ -43,7 +43,8 @@ _Static_assert(CONSOLE_LAN_CODE_LENGTH == LAN_CODE_LENGTH, "console_lan.h's code
 #define LEAVE_AFTER         30         /* a game over's host keeps its room half a second more (lan_update on the
                                           MULTIPLAYER page): a device a frame or two behind takes the game's last
                                           frames and its own game over, not HOST GONE (arcade-lan's LEAVE ends a
-                                          guest's game at once) */
+                                          guest's game at once); and the host of a game out of step, whose frames
+                                          tell the others so */
 
 static struct
 {
@@ -61,7 +62,7 @@ static struct
 	int continues;             /* the host's CONTINUES and WIDE, while its game goes on */
 	bool wide;
 	char waiting[LAN_NAME_LENGTH + 1];
-	int leave_after;           /* a game over's host: frames before it leaves its room (LEAVE_AFTER) */
+	int leave_after;           /* the host of a game ended for all: frames before it leaves its room (LEAVE_AFTER) */
 	bool starting_unread;      /* a START whose settings this version cannot read */
 	lan_room chosen;           /* JOIN's room whose code is being written: as it was chosen */
 } lan;
@@ -279,8 +280,8 @@ void console_lan_update(void)
 		return;
 	if (lan.leave_after > 0)
 	{
-		/* (a game over's host: its last frames sent again a half second, what it hears now no problem of this
-		   device's, then out of its room) */
+		/* (the host of a game ended for all: its last frames sent again a half second, what it hears now no problem
+		   of this device's, then out of its room) */
 		lan_update(lan.device);
 		(void)lan_problem(lan.device);
 		if (--lan.leave_after == 0)
@@ -357,11 +358,12 @@ void console_lan_power_on(void)
 	memcpy(s32_board.eeprom.data, lan.settings + 3, S32_EEPROM_BYTES);    /* (the host's, over the board's) */
 }
 
-/* The game ended for this device ('over': the game over, every device's at once): the board to be reset with its
-   own EEPROM and settings, the MULTIPLAYER page; out of the room, a game over's host half a second later */
-static void end_game(const char *problem, bool over)
+/* The game ended for this device ('all': for every device at once, the game over or out of step): the board to be reset
+   with its own EEPROM and settings, the MULTIPLAYER page; out of the room, the host of a game ended for all half a
+   second later */
+static void end_game(const char *problem, bool all)
 {
-	if (over && lan.device && lan_hosting(lan.device))
+	if (all && lan.device && lan_hosting(lan.device))
 		lan.leave_after = LEAVE_AFTER;
 	else
 		leave_now();
@@ -401,6 +403,7 @@ bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSO
 {
 	uint8_t all[LAN_PLAYERS * CONSOLE_LAN_INPUT];
 	const char *problem;
+	bool parted;
 
 	if (!lan.playing || lan.reset_wanted)
 	{
@@ -414,10 +417,11 @@ bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSO
 	}
 	lan_update(lan.device);
 	problem = lan_problem(lan.device);
-	if (lan_role_of(lan.device) != LAN_PLAYING || (problem && strcmp(problem, "OUT OF STEP") == 0))
+	parted = problem && strcmp(problem, "OUT OF STEP") == 0;
+	if (lan_role_of(lan.device) != LAN_PLAYING || parted)
 	{
 		/* (the host gone, or a device out of step: the game ended where it is, for this device) */
-		end_game(problem ? problem : "HOST GONE", false);
+		end_game(problem ? problem : "HOST GONE", parted);
 		memset(slots, 0, CONSOLE_LAN_SLOTS * CONSOLE_LAN_INPUT);
 		return true;
 	}

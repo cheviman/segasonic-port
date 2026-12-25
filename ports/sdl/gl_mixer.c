@@ -153,7 +153,7 @@ static const char vertex_source[] =
 	"	gl_Position = vec4(corner, 0.0, 1.0);\n"
 	"}\n";
 
-/* video_draw.c's top_layer, palette_color and mix_frame, a pixel at a time: 'place' is the frame's rectangle's corner in
+/* video_draw.c's top_layer, palette_color and mix_row, a pixel at a time: 'place' is the frame's rectangle's corner in
    the texture (its first row at the texture's row 'place.y': a framebuffer's rows go up from its first), 'first' the
    frame's column at its left. LAYERS_READ (a short program): no layer blends, and there are no more than those (put_orders) */
 static const char mixer_source[] =

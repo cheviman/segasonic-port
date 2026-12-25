@@ -18,6 +18,7 @@
 #include "game/port.h"
 #include "video/frame.h"
 #include "video/native.h"
+#include "video/port_picture.h"
 
 #include <string.h>
 
@@ -48,7 +49,13 @@ static struct
 	uint32_t frame[HEIGHT][WIDTH];
 	struct video_frame list;
 	int width;
+	bool wide;                              /* picture_set_wide */
+	int side;                               /* the last frame's: PICTURE_WIDE_SIDE when it was wide, else 0 */
 } video;
+
+/* picture_set_cells: a port's cells, and the marks of those that take the game's place */
+static const uint16_t *own_words;
+static const uint8_t *own_marks;
 
 static const uint16_t transparent_row[WIDTH] = { 0 };
 
@@ -530,9 +537,12 @@ void picture_draw_frame(void)
 	mix_frame(frame);
 }
 
+static void forget_blank_tiles(void);
+
 void picture_init(const uint8_t *tiles, size_t tiles_size, const uint8_t *sprites, size_t sprites_size)
 {
 	memset(&video, 0, sizeof(video));
+	forget_blank_tiles();
 	video.tiles = tiles;
 	video.tile_count = (uint32_t)(tiles_size / 128);
 	video.sprite_rom = sprites;
@@ -541,6 +551,56 @@ void picture_init(const uint8_t *tiles, size_t tiles_size, const uint8_t *sprite
 	video.width = 320;
 	game_hooks.sprites_due = picture_sprites;
 	game_hooks.frame_shown = picture_draw_frame;
+}
+
+/* ---- what a port asks (video/port_picture.h) ---- */
+
+#define BLANK_TILES_MOST 0x8000    /* 4 banks of 8192 tiles */
+
+static uint8_t blank_tiles[BLANK_TILES_MOST];    /* by tile: 0 not looked at yet, 1 blank, 2 drawn */
+
+static void forget_blank_tiles(void)
+{
+	memset(blank_tiles, 0, sizeof(blank_tiles));
+}
+
+bool picture_cell_blank(uint16_t cell)
+{
+	const struct video_settings *settings = &video_state.settings;
+	const uint32_t bank = (settings->external_bank & 1u) << 1 | (settings->tile_bank ? 1u : 0u);
+	const uint32_t tile = (bank << 13 | (cell & 0x1fff)) % video.tile_count % BLANK_TILES_MOST;
+
+	if (blank_tiles[tile] == 0)
+	{
+		const uint8_t *bytes = &video.tiles[(size_t)tile * 128];
+		int index = 0;
+
+		while (index < 128 && bytes[index] == 0)
+			index++;
+		blank_tiles[tile] = index == 128 ? 1 : 2;
+	}
+	return blank_tiles[tile] == 1;
+}
+
+int picture_tile_pen(uint32_t tile, int x, int y)
+{
+	return tile_pen(tile, x & 15, y & 15);
+}
+
+void picture_set_cells(const uint16_t *words, const uint8_t *marks)
+{
+	own_words = words;
+	own_marks = words ? marks : NULL;
+}
+
+void picture_set_wide(bool wide)
+{
+	video.wide = wide;
+}
+
+int picture_side(void)
+{
+	return video.side;
 }
 
 const uint32_t *picture_frame(int *width)

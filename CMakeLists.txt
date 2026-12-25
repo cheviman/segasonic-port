@@ -98,6 +98,7 @@ file(GLOB_RECURSE SONIC_DECOMPILED CONFIGURE_DEPENDS ${SONIC_DECOMPILED_DIR}/*.c
 if(SONIC_DECOMPILED)
 	add_library(sonic_game STATIC runtime/src/game.c runtime/src/clock.c runtime/src/cabinet.c runtime/src/saved.c
 		runtime/src/tables.c runtime/src/video_layer_native.c runtime/src/video_lists.c runtime/src/video_draw.c
+		runtime/src/picture_workers.c
 		runtime/src/sound_data.c runtime/src/sound_events_log.c runtime/src/sound_program_data.c
 		runtime/src/sound_schedule.c runtime/src/sound_layer.c runtime/src/sampler.c ${SONIC_DECOMPILED})
 	# (/O1 for the game's C: with /O2, MSVC 14.50 unrolls init_sprite_hardware's loop with float sums over registers
@@ -112,6 +113,11 @@ if(SONIC_DECOMPILED)
 	set_source_files_properties(${SONIC_DECOMPILED} PROPERTIES COMPILE_OPTIONS "${SONIC_GAME_FLAGS}")
 	target_include_directories(sonic_game PUBLIC runtime/include ${SONIC_DECOMPILED_DIR} ${SONIC_DECOMPILED_DIR}/sound)
 	target_link_libraries(sonic_game PUBLIC sonic_data)
+	# (the picture's rows on several threads, picture_workers.c: POSIX threads but on Windows and the Switch)
+	if(NOT WIN32 AND NOT (NINTENDO_SWITCH OR CMAKE_SYSTEM_NAME STREQUAL "NintendoSwitch"))
+		find_package(Threads REQUIRED)
+		target_link_libraries(sonic_game PUBLIC Threads::Threads)
+	endif()
 	if(UNIX AND NOT APPLE)
 		target_link_libraries(sonic_game PUBLIC m)    # (the C library's maths are apart there)
 	endif()

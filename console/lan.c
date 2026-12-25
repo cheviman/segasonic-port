@@ -221,7 +221,7 @@ int console_lan_member_count(void)
 }
 
 /* A device of the room, as the room's page lists it: its player's number, its name, HOST, YOU, WAITING when
-   unheard; one past the cabinet's three players watches */
+   unheard; one past the cabinet's three players has none, till it leaves (check_room) */
 void console_lan_member_text(int index, char *text, size_t size)
 {
 	lan_member members[LAN_DEVICES];
@@ -279,6 +279,26 @@ void console_lan_problem_seen(void)
 	lan.problem = NULL;
 }
 
+/* In a room this device has no place in, out of it with why (the library's rooms hold four devices, the cabinet three
+   players: JOIN's list says a room is full half a second late, and four devices at once left a room whose host could
+   not START) */
+static void check_room(void)
+{
+	lan_member members[LAN_DEVICES];
+	const int count = lan_role_of(lan.device) == LAN_IN_ROOM && !lan_hosting(lan.device)
+		? lan_members(lan.device, members) : 0;
+	const char *problem = NULL;
+
+	for (int index = 0; index < count; index++)
+		if (members[index].own && members[index].first_slot >= CONSOLE_LAN_SLOTS)
+			problem = "ROOM FULL";
+	if (problem)
+	{
+		leave_now();
+		lan.problem = problem;
+	}
+}
+
 /* Each frame on the MULTIPLAYER pages: the datagrams, and the game's start */
 void console_lan_update(void)
 {
@@ -296,6 +316,7 @@ void console_lan_update(void)
 	}
 	lan_update(lan.device);
 	take_problem();
+	check_room();
 	if (lan_game_started(lan.device, lan.settings, &lan.settings_size, &lan.first_slot))
 	{
 		lan.reset_wanted = true;

@@ -21,6 +21,8 @@ The frames both devices wrote are compared one by one: a game in lockstep has ev
 """
 import argparse
 import heapq
+import struct
+import os
 import random
 import re
 import select
@@ -152,8 +154,10 @@ def play(seed, frames, begin=PLAY):
 
 
 class Device:
-    def __init__(self, name, actions, frames, options=(), until=None):
+    def __init__(self, name, actions, frames, options=(), until=None, environment=None):
         self.name, self.actions, self.frames, self.options = name, actions, frames, list(options)
+        self.environment = environment or {}
+        self.before = None       # a function of the case's folder and the options: a file of its own to begin with
         self.until = until        # a function of the devices started: its text needed to begin (a room's code)
 
 
@@ -164,13 +168,13 @@ class Result:
         self.states = re.findall(r"^lan +[0-9.]+ frame [0-9]+: (.*)$", self.log, re.MULTILINE)
         self.hashes = {}
         path = folder / f"{device.name}.hashes"
-        self.repeats = False
+        game = 0        # (its hashes by game and frame: a second game begins at frame 0 again)
         for line in path.read_text().splitlines() if path.exists() else []:
             fields = line.split()
             if len(fields) == 2 and len(fields[1]) == 16:
-                if int(fields[0]) in self.hashes:
-                    self.repeats = True
-                self.hashes[int(fields[0])] = fields[1]
+                if (game, int(fields[0])) in self.hashes:
+                    game += 1
+                self.hashes[(game, int(fields[0]))] = fields[1]
 
     def saw(self, pattern):
         return any(re.search(pattern, state) for state in self.states)
@@ -200,11 +204,11 @@ class Run:
     def same(self, first, second, least, until=None):
         """Every frame both have (before 'until') with the same state, at least 'least' of them"""
         one, other = self.results[first].hashes, self.results[second].hashes
-        both = [frame for frame in sorted(set(one) & set(other)) if until is None or frame < until]
+        both = [frame for frame in sorted(set(one) & set(other)) if until is None or frame[1] < until]
         parted = next((frame for frame in both if one[frame] != other[frame]), None)
         self.expect(parted is None and len(both) >= least,
                     f"{first} and {second}: {len(both)} frames" + (" the same" if parted is None
-                                                                    else f", parted at frame {parted}"))
+                                                                    else f", parted at frame {parted[1]}"))
 
 
 def run_case(name, make, check, options, ports, setting):
@@ -223,6 +227,8 @@ def run_case(name, make, check, options, ports, setting):
         network.start()
     started, processes = time.perf_counter(), []
     for index, device in enumerate(devices):
+        if device.before:
+            device.before(folder, options)
         if device.until:
             device.actions = device.until(folder)
         (folder / f"{device.name}.actions").write_text("\n".join(device.actions) + "\n")
@@ -235,7 +241,8 @@ def run_case(name, make, check, options, ports, setting):
             command[2] = given[at + 1]
             del given[at:at + 2]
         with open(folder / f"{device.name}.log", "w") as log:
-            processes.append(subprocess.Popen(command + given, stdout=log, stderr=log, cwd=folder))
+            processes.append(subprocess.Popen(command + given, stdout=log, stderr=log, cwd=folder,
+                                              env={**os.environ, **device.environment}))
     codes = []
     for process, device in zip(processes, devices):
         try:
@@ -332,7 +339,7 @@ def _():
 def _():
     def check(run):
         run.same("ALICE", "BOB", 900, 900)
-        run.expect(run["ALICE"].saw("OUT OF STEP") and run["BOB"].saw("OUT OF STEP"),
+        run.expect(run["ALICE"].last == run["BOB"].last == "off, problem: OUT OF STEP",
                    f"both say OUT OF STEP (ALICE: {run['ALICE'].last}; BOB: {run['BOB'].last})")
         run.expect(max(run["ALICE"].frames, run["BOB"].frames) < 960,
                    f"the game ended there ({run['ALICE'].frames} and {run['BOB'].frames} frames)")
@@ -344,7 +351,7 @@ def _():
     def check(run):
         run.same("BOB", "CAROL", 900)
         for name in run.results:
-            run.expect(run[name].saw("OUT OF STEP"), f"{name} says OUT OF STEP ({run[name].last})")
+            run.expect(run[name].last == "off, problem: OUT OF STEP", f"{name} says OUT OF STEP ({run[name].last})")
     return three((("--lan-at", "900:diverge"), (), ()), 2900, 960), check
 
 
@@ -399,8 +406,8 @@ def _():
     def check(run):
         run.same("ALICE", "BOB", 600)
         for name in ("BOB", "CAROL"):
-            run.expect(run[name].saw("problem: HOST GONE") and not run[name].saw("OUT OF STEP"),
-                       f"{name} is told ({run[name].last})")
+            # (as its last state: the player still rolling and jumping for a second does not take the page from it)
+            run.expect(run[name].last == "off, problem: HOST GONE", f"{name} is told ({run[name].last})")
             run.expect(run[name].frames < 640, f"{name}'s game ended ({run[name].frames} frames)")
     return three((("--lan-at", "600:leave"), (), ()), 2600, 660), check
 
@@ -410,7 +417,7 @@ def _():
     def check(run):
         run.same("ALICE", "BOB", 600)
         run.expect(run["BOB"].saw("WAITING FOR ALICE"), "BOB sees WAITING FOR ALICE while it holds")
-        run.expect(run["BOB"].saw("problem: HOST GONE"), f"BOB is told ({run['BOB'].last})")
+        run.expect(run["BOB"].last == "off, problem: HOST GONE", f"BOB is told ({run['BOB'].last})")
     return two(("--lan-at", "600:quit"), frames=2600, until=660), check
 
 
@@ -590,10 +597,66 @@ def _():
             Device("BOB", None, frames + AFTER, until=right), Device("CAROL", None, frames + AFTER, until=wrong_first)], check
 
 
+@case("second_game")
+def _():
+    # The host leaves its first game; the three make another, its state not the first one's leavings
+    def check(run):
+        for name in ("BOB", "CAROL"):
+            games = max(game for game, _ in run[name].hashes) + 1
+            run.expect(games == 2, f"{name} played {games} games")
+            run.same("ALICE", name, 1200)
+    devices = three((("--lan-at", "300:leave"), (), ()), 3900, 360)
+    devices[0].actions += ["2100 accept", "2700 accept"] + play(4, 3900, 2790)
+    devices[1].actions += ["2130 down", "2160 accept", "2400 accept"] + play(5, 3900, 2790)
+    devices[2].actions += ["2130 down", "2160 accept", "2440 accept"] + play(6, 3900, 2790)
+    return devices, check
+
+
+# ---- what the devices have of their own ----
+
 @case("local_settings")
 def _():
-    # WIDE, the video drawn or not, its threads, CONTINUES and the EEPROM's DIFFICULTY: a device's own, and not the game's
-    return three(((), ("--wide", "--video-hashes", "bob.video"), ("--video-hashes", "carol.video"))), all_the_same(2000)
+    # WIDE, the video drawn or not, its threads: a device's own, and not the game's
+    devices = three(((), ("--wide", "--video-hashes", "bob.video"), ("--video-hashes", "carol.video")))
+    devices[2].environment = {"SEGASONIC_VIDEO_WORKERS": "4"}
+    return devices, all_the_same(2000)
+
+
+@case("wide_host")
+def _():
+    # The host's WIDE is the game's: its guest, not wide, plays it wide too
+    return two(("--wide",)), all_the_same(2000)
+
+
+def changed_assets(folder, options):
+    """BOB's assets: the pack with one byte of the program ROM's data changed, as a player's own copy could be"""
+    pack = bytearray(options.assets.read_bytes())
+    at, assets = 12, struct.unpack_from("<I", pack, 8)[0]
+    for _ in range(assets):
+        kind, region, name_size, _, size = struct.unpack_from("<BBHII", pack, at)
+        name = pack[at + 12:at + 12 + name_size].decode()
+        at += 12 + name_size
+        if name == "stage_01_02_11_12_section_speeds":
+            pack[at + 1] ^= 1
+            (folder / "changed.assets").write_bytes(pack)
+            return
+        at += 1 if kind == 1 else size
+    raise RuntimeError("no such asset")
+
+
+@case("other_data")
+def _():
+    # A device whose game's data are not the host's does not get into its game, and says why; the host plays with the rest
+    def check(run):
+        run.expect(run["BOB"].last == "off, problem: NOT THE SAME GAME DATA AS THE HOST",
+                   f"BOB is told ({run['BOB'].last})")
+        run.expect(not run["BOB"].saw("^playing"), "BOB plays no game")
+        run.same("ALICE", "CAROL", 500)
+    devices = three(((), ("--assets", "changed.assets"), ()), 2600, 0)
+    devices[0].actions += play(1, 2600)
+    devices[2].actions += play(3, 2600)
+    devices[1].before = changed_assets
+    return devices, check
 
 
 def main():

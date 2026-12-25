@@ -573,6 +573,7 @@ static struct
 {
 	uint32_t frame;
 	int what, ms;
+	bool done;
 } lan_events[MAX_LAN_EVENTS];
 static int lan_event_count;
 
@@ -617,8 +618,9 @@ static void lan_frame_events(uint32_t frame)
 {
 	for (int index = 0; index < lan_event_count; index++)
 	{
-		if (lan_events[index].frame != frame)
+		if (lan_events[index].done || lan_events[index].frame != frame)
 			continue;
+		lan_events[index].done = true;    /* (once, not in a second game too) */
 		fprintf(stderr, "lan event: %s at frame %" PRIu32 "\n", lan_event_names[lan_events[index].what], frame);
 		fflush(stderr);
 		switch (lan_events[index].what)

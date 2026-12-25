@@ -12,10 +12,8 @@
 #    mirror the bars with flip_test_coordinates, so they start at odd x; 08: not flipped) and the
 #    drawing window bitmap_window_left/top/right/bottom (20F206-20F20D, 16 bits each), which only
 #    clear_bitmap_layer sets (0,0-1FF,DF). Smaller windows make clip_rect_to_window cut and drop bars
-#    (1 and 2 pixel wide ones too) and draw_line clip (get_window_outcode, clip_line_to_window and its
-#    cases); because test_crt loads the coordinates with mov.h, the upper halves of R0-R3 hold stale
-#    values that the 32-bit clip arithmetic picks up, so clipped lines come out diagonal and take the
-#    diagonal drawing paths too. (Windows whose bottom is DF make draw_line loop forever: not used.)
+#    (1 and 2 pixel wide ones too). The crosshatch always gets the whole window, the only one the
+#    game has: with a smaller one the original clips its lines with what its registers held before.
 # 2. GAME ASSIGNMENTS with CABINET TYPE 3P and MOVING SEAT USE poked (20F625, 20F624): the screen turns
 #    the moving seat off (09DB44); then the cursor poked to 8 (20CA1E), the SMALL/LARGE item the
 #    cursor list (115BBB) cannot reach: TEST toggles setting_small_large (09DBF3). Before EXIT saves the
@@ -100,29 +98,69 @@
 +0    set bitmap_window_bottom = 0x90
 +0    mode 08
 +1    press test                                # colour bars
-+20   press test                                # crosshatch
++20   set bitmap_window_left = 0x0                 # the whole window for the lines: no line of the test is ever clipped
++0    set bitmap_window_top = 0x0
++0    set bitmap_window_right = 0x1FF
++0    set bitmap_window_bottom = 0xDF
++0    press test                                # crosshatch
 +20   press test                                # back to the menu
++0    set bitmap_window_left = 0x0
++0    set bitmap_window_top = 0x0
++0    set bitmap_window_right = 0x100
++0    set bitmap_window_bottom = 0x90
 +20   set bitmap_window_top = 0x41              # C.R.T.: 8 bpp, not flipped, window 0,41-100,D0
 +0    set bitmap_window_bottom = 0xD0
 +0    mode 08
 +1    press test                                # colour bars
-+20   press test                                # crosshatch
++20   set bitmap_window_left = 0x0                 # the whole window for the lines: no line of the test is ever clipped
++0    set bitmap_window_top = 0x0
++0    set bitmap_window_right = 0x1FF
++0    set bitmap_window_bottom = 0xDF
++0    press test                                # crosshatch
 +20   press test                                # back to the menu
++0    set bitmap_window_left = 0x0
++0    set bitmap_window_top = 0x41
++0    set bitmap_window_right = 0x100
++0    set bitmap_window_bottom = 0xD0
 +20   set bitmap_8bpp = 0x0                     # C.R.T.: 4 bpp, not flipped, window 0,41-100,D0
 +0    mode 08
 +1    press test                                # colour bars
-+20   press test                                # crosshatch
++20   set bitmap_window_left = 0x0                 # the whole window for the lines: no line of the test is ever clipped
++0    set bitmap_window_top = 0x0
++0    set bitmap_window_right = 0x1FF
++0    set bitmap_window_bottom = 0xDF
++0    press test                                # crosshatch
 +20   press test                                # back to the menu
++0    set bitmap_window_left = 0x0
++0    set bitmap_window_top = 0x41
++0    set bitmap_window_right = 0x100
++0    set bitmap_window_bottom = 0xD0
 +20   set bitmap_8bpp = 0x1                     # C.R.T.: 8 bpp, flipped, window 0,41-100,D0
 +0    mode 0A
 +1    press test                                # colour bars
-+20   press test                                # crosshatch
++20   set bitmap_window_left = 0x0                 # the whole window for the lines: no line of the test is ever clipped
++0    set bitmap_window_top = 0x0
++0    set bitmap_window_right = 0x1FF
++0    set bitmap_window_bottom = 0xDF
++0    press test                                # crosshatch
 +20   press test                                # back to the menu
++0    set bitmap_window_left = 0x0
++0    set bitmap_window_top = 0x41
++0    set bitmap_window_right = 0x100
++0    set bitmap_window_bottom = 0xD0
 +20   set bitmap_8bpp = 0x0                     # C.R.T.: 4 bpp, flipped, window 0,41-100,D0
 +0    mode 0A
 +1    press test                                # colour bars
-+20   press test                                # crosshatch
++20   set bitmap_window_left = 0x0                 # the whole window for the lines: no line of the test is ever clipped
++0    set bitmap_window_top = 0x0
++0    set bitmap_window_right = 0x1FF
++0    set bitmap_window_bottom = 0xDF
++0    press test                                # crosshatch
 +20   press test                                # back to the menu
++0    set bitmap_window_left = 0x0
++0    set bitmap_window_top = 0x41
++0    set bitmap_window_right = 0x100
++0    set bitmap_window_bottom = 0xD0
 +20   set bitmap_8bpp = 0x1                     # back to what the test mode set
 +0    set bitmap_window_top = 0x0
 +0    set bitmap_window_right = 0x1FF

@@ -27,7 +27,7 @@ This repository stays the faithful reference: the game to play, built on it, goe
 |---|---|
 | The program's functions decompiled, named and commented | all: 2,296 functions of C |
 | Bytes of the program ROMs accounted for | 786,432 of 786,432 |
-| Scenarios identical to the original (state, picture, sound) | 98 of 98, 1.5 million frames ([what differs, and why](docs/details.md#what-differs-from-the-original)) |
+| Scenarios identical to the original (state, picture, sound) | 98 of 98, 1.5 million frames ([how it is checked](docs/details.md#how-it-is-verified)) |
 | The same scenarios on a big-endian processor (PowerPC) | 98 of 98 (picture and sound) |
 | Board, CPU or MAME left in the game's C | none |
 

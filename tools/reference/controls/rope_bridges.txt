@@ -140,6 +140,9 @@
 3701  poke 20F08E 20
 3701  poke 20F08F 00
 3740  poke 204FDE 18
+# 3705: both bridges long enough for all the planks the five rows give them, as the game's always are
+3705  poke 20F0B0 34
++0    poke 20E542 34
 3795  poke 20B147 0F
 3795  poke 20B14E 7C
 3795  poke 20B14F FC

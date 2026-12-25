@@ -56,6 +56,9 @@
 +0    made B076 0030
 +0    made B078 FFFF
 3701  set bridge_spawn_cursor = made_up+0xB000
+# 3705: both bridges long enough for all the planks the five rows give them, as the game's always are
+3705  set bridge_0_plank_count = 0x34
++0    set bridge_1_plank_count = 0x34
 3795  set objects[1].kind = 0xF
 +0    set objects[1].x = 0xFC7C0000
 +0    set objects[1].y = 0x5400000

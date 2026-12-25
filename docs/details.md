@@ -16,7 +16,7 @@ with it: the work RAM, the picture and the sound chips' writes. When the state b
 step of the C ran frame by frame beside the step before, both saying their state by its members' names.
 
 The original still plays the same scripts (by address, in `tools/reference/controls/`), and its picture can be compared
-again at any time; the frames that differ are the ones of the table below:
+again at any time; no frame differs:
 
 ```bash
 python tools/check_scenarios.py --original
@@ -51,21 +51,22 @@ makes a wrong loop with it at `/O2`, so the game's C is built with `/O1`), `-DSO
 
 ## What differs from the original
 
-The scripts below end identical but for some frames. None is something a player can see: they come from situations only
-the script makes, or from what the original reads that nobody set.
+The picture, nothing: every frame of the 98 scripts is the original's.
 
-| Script | Frames | |
-|---|---:|---|
-| `test_mode` | 4,920 of 9,617 | the original's layers show the memories the tests fill and its video registers as cells; the C has neither |
-| `test_mode_bitmap_and_backup` | 95 | with the window made smaller by the script, the original clips the test's lines with the leftovers of its registers, and draws them slanted |
-| `rope_bridges` | 225 | a list of bridges the game does not have, which takes every object there is; the original then writes over objects in use |
-| `results_and_map` | 13 | the script gives a sprite two kinds that are not a sprite's |
-| `coins_credits_and_interrupts` | 3 | the script holds the board's interrupts for a frame |
-| `stage_11` | 6 | the ending cycles a palette past its end: the original reads the next table's addresses as colours |
-| `stage_exit_entry_tables` | 2 | the map's marker, sent there by the script, before the game gives it its place |
+That includes two things the original shows because of a bug, kept here. When Eggman's machine flies off in the ending,
+its palette can start past the end of its table, and for 6 frames the colours are what the program has after it. And with
+MONITOR FLIP on REVERSE, the top of the operator's menu shows what the memory test left in the video memory below the
+screen.
+
+Three scripts forced things only the board has, and no longer do, on either side: `coins_credits_and_interrupts` held the
+board's interrupts, `results_and_map` wrote over a byte of an address, and `test_mode_bitmap_and_backup` drew the
+crosshatch in a window smaller than the screen, where the original clips the lines with what its registers held before.
+Two more give the C what the original finds in its memory, or both sides the same start: `stage_exit_entry_tables` shows a
+map with no trail, whose marker the original draws with what another object left there, and `rope_bridges` lays more planks
+than its bridges say they have, so both bridges are now made long enough.
 
 One start was chosen: the burning boulders of stage 8 begin not held back. The original starts their count from what the
-object's memory held before: the first boulder of each pair may roll slowly there for up to 8 frames.
+object's memory held before: the first boulder of each pair may roll slowly there for up to 8 frames. No script shows it.
 
 ## Reading the C
 

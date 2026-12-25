@@ -59,6 +59,15 @@
 7400  press start1
 7599  set players[0].state = 0x2A
 7600  set game_mode = 0x17
+# 8304: stage 7's map has no trail, and the original draws its dot with what the last object there left: the same here
+8304  set objects[106].map_screen.base_x = 0x20
++0    set objects[106].map_screen.base_y = 0x38
++0    set objects[106].map_screen.step_x = 0x7F100020
++0    set objects[106].map_screen.step_y = 0xFFFB0020
++0    set objects[106].map_screen.offset_x = 0xFFCFFFE0
++0    set objects[106].map_screen.offset_y = 0x7EB50000
++0    set objects[106].map_screen.trail_done = 0x32
++0    set objects[106].map_screen.segment_timer = 0x5000
 9199  set players[0].state = 0x2A
 9200  set game_mode = 0x17
 10799 set players[0].state = 0x2A

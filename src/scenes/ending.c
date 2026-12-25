@@ -1553,6 +1553,37 @@ static void open_circle_wipe(void)
 	}
 }
 
+/* What comes after ending_eggman_cycle_palettes in the original's program, taken as colours: the list of the stages'
+   palettes. */
+static const struct palette_row past_eggman_cycle_palettes[6] =
+{
+	{ { 0x8D6C, 0x0010, 0x0310, 0x0000, 0x8D6C, 0x0010, 0x0310, 0x0000, 0x8D6C, 0x0010, 0x0310, 0x0000, 0x8D6C, 0x0010, 0x0310, 0x0000 } },
+	{ { 0x938C, 0x0010, 0x0250, 0x0000, 0x982C, 0x0010, 0x0270, 0x0000, 0x982C, 0x0010, 0x0270, 0x0000, 0x982C, 0x0010, 0x0270, 0x0000 } },
+	{ { 0x982C, 0x0010, 0x0270, 0x0000, 0x9D0C, 0x0010, 0x01E0, 0x0000, 0xA0CC, 0x0010, 0x0280, 0x0000, 0xACEC, 0x0010, 0x0230, 0x0000 } },
+	{ { 0xACEC, 0x0010, 0x0230, 0x0000, 0xACEC, 0x0010, 0x0230, 0x0000, 0xACEC, 0x0010, 0x0230, 0x0000, 0xACEC, 0x0010, 0x0230, 0x0000 } },
+	{ { 0xA5CC, 0x0010, 0x0390, 0x0000, 0xB14C, 0x0010, 0x02C0, 0x0000, 0xA5CC, 0x0010, 0x0390, 0x0000, 0xA5CC, 0x0010, 0x0A88, 0x100F } },
+	{ { 0x106F, 0x10AF, 0x30FF, 0x7FFF, 0x000B, 0x0008, 0x0005, 0x37FF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0x0000, 0xFFFF, 0x0000, 0x000F } },
+};
+
+/* The palette of Eggman's machine: the next of 9, every 6 frames. The original's bug: the title's longer cycle can have
+   left its frame past the palettes, and what comes after them is on screen for the first 6 frames. */
+static void cycle_eggman_palette(void)
+{
+	struct palette_cycle *cycle = &game->palette_cycle_records[0];
+	const video_colour_place dest = video_colour_of(0x45E, 0);
+
+	cycle->delay = 6;
+	cycle->frame_count = 9;
+	if (cycle->timer <= 0 && cycle->frame > 9)
+	{
+		queue_vblank_copy(&past_eggman_cycle_palettes[cycle->frame - 10], dest);
+		cycle->frame = 0;
+		cycle->timer = cycle->delay - 1;
+		return;
+	}
+	cycle_palette(cycle, ending_eggman_cycle_palettes_data, dest, 1);
+}
+
 /* Eggman's machine in close-up flying off, the palette cycling; once small: a sound, a twinkle growing
    and shrinking, then a circle opening to the three runners across. */
 void ending_eggman_fly_away(void)
@@ -1561,12 +1592,7 @@ void ending_eggman_fly_away(void)
 
 	if (current_object->flags_low_byte == 0)
 		start_eggman_fly_away();
-	game->palette_cycle_records[0].delay = 6;
-	game->palette_cycle_records[0].frame_count = 9;
-	/* the title's longer cycle can have left its frame past these palettes: the last one, then */
-	if (game->palette_cycle_records[0].timer <= 0 && game->palette_cycle_records[0].frame > 9)
-		game->palette_cycle_records[0].frame = 9;
-	cycle_palette(&game->palette_cycle_records[0], ending_eggman_cycle_palettes_data, video_colour_of(0x45E, 0), 1);
+	cycle_eggman_palette();
 	if (current_object->sprite_scale >= 0x20)
 	{
 		shrink_eggman();

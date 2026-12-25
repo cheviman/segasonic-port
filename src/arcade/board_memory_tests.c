@@ -33,7 +33,7 @@ static uint16_t test_pattern_color(uint32_t at)
 /* the colours of a palette half the test reaches: 8 times round the four patterns */
 #define PALETTE_TEST_COLOURS (8u * 4u * RAM_TEST_RUN)
 
-/* what stands for the RAM under test: there is no board to test, and what the game has in memory is left alone */
+/* what stands for the RAM under test: there is no board to test */
 static uint16_t tested_ram[0x10000];
 
 static void fill_ram_with_patterns(uint32_t length)
@@ -105,10 +105,31 @@ void test_work_ram(void)
 	test_ram(0x10000u, 0x20u, 0x40u);
 }
 
+/* The tests of the video RAM and of the palette leave their patterns there. The game loads its own over them right after,
+   but not over all: the rows of the text plane below the screen, the letters past the font's and their colours stay as
+   the test left them, and MONITOR FLIP brings those rows to the top of the screen. */
+#define VIDEO_CELLS             0x10000u
+#define VIDEO_SETTINGS_CELLS    0xFF80u      /* 72 cells that show the video's settings, which are all set again after the test */
+#define VIDEO_SETTINGS_END      (VIDEO_SETTINGS_CELLS + 72u)
+
+static void leave_patterns_in_video_ram(void)
+{
+	for (uint32_t cell = 0; cell < VIDEO_CELLS; cell++)
+		if (cell < VIDEO_SETTINGS_CELLS || cell >= VIDEO_SETTINGS_END)
+			video_tile_word(video_cell_numbered(cell), test_pattern_byte(cell * 2u) | test_pattern_byte(cell * 2u + 1u) << 8);
+}
+
+static void leave_patterns_in_palette_half(uint32_t first_colour)
+{
+	for (uint32_t at = 0; at < PALETTE_TEST_COLOURS; at++)
+		video_colour_put(video_colour_of(0, first_colour + at), test_pattern_color(at));
+}
+
 /* Video RAM: bits 0x10000 (low nibble) and 0x8000 (high) at an even address, 0x4000 and 0x2000 at any. */
 void test_video_ram(void)
 {
 	test_picture_ram(0x20000u, 0x10000u);
+	leave_patterns_in_video_ram();
 }
 
 /* Sprite RAM, the same way, in bits 0x1000 down to 0x200. */
@@ -122,7 +143,9 @@ void test_sprite_ram(void)
 void test_palette_ram(void)
 {
 	test_palette_half(0x100u, 0x80u);
+	leave_patterns_in_palette_half(0u);
 	test_palette_half(0x40000u, 0x20000u);
+	leave_patterns_in_palette_half(0x2000u);
 }
 
 /* Sound RAM: bit 0x10 for any wrong byte. */

@@ -15,7 +15,7 @@ Usage: python tools/check_scenarios.py [NAME ...] [--jobs N] [--bin DIR] [--runn
   --no-state the picture and the sound only: the state's numbers are a 64-bit little-endian host's
   --save     write what the game does now as the reference: only after a change of the game that is meant
   --original plays the scripts on the original program too (s32ref: MAME's V60, Z80 and System 32 video; ROM set in rom/)
-             and says the frames whose picture is not the original's: docs/details.md has the ones there are, and why.
+             and says the frames whose picture is not the original's: there are none (docs/details.md).
              The original takes the same scripts by address, tools/reference/controls
 
 tests/reference.txt has one line a script: its frames, and a SHA-256 of each list of numbers the headless game writes, one

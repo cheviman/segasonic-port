@@ -24,9 +24,6 @@
 #   3600       game mode 9 for one frame during stage 6's opening scene (game mode 10, restored after):
 #              nothing sets game mode 9; game_mode_event_09 ends at 09EDC0. (In a stage with zone
 #              objects one such frame leaves the zone list unemptied and check_zones then loops)
-#   4000/4060  209097 = 02/00: the top byte of the destination of a palette cycle copy (stage 6's opening
-#              scene, record at 209090) asks run_vblank_copies for two copies (09F5EF); the game only
-#              ever stores 00 there
 #   9600       on stage 9's map the Eggman counts his third sound in 209055 (map_stage_09_sound_count),
 #              which only ever reaches 1 because his state 0 clears it: poked to 59, his next sound
 #              takes it to 5A and plays sound 95 (096471)
@@ -41,8 +38,9 @@
 2700  set objects[121].sprite_flags = 0xD040    # the how-to-play hand's sprite_flags D000 -> D040 (flip 1)
 2701  set objects[121].sprite_flags = 0xD080    # D080 (flip 2)
 2702  set objects[121].sprite_flags = 0xD0C0    # D0C0 (both)
-2703  set objects[121].sprite_flags = 0xD000    # 4000
-# 2705: D000 again
+2703  set objects[121].sprite_flags = 0x4000
+2704  set objects[121].sprite_flags = 0x8000
+2705  set objects[121].sprite_flags = 0xD000    # again
 3300  set game_mode = 0x8                       # Stage Select Mode
 +100  set stage = 0x6                           # stage 6
 +100  press start1

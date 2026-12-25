@@ -51,7 +51,8 @@ else()
 	set(SONIC_SWITCH_SDL SDL3::SDL3-static)
 endif()
 
-add_executable(SegaSonic ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c)
+add_executable(SegaSonic ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/pixels.c
+	ports/sdl/gl_present.c)
 target_link_libraries(SegaSonic PRIVATE sonic_game_console sonic_data ${SONIC_SWITCH_SDL})
 set_target_properties(SegaSonic PROPERTIES SUFFIX ".elf")
 

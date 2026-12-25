@@ -94,6 +94,7 @@ static bool mouse_click_taken;      /* that click, until its buttons are let go 
 #ifdef SEGASONIC_WINDOW_TEST
 #include "window_test.h"
 #endif
+#include "pixels.h"
 #ifndef SEGASONIC_HANDHELD
 #include "mice.h"
 #define SEPARATE_MICE 1    /* (each mouse SDL tells apart is a player's trackball: mice.h) */
@@ -139,8 +140,6 @@ static jmp_buf finished;
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
-static SDL_Texture *scaled;           /* smooth pixels: the picture a whole number of times its size */
-static int scaled_times;
 static SDL_AudioStream *audio;    /* the frames' sound on its way to the default device (SDL converts it) */
 static SDL_Gamepad *controllers[PLAYERS];
 static double mouse_rest[PLAYERS][2];    /* the fractions of a count the mouse has moved and not handed on */
@@ -245,9 +244,8 @@ static void load_eeprom(void)
 
 /* ---- the picture ---- */
 
-/* The frame in the window, as large as it fits with the game's proportions. Sharp pixels: the picture
-   scaled straight up, each pixel a block. Smooth ones ("sharp bilinear"): first a whole number of times with
-   sharp pixels into 'scaled', then that softened the rest of the way, so only the pixels' edges blend */
+/* The frame in the window, as large as it fits with the game's proportions, its pixels as OPTIONS > VIDEO's PIXELS has
+   them (pixels.c) */
 #define WIDE_WIDTH        398    /* 16:9 at 224 rows: the video's 416 less 9 at each side */
 #define WIDE_16_10_WIDTH  358    /* 16:10 (the Steam Deck's 1280 x 800): the video's 416 less 29 at each side */
 
@@ -326,53 +324,6 @@ static double window_scale_that_fits(void)
 	return scale;
 }
 #endif
-
-/* ---- CRT: a multiplying overlay on smooth pixels, the size the picture is shown at ---- */
-
-#define CRT_SCANLINE_DARK  0.45    /* how much the scanlines' edges darken (their middles keep it all) */
-#define CRT_MASK           0.80    /* the other two channels in a phosphor column */
-#define CRT_VIGNETTE       0.18    /* how much the corners darken */
-
-static SDL_Texture *crt_overlay;
-static int crt_width, crt_height;
-
-/* For each pixel of the shown picture: its game row's scanline (bright in the middle, dark at the edges),
-   the column's phosphor (red, green, blue in turn), and the vignette toward the edges */
-static void make_crt_overlay(int width, int height)
-{
-	uint32_t *pixels;
-	int pitch = 0;
-
-	if (crt_overlay && crt_width == width && crt_height == height)
-		return;
-	if (crt_overlay)
-		SDL_DestroyTexture(crt_overlay);
-	crt_overlay = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height);
-	crt_width = width;
-	crt_height = height;
-	if (!crt_overlay || !SDL_LockTexture(crt_overlay, NULL, (void **)&pixels, &pitch))
-		return;
-	for (int y = 0; y < height; y++)
-	{
-		const double row = (y + 0.5) * S32_VIDEO_HEIGHT / height;
-		const double scan = 1.0 - CRT_SCANLINE_DARK * (1.0 - sin(3.14159265358979 * (row - floor(row))));
-		const double dy = (2.0 * y / height - 1.0);
-
-		for (int x = 0; x < width; x++)
-		{
-			const double dx = (2.0 * x / width - 1.0);
-			const double light = scan * (1.0 - CRT_VIGNETTE * (dx * dx * dy * dy));
-			const int phosphor = x % 3;
-			const int red = (int)(255.0 * light * (phosphor == 0 ? 1.0 : CRT_MASK));
-			const int green = (int)(255.0 * light * (phosphor == 1 ? 1.0 : CRT_MASK));
-			const int blue = (int)(255.0 * light * (phosphor == 2 ? 1.0 : CRT_MASK));
-
-			pixels[y * (pitch / 4) + x] = 0xFF000000u | (uint32_t)red << 16 | (uint32_t)green << 8 | (uint32_t)blue;
-		}
-	}
-	SDL_UnlockTexture(crt_overlay);
-	SDL_SetTextureBlendMode(crt_overlay, SDL_BLENDMODE_MOD);
-}
 
 #ifdef SEGASONIC_CONSOLE
 /* ---- where the picture is not: OPTIONS' Sonic heads held still (console_backdrop) ---- */
@@ -548,6 +499,12 @@ static int ios_side_inset(int out_width)
 }
 #endif
 
+/* PIXELS' kind (pixels.h) */
+static int pixels_kind(void)
+{
+	return settings.crt ? PIXELS_CRT : settings.bilinear ? PIXELS_BILINEAR : settings.smooth ? PIXELS_SMOOTH : PIXELS_SHARP;
+}
+
 /* A game's frame a whole frame's time behind the game's pace (a screen a little slower than the board's 60 a
    second, or the machine busy) is not shown with VSYNC, so that it does not wait for the screen's refresh: the
    game, and its sound, keep their pace, a frame left out now and then (as outrunners-port's and TMNT's) */
@@ -562,7 +519,6 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 {
 	SDL_Rect source = { 0, 0, width, S32_VIDEO_HEIGHT };
 	SDL_Rect shown;
-	SDL_FRect from, to;    /* ('source' and 'shown' as SDL draws with them) */
 	int out_width = 0, out_height = 0;
 	double scale;
 
@@ -613,47 +569,9 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 		touch_layout(out_width, out_height, room);
 	}
 #endif
-	SDL_RectToFRect(&source, &from);
-	SDL_RectToFRect(&shown, &to);
-	/* plain bilinear: the picture straight to the window, softened all the way */
-	SDL_SetTextureScaleMode(texture, settings.bilinear && !settings.crt ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
-	if (settings.bilinear && !settings.crt)
-	{
-		clear_screen(&shown, scale, out_width, out_height);
-		SDL_RenderTexture(renderer, texture, &from, &to);
-	}
-	else if (settings.smooth || settings.crt)
-	{
-		const int times = SDL_max(1, (int)scale);
-		const SDL_FRect whole = { 0.0f, 0.0f, (float)(width * times), (float)(S32_VIDEO_HEIGHT * times) };
-
-		if (!scaled || scaled_times != times)
-		{
-			if (scaled)
-				SDL_DestroyTexture(scaled);
-			scaled = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
-				S32_VIDEO_MAX_WIDTH * times, S32_VIDEO_HEIGHT * times);
-			SDL_SetTextureScaleMode(scaled, SDL_SCALEMODE_LINEAR);
-			SDL_SetTextureBlendMode(scaled, SDL_BLENDMODE_NONE);    /* (SDL 3 would blend a target with alpha) */
-			scaled_times = times;
-		}
-		SDL_SetRenderTarget(renderer, scaled);
-		SDL_RenderTexture(renderer, texture, &from, &whole);
-		SDL_SetRenderTarget(renderer, NULL);
-		clear_screen(&shown, scale, out_width, out_height);
-		SDL_RenderTexture(renderer, scaled, &whole, &to);
-		if (settings.crt)
-		{
-			make_crt_overlay(shown.w, shown.h);
-			if (crt_overlay)
-				SDL_RenderTexture(renderer, crt_overlay, NULL, &to);
-		}
-	}
-	else
-	{
-		clear_screen(&shown, scale, out_width, out_height);
-		SDL_RenderTexture(renderer, texture, &from, &to);
-	}
+	pixels_prepare(renderer, texture, &source, &shown, pixels_kind());
+	clear_screen(&shown, scale, out_width, out_height);
+	pixels_draw();
 #ifdef SEGASONIC_CONSOLE
 	count_fps();
 	draw_fps(&shown);
@@ -832,15 +750,9 @@ static void toggle_full_screen(void)
 }
 
 /* Smooth or sharp pixels (present) */
-static void set_smooth(bool smooth)
-{
-	(void)smooth;    /* (present picks the way each frame: the game's texture stays sharp) */
-}
-
 static void toggle_smooth(void)
 {
 	settings.smooth = !settings.smooth;
-	set_smooth(settings.smooth);
 	settings_save();
 }
 
@@ -1123,11 +1035,9 @@ static void apply_settings(void)
 	apply_vsync();
 #ifdef SEGASONIC_HANDHELD
 	fix_settings();
-	set_smooth(settings.smooth);
 #else
 	const bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 
-	set_smooth(settings.smooth);
 	if (full != settings.full_screen)
 		SDL_SetWindowFullscreen(window, settings.full_screen);
 #ifndef SEGASONIC_TOUCH_TEST    /* (the touch controls' check: the window is a phone's screen, the shape it is given) */
@@ -2395,6 +2305,47 @@ static void open_log(void)
 #endif
 }
 
+/* The window's renderer: SDL 3's GL one where SMOOTH's and the CRTs' shaders can be (gl_present.c), OpenGL's on Windows
+   (SDL's first is Direct3D 11's) and OpenGL ES 3's on the Switch, Android and ARM's Linux (SDL's GLES renderer asks for
+   OpenGL ES 2 unless asked for more; where there is no OpenGL ES 3, as on a Raspberry Pi 3, SDL's first); elsewhere, and
+   on the Anbernic's SDL 2, SDL's first that works; its software one the last. SDL_RENDER_DRIVER, where it is set,
+   chooses. As outrunners-port's; the GPU's mixer asks for the same contexts */
+static SDL_Renderer *create_renderer(void)
+{
+	SDL_Renderer *created = NULL;
+#ifndef SEGASONIC_SDL2_LAYER
+#if defined(SDL_PLATFORM_WINDOWS)
+	const char *preferred = "opengl";
+#elif defined(__SWITCH__) || defined(__ANDROID__) || (defined(__linux__) && (defined(__aarch64__) || defined(__arm__)))
+	const char *preferred = "opengles2";
+#else
+	const char *preferred = NULL;
+#endif
+	const char *const asked = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
+
+	if (asked && *asked)
+		preferred = strchr(asked, ',') ? NULL : asked;    /* (a list: SDL's own choosing) */
+	if (preferred && strcmp(preferred, "opengles2") == 0)
+	{
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+		created = SDL_CreateRenderer(window, preferred);
+		if (!created)
+			SDL_GL_ResetAttributes();
+	}
+	else if (preferred)
+		created = SDL_CreateRenderer(window, preferred);
+	if (!created)
+		created = SDL_CreateRenderer(window, NULL);
+	if (!created)
+		created = SDL_CreateRenderer(window, SDL_SOFTWARE_RENDERER);
+#else
+	created = SDL_CreateRenderer(window, NULL);    /* (the layer's: the GPU's, else the software one) */
+#endif
+	return created;
+}
+
 int main(int argc, char **argv)
 {
 	SDL_AudioSpec wanted;
@@ -2571,10 +2522,8 @@ int main(int argc, char **argv)
 		}
 	}
 #endif
-	/* The platform's first renderer that starts, SDL's own in software the last of them. On Windows that is Direct3D
-	   11, SDL 3's first there (SDL 2's was Direct3D 9, and the game asked for 11 by a hint, which kept SDL from trying
-	   the others if it failed). SDL_RENDER_DRIVER in the environment still chooses; the log says which one came */
-	renderer = window ? SDL_CreateRenderer(window, NULL) : NULL;
+	/* SDL_RENDER_DRIVER in the environment still chooses; the log says which one came */
+	renderer = window ? create_renderer() : NULL;
 	if (renderer)
 		fprintf(stderr, "renderer: %s\n", SDL_GetRendererName(renderer));
 	texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,

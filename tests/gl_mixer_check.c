@@ -9,13 +9,16 @@
  *
  *    license:BSD-3-Clause
  *    Usage: gl_mixer_check --script FILE [--frames N] [--every N] [--renderer NAME] [--assets FILE] [--wide] [--cells]
- *                          [--scramble SEED [--only PARTS]] [--part] [--expected FILE [--takes-turns N]] [--time cpu|gpu|none] [--dump FOLDER]
+ *                          [--scramble SEED [--only PARTS]] [--part] [--overlay] [--again N]
+ *                          [--expected FILE [--takes-turns N]] [--time cpu|gpu|none] [--dump FOLDER]
  *    Every frame is drawn by both and compared (--every N: one of each N), the GPU's read back from the window's texture.
  *    --scramble draws each frame and sprite list with some of the picture's settings changed at random (put back for the
  *    game right after): the chip has effects the scripts' frames never use, such as the sprites' shadows. --only: of the
  *    list of sprites (l), its settings (s), the frame's settings (f) and the mixer (m), those in PARTS.
  *    --part draws them moved within the texture and from a column on, as a window narrower than the frame does. --wide:
  *    the wider picture; --cells: a port's own cells over the game's (both video/port_picture.h's).
+ *    --overlay puts a picture over each frame (gl_mixer_overlay), another each 5 frames. --again starts the picture
+ *    again every N frames, as a power-on does.
  *    --expected compares with a list of sonic_game_headless --video-hashes instead, and the CPU draws nothing the GPU does;
  *    with --takes-turns, who draws changes every N frames (the CPU, the GPU, and the GPU's frames asked of the CPU).
  *    --time draws and shows with one of them alone, or neither, and says what the frames took: the time in the calls, the
@@ -56,6 +59,9 @@ static uint64_t frames_wanted = 600;
 static uint64_t every = 1;
 static uint64_t turns;
 static bool part;
+static bool overlay;
+static uint64_t again;
+static bool wide;
 static enum timed timed;
 static test_script *script;
 static uint64_t *expected;
@@ -489,8 +495,41 @@ static void differs(const uint32_t *cpu, const uint32_t *gpu, int first, int wid
 	}
 }
 
+/* A picture of boxes, a third of them transparent, over the frame drawn by the GPU and over 'cpu', a copy of the CPU's */
+static bool put_overlay(const SDL_Rect *place, int first, uint32_t *cpu)
+{
+	static uint32_t over[PICTURE_MAX_WIDTH * PICTURE_HEIGHT];
+	const uint32_t picture = (uint32_t)(shown / 5);
+
+	for (int y = 0; y < PICTURE_HEIGHT; y++)
+		for (int x = 0; x < place->w; x++)
+		{
+			const uint32_t box = ((uint32_t)(x / 9) * 7u + (uint32_t)(y / 5) * 13u + picture) * 2654435761u;
+			uint32_t *const to = &cpu[y * PICTURE_MAX_WIDTH + first + x];
+
+			over[y * PICTURE_MAX_WIDTH + x] = (box >> 8) % 3 == 0 ? box & 0xffffff : box | 0xff000000;
+			if ((box >> 8) % 3 != 0)
+				*to = box & 0xffffff;
+		}
+	return gl_mixer_overlay(renderer, texture, place, over, PICTURE_MAX_WIDTH);
+}
+
+static void on_sprites_due(void);
+static void on_frame_shown(void);
+
+/* The picture as at a power-on, with the game where it is */
+static void start_again(void)
+{
+	picture_init(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
+	gl_mixer_graphics(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
+	picture_set_wide(wide);
+	game_hooks.sprites_due = on_sprites_due;
+	game_hooks.frame_shown = on_frame_shown;
+}
+
 static void on_frame_shown(void)
 {
+	static uint32_t reference[PICTURE_MAX_WIDTH * PICTURE_HEIGHT];
 	static uint32_t read[PICTURE_MAX_WIDTH * PICTURE_HEIGHT];
 	const uint32_t *pixels = read;
 	const uint64_t number = shown++;
@@ -509,6 +548,8 @@ static void on_frame_shown(void)
 
 		gl_mixer_use(users[number / turns % 3]);
 	}
+	if (again && number % again == again - 1)
+		start_again();
 	frame_or_scrambled();
 	if (number % every != 0)
 		return;
@@ -526,6 +567,8 @@ static void on_frame_shown(void)
 		place.y = (int)(number % 5);
 	}
 	memset(read, 0, sizeof(read));
+	if (!expected)
+		memcpy(reference, picture_frame(NULL), sizeof(reference));
 	if ((turns && number / turns % 3 == 2) || !gl_mixer_draw(renderer, texture, &place, first))
 	{
 		cpu_asked++;
@@ -533,8 +576,9 @@ static void on_frame_shown(void)
 	}
 	else
 	{
+		const bool over = !overlay || put_overlay(&place, first, reference);
 		const uint64_t start = SDL_GetPerformanceCounter();
-		const bool back = gl_mixer_read(renderer, texture, &place, read + first, PICTURE_MAX_WIDTH);
+		const bool back = over && gl_mixer_read(renderer, texture, &place, read + first, PICTURE_MAX_WIDTH);
 
 		in_read += SDL_GetPerformanceCounter() - start;
 		if (!back)
@@ -549,7 +593,7 @@ static void on_frame_shown(void)
 		one_colour = x % PICTURE_MAX_WIDTH < first || x % PICTURE_MAX_WIDTH >= first + place.w || pixels[x] == pixels[first];
 	of_one_colour += one_colour;
 	if (!expected)
-		differs(picture_frame(NULL), pixels, first, place.w, 0);
+		differs(reference, pixels, first, place.w, 0);
 	/* (the list has the frame shown before the game ended each of its frames) */
 }
 
@@ -672,7 +716,7 @@ int main(int argc, char **argv)
 	const char *script_path = NULL, *assets_path = NULL, *expected_path = NULL, *renderer_name = "opengl";
 	const struct gl_mixer_counts *const counts = gl_mixer_counts();
 	char beside[1024], error[256];
-	bool frames_given = false, wide = false, cells = false;
+	bool frames_given = false, cells = false;
 	const char *folder;
 	double processor;
 
@@ -685,6 +729,8 @@ int main(int argc, char **argv)
 			wide = !(taken = false);
 		else if (strcmp(argv[index], "--cells") == 0)
 			cells = !(taken = false);
+		else if (strcmp(argv[index], "--overlay") == 0)
+			overlay = !(taken = false);
 		else if (strcmp(argv[index], "--part") == 0)
 			part = !(taken = false);
 		else if (strcmp(argv[index], "--script") == 0 && value)
@@ -703,6 +749,8 @@ int main(int argc, char **argv)
 			random_state = (uint32_t)strtoul(value, NULL, 10) * 2654435761u;    /* (a number apart for each seed) */
 		else if (strcmp(argv[index], "--only") == 0 && value)
 			scrambled = value;
+		else if (strcmp(argv[index], "--again") == 0 && value)
+			again = strtoull(value, NULL, 10);
 		else if (strcmp(argv[index], "--every") == 0 && value)
 			every = strtoull(value, NULL, 10);
 		else if (strcmp(argv[index], "--frames") == 0 && value)

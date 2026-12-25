@@ -26,6 +26,7 @@
 #include "arcade_lan.h"    /* (before game.h: ram.h's names are macros) */
 #endif
 #include "game.h"
+#include "game/data.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -37,9 +38,12 @@ _Static_assert(CONSOLE_LAN_CODE_LENGTH == LAN_CODE_LENGTH, "console_lan.h's code
 #define LAN_GAME_VERSION    2          /* the game's datagrams and play: another version's devices are not heard (2: 2.0's) */
 #define LAN_BEACON_PORT     27760      /* (TMNT's 27740, OutRunners' 27720) */
 #define LAN_DELAY           3          /* frames: a player's controls play 3 frames after they are given */
-#define SETTINGS_LAYOUT     1u         /* the START's settings: this layout, CONTINUES, WIDE, the EEPROM */
-#define SETTINGS_BYTES      (3 + S32_EEPROM_BYTES)
+#define SETTINGS_LAYOUT     2u         /* the START's settings: this layout, CONTINUES, WIDE, the game's data's hash */
+#define SETTINGS_DATA       3          /* (data_hash, its low byte first), */
+#define SETTINGS_EEPROM     (SETTINGS_DATA + 8)    /* the EEPROM */
+#define SETTINGS_BYTES      (SETTINGS_EEPROM + S32_EEPROM_BYTES)
 #define S32_EEPROM_BYTES    ((int)sizeof(s32_board.eeprom.data))
+#define OTHER_DATA          "NOT THE SAME GAME DATA AS THE HOST"
 #define LEAVE_AFTER         30         /* a game over's host keeps its room half a second more (lan_update on the
                                           MULTIPLAYER page): a device a frame or two behind takes the game's last
                                           frames and its own game over, not HOST GONE (arcade-lan's LEAVE ends a
@@ -63,7 +67,6 @@ static struct
 	bool wide;
 	char waiting[LAN_NAME_LENGTH + 1];
 	int leave_after;           /* the host of a game ended for all: frames before it leaves its room (LEAVE_AFTER) */
-	bool starting_unread;      /* a START whose settings this version cannot read */
 	lan_room chosen;           /* JOIN's room whose code is being written: as it was chosen */
 } lan;
 
@@ -85,6 +88,34 @@ void console_lan_test(int beacon_port, int loss)
 	config.loss = loss;
 }
 
+static uint64_t hash_bytes(uint64_t hash, const uint8_t *bytes, size_t size)
+{
+	for (size_t at = 0; at < size; at++)
+		hash = (hash ^ bytes[at]) * 0x100000001B3ull;
+	return hash;
+}
+
+#define HASH_START          0xCBF29CE484222325ull    /* FNV-1a's */
+
+/* The game's data that its play reads, hashed once: the program ROM's and the sound board's. Two devices with other
+   data (an assets pack its player changed, another ROM set's) would play other games and part at some frame, so they
+   do not begin one. Not the tiles nor the sprites, which only draw */
+static uint64_t data_hash(void)
+{
+	static uint64_t hash;
+
+	if (!hash)
+		hash = hash_bytes(hash_bytes(HASH_START, game_program, GAME_PROGRAM_SIZE), game_sound, GAME_SOUND_SIZE);
+	return hash;
+}
+
+/* What a device says of its data in the room, a byte of the hash (arcade-lan sends a device's status with its JOIN and
+   the room's list whatever the game's mode): the whole one comes with the START */
+static uint8_t data_status(void)
+{
+	return (uint8_t)(data_hash() >> 56 ^ data_hash());
+}
+
 /* The device, opened when first wanted (its name OPTIONS' NAME, the settings') */
 static lan_device *device_of(void)
 {
@@ -94,6 +125,7 @@ static lan_device *device_of(void)
 			: CONSOLE_DEFAULT_NAME, 1);
 		if (!lan.device)
 			lan.problem = "NO NETWORK";
+		lan_set_status(lan.device, data_status());
 	}
 	return lan.device;
 }
@@ -263,7 +295,9 @@ void console_lan_start(void)
 	settings[0] = SETTINGS_LAYOUT;
 	settings[1] = (uint8_t)(int8_t)console_window_settings.continues;
 	settings[2] = console_window_settings.wide ? 1u : 0u;
-	memcpy(settings + 3, s32_board.eeprom.data, S32_EEPROM_BYTES);
+	for (int at = 0; at < 8; at++)
+		settings[SETTINGS_DATA + at] = (uint8_t)(data_hash() >> (8 * at));
+	memcpy(settings + SETTINGS_EEPROM, s32_board.eeprom.data, S32_EEPROM_BYTES);
 	if (console_lan_can_start())
 		lan_start(lan.device, settings, sizeof(settings));
 }
@@ -281,7 +315,7 @@ void console_lan_problem_seen(void)
 
 /* In a room this device has no place in, out of it with why (the library's rooms hold four devices, the cabinet three
    players: JOIN's list says a room is full half a second late, and four devices at once left a room whose host could
-   not START) */
+   not START); or one whose host has other data (data_hash) */
 static void check_room(void)
 {
 	lan_member members[LAN_DEVICES];
@@ -292,6 +326,8 @@ static void check_room(void)
 	for (int index = 0; index < count; index++)
 		if (members[index].own && members[index].first_slot >= CONSOLE_LAN_SLOTS)
 			problem = "ROOM FULL";
+	if (count > 0 && members[0].status != data_status())
+		problem = OTHER_DATA;
 	if (problem)
 	{
 		leave_now();
@@ -353,11 +389,24 @@ bool console_lan_settings(int *continues, bool *wide)
 	return true;
 }
 
+/* Why the START taken cannot begin a game here (NULL: it can): settings this version does not read, or a host with
+   other data */
+static const char *start_refused(void)
+{
+	uint64_t host_data = 0;
+
+	if (lan.settings_size < SETTINGS_BYTES || lan.settings[0] != SETTINGS_LAYOUT)
+		return "OTHER VERSION";
+	for (int at = 0; at < 8; at++)
+		host_data |= (uint64_t)lan.settings[SETTINGS_DATA + at] << (8 * at);
+	return host_data == data_hash() ? NULL : OTHER_DATA;
+}
+
 void console_lan_power_on(void)
 {
-	const bool starting = lan.starting && lan.settings_size >= SETTINGS_BYTES && lan.settings[0] == SETTINGS_LAYOUT;
+	const char *const refused = lan.starting ? start_refused() : NULL;
+	const bool starting = lan.starting && !refused;
 
-	lan.starting_unread = lan.starting && !starting;
 	lan.reset_wanted = false;
 	lan.starting = false;
 	lan.frame_given = false;
@@ -365,13 +414,12 @@ void console_lan_power_on(void)
 	console_power_on();
 	if (!starting)
 	{
-		/* (the game's end, or a START this version cannot read: this device's own, and the MULTIPLAYER page; out
-		   of a room whose START it could not read) */
-		if (lan.starting_unread)
+		/* (the game's end, or a START refused: this device's own, and the MULTIPLAYER page; out of a room whose
+		   START it refused) */
+		if (refused)
 		{
-			lan.starting_unread = false;
 			leave_now();
-			lan.problem = "OTHER VERSION";
+			lan.problem = refused;
 		}
 		if (lan.playing || lan.problem)
 			lan.page_after = true;
@@ -382,7 +430,7 @@ void console_lan_power_on(void)
 	lan.page_after = false;
 	lan.continues = (int8_t)lan.settings[1];
 	lan.wide = lan.settings[2] != 0u;
-	memcpy(s32_board.eeprom.data, lan.settings + 3, S32_EEPROM_BYTES);    /* (the host's, over the board's) */
+	memcpy(s32_board.eeprom.data, lan.settings + SETTINGS_EEPROM, S32_EEPROM_BYTES);    /* (the host's, over the board's) */
 }
 
 /* The game ended for this device ('all': for every device at once, the game over or out of step): the board to be reset
@@ -417,13 +465,8 @@ void console_lan_leave_game(void)
 /* The state the devices compare: FNV-1a over the work RAM and the RAM the sound board shares */
 uint64_t console_lan_state_hash(void)
 {
-	uint64_t hash = 0xCBF29CE484222325ull;
-
-	for (size_t at = 0; at < sizeof(s32_board.work_ram); at++)
-		hash = (hash ^ s32_board.work_ram[at]) * 0x100000001B3ull;
-	for (size_t at = 0; at < sizeof(s32_board.shared_ram); at++)
-		hash = (hash ^ s32_board.shared_ram[at]) * 0x100000001B3ull;
-	return hash;
+	return hash_bytes(hash_bytes(HASH_START, s32_board.work_ram, sizeof(s32_board.work_ram)), s32_board.shared_ram,
+		sizeof(s32_board.shared_ram));
 }
 
 /* Whom the game waits for when the library says no one: the host says it of the others, and a host unheard says nothing,

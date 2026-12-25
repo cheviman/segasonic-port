@@ -43,6 +43,7 @@ typedef struct
 	double ball_drag;     /* which keeps this part of its speed a frame, */
 	double ball_friction; /* and loses this many counts a frame more */
 	char name[CONSOLE_NAME_LENGTH + 1];    /* MULTIPLAYER > NAME: this device's player's, as the rooms show it */
+	bool room_code;       /* MULTIPLAYER > ROOM CODE: a room hosted asks for a code, which its page shows */
 	bool changed;
 } console_window;
 

@@ -15,7 +15,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The rooms: HOST (false: no network), JOIN's search, out of a room; NAME changed (the device opened again) */
+#define CONSOLE_LAN_CODE_LENGTH 4      /* a room's code: its letters (console_lan_code_letters) */
+
+/* The rooms: HOST (with a code when ROOM CODE is ON; false: no network), JOIN's search, out of a room; NAME changed (the device opened again) */
 bool console_lan_host(void);
 void console_lan_search(void);
 void console_lan_leave(void);
@@ -26,10 +28,17 @@ bool console_lan_in_room(void);       /* (joining too) */
 bool console_lan_joining(void);
 bool console_lan_hosting(void);
 
-/* JOIN's rooms, and one joined (false: full, playing, gone) */
+/* JOIN's rooms; one picked (false: full, playing, gone; 'coded': it asks for its code), and joined with its code
+   (NULL: none) */
 int console_lan_room_count(void);
 void console_lan_room_text(int index, char *text, size_t size);
-bool console_lan_join(int index);
+bool console_lan_choose(int index, bool *coded);
+bool console_lan_join_chosen(const char *code);
+
+/* The code of the room this device is in, for its players to tell the others (false: it has none), and the letters
+   one is made of */
+bool console_lan_code(char code[CONSOLE_LAN_CODE_LENGTH + 1]);
+const char *console_lan_code_letters(void);
 
 /* The room's devices, the host first */
 int console_lan_member_count(void);

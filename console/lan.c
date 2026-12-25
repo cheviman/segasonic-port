@@ -32,7 +32,9 @@
 
 #ifdef SEGASONIC_LAN
 
-#define LAN_GAME_VERSION    1          /* the game's datagrams and play: another version's devices are not heard */
+_Static_assert(CONSOLE_LAN_CODE_LENGTH == LAN_CODE_LENGTH, "console_lan.h's code is arcade-lan's");
+
+#define LAN_GAME_VERSION    2          /* the game's datagrams and play: another version's devices are not heard (2: 2.0's) */
 #define LAN_BEACON_PORT     27760      /* (TMNT's 27740, OutRunners' 27720) */
 #define LAN_DELAY           3          /* frames: a player's controls play 3 frames after they are given */
 #define SETTINGS_LAYOUT     1u         /* the START's settings: this layout, CONTINUES, WIDE, the EEPROM */
@@ -61,6 +63,7 @@ static struct
 	char waiting[LAN_NAME_LENGTH + 1];
 	int leave_after;           /* a game over's host: frames before it leaves its room (LEAVE_AFTER) */
 	bool starting_unread;      /* a START whose settings this version cannot read */
+	lan_room chosen;           /* JOIN's room whose code is being written: as it was chosen */
 } lan;
 
 /* Out of the room now (a game over's host too, before its half second) */
@@ -107,7 +110,7 @@ bool console_lan_host(void)
 	if (lan.leave_after > 0)
 		leave_now();
 	lan.problem = NULL;
-	return device_of() && lan_host(lan.device);
+	return device_of() && (console_window_settings.room_code ? lan_host_coded(lan.device) : lan_host(lan.device));
 }
 
 void console_lan_search(void)
@@ -162,7 +165,8 @@ int console_lan_room_count(void)
 	return lan.device ? lan_rooms(lan.device, rooms) : 0;
 }
 
-/* A room found, as JOIN lists it: its host's name, its players, PLAYING when its game goes on */
+/* A room found, as JOIN lists it: its host's name, its players, PLAYING when its game goes on, else CODE when it asks
+   for one */
 void console_lan_room_text(int index, char *text, size_t size)
 {
 	lan_room rooms[LAN_ROOMS];
@@ -174,18 +178,38 @@ void console_lan_room_text(int index, char *text, size_t size)
 		return;
 	}
 	snprintf(text, size, "%-10s %d OF %d%s", rooms[index].name, rooms[index].players, CONSOLE_LAN_SLOTS,
-		rooms[index].playing ? " PLAYING" : "");
+		rooms[index].playing ? " PLAYING" : (rooms[index].coded ? " CODE" : ""));
 }
 
-bool console_lan_join(int index)
+/* A room picked, kept as it is now (the list may change while its code is written): false when it takes no one */
+bool console_lan_choose(int index, bool *coded)
 {
 	lan_room rooms[LAN_ROOMS];
 	const int count = lan.device ? lan_rooms(lan.device, rooms) : 0;
 
 	if (index < 0 || index >= count || rooms[index].playing || rooms[index].players >= CONSOLE_LAN_SLOTS)
 		return false;
+	lan.chosen = rooms[index];
+	*coded = rooms[index].coded;
+	return true;
+}
+
+bool console_lan_join_chosen(const char *code)
+{
+	if (lan_role_of(lan.device) != LAN_SEARCHING)
+		return false;
 	lan.problem = NULL;
-	return lan_join(lan.device, &rooms[index]);
+	return lan_join_coded(lan.device, &lan.chosen, code);
+}
+
+bool console_lan_code(char code[CONSOLE_LAN_CODE_LENGTH + 1])
+{
+	return lan.device && lan_code(lan.device, code);
+}
+
+const char *console_lan_code_letters(void)
+{
+	return LAN_CODE_LETTERS;
 }
 
 int console_lan_member_count(void)
@@ -427,7 +451,11 @@ void console_lan_describe(char *text, size_t size)
 	static const char *const roles[] = { "off", "searching", "joining", "in room", "playing" };
 	lan_member members[LAN_DEVICES];
 	const int count = lan.device ? lan_members(lan.device, members) : 0;
+	char code[CONSOLE_LAN_CODE_LENGTH + 1] = "";
 	int at = snprintf(text, size, "%s%s", roles[lan_role_of(lan.device)], lan_hosting(lan.device) ? " (host)" : "");
+
+	if (console_lan_code(code) && at > 0 && (size_t)at < size)
+		at += snprintf(text + at, size - (size_t)at, ", code %s", code);
 
 	if (lan_role_of(lan.device) == LAN_SEARCHING)
 	{
@@ -462,7 +490,10 @@ bool console_lan_joining(void) { return false; }
 bool console_lan_hosting(void) { return false; }
 int console_lan_room_count(void) { return 0; }
 void console_lan_room_text(int index, char *text, size_t size) { (void)index; snprintf(text, size, "?"); }
-bool console_lan_join(int index) { (void)index; return false; }
+bool console_lan_choose(int index, bool *coded) { (void)index; (void)coded; return false; }
+bool console_lan_join_chosen(const char *code) { (void)code; return false; }
+bool console_lan_code(char code[CONSOLE_LAN_CODE_LENGTH + 1]) { (void)code; return false; }
+const char *console_lan_code_letters(void) { return "A"; }
 int console_lan_member_count(void) { return 0; }
 void console_lan_member_text(int index, char *text, size_t size) { (void)index; snprintf(text, size, "?"); }
 bool console_lan_can_start(void) { return false; }

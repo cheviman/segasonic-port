@@ -1062,6 +1062,7 @@ static void tell_console_settings(void)
 	console_window_settings.ball_drag = settings.ball_drag;
 	console_window_settings.ball_friction = settings.ball_friction;
 	SDL_strlcpy(console_window_settings.name, settings.name, sizeof(console_window_settings.name));
+	console_window_settings.room_code = settings.room_code;
 	console_window_settings.changed = false;
 }
 #endif
@@ -1941,6 +1942,7 @@ static void on_frame_done(void)
 		settings.ball_drag = console_window_settings.ball_drag;
 		settings.ball_friction = console_window_settings.ball_friction;
 		SDL_strlcpy(settings.name, console_window_settings.name, sizeof(settings.name));
+		settings.room_code = console_window_settings.room_code;
 		apply_settings();
 		settings_save();
 	}

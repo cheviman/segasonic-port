@@ -52,6 +52,7 @@ port_settings settings = {
 	.sega_jingle_layer = 2.0,
 	.title_music = 1.0,
 	.continues = 3.0,
+	.room_code = false,
 };
 
 /* A setting's place in the file and what it takes */
@@ -153,6 +154,9 @@ static const entry entries[] = {
 	{ "multiplayer", "name",
 		"your name in MULTIPLAYER's rooms: up to 10 of A-Z, 0-9, '.', '-' and spaces (MULTIPLAYER > NAME sets it)",
 		NULL, NULL, 0.0, 0.0, NULL, NULL, 0, settings.name, sizeof(settings.name) },
+	{ "multiplayer", "room_code",
+		"yes: a room you host asks for a code, which its page shows (MULTIPLAYER > ROOM CODE)",
+		NULL, &settings.room_code, 0.0, 0.0 },
 #endif
 };
 

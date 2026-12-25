@@ -528,6 +528,68 @@ def _():
     return devices, check
 
 
+# ---- a room with a code ----
+
+CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+CODED_HOST = MENU + ["820 down", "835 down", "850 accept", "880 up", "895 up", "910 accept"]    # (ROOM CODE ON, HOST)
+CODED_START = 3000
+
+
+def write_code(code, begin, before=CODE_LETTERS[0] * 4):
+    """CODE's controls: up and down to each letter from the one there, right to the next, accept"""
+    lines, at = [], begin
+    for place, letter in enumerate(code):
+        steps = (CODE_LETTERS.index(letter) - CODE_LETTERS.index(before[place])) % len(CODE_LETTERS)
+        name = "up" if steps <= len(CODE_LETTERS) // 2 else "down"
+        for _ in range(min(steps, len(CODE_LETTERS) - steps)):
+            lines.append(f"{at} {name}")
+            at += 4
+        if place + 1 < len(code):
+            lines.append(f"{at} right")
+            at += 4
+    return lines + [f"{at + 4} accept"], at + 4
+
+
+def room_code(folder):
+    """The code ALICE's page shows, once her room is open"""
+    until = time.perf_counter() + 60.0
+    while time.perf_counter() < until:
+        found = re.search(r"code ([A-Z2-9]{4})", (folder / "ALICE.log").read_text(errors="replace"))
+        if found:
+            return found.group(1)
+        time.sleep(0.1)
+    raise RuntimeError("no room code in ALICE's log")
+
+
+def other_code(code):
+    return CODE_LETTERS[(CODE_LETTERS.index(code[0]) + 1) % len(CODE_LETTERS)] + code[1:]
+
+
+@case("code", {"delay": 0.005, "jitter": 0.005, "loss": 5.0})
+def _():
+    # BOB writes the code; CAROL a wrong one, then goes back in and puts its one letter right
+    def right(folder):
+        return JOIN + write_code(room_code(folder), 1200)[0] + play(2, 9999, 2300)
+
+    def wrong_first(folder):
+        code = room_code(folder)
+        lines, at = write_code(other_code(code), 1200)
+        # (WRONG CODE goes back to MULTIPLAYER on HOST: JOIN again, the room, the letter)
+        again = [f"{at + 60} down", f"{at + 80} accept", f"{at + 230} accept"]
+        return JOIN + lines + again + write_code(code, at + 260, other_code(code))[0] + play(3, 9999, 2500)
+
+    def check(run):
+        run.expect(run["BOB"].saw(r"searching, \[ALICE .* CODE\]"), "JOIN's list says the room asks for a code")
+        run.expect(run["CAROL"].saw("problem: WRONG CODE"), "CAROL's wrong code is refused")
+        run.expect(not run["BOB"].saw("WRONG CODE"), "BOB's right one is not")
+        run.expect(run["ALICE"].saw("in room.*2P BOB, 3P CAROL"), "BOB and then CAROL are in the room")
+        run.same("ALICE", "BOB", 1000)
+        run.same("ALICE", "CAROL", 1000)
+    frames = CODED_START + 1400
+    return [Device("ALICE", CODED_HOST + [f"{CODED_START} accept"] + play(1, frames, CODED_START + 90), frames),
+            Device("BOB", None, frames + AFTER, until=right), Device("CAROL", None, frames + AFTER, until=wrong_first)], check
+
+
 @case("local_settings")
 def _():
     # WIDE, the video drawn or not, its threads, CONTINUES and the EEPROM's DIFFICULTY: a device's own, and not the game's

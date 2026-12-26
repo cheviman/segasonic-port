@@ -1021,6 +1021,38 @@ static bool app_events(void *data, SDL_Event *event)
 }
 #endif
 
+#if defined(SEGASONIC_CONSOLE) && !defined(SEGASONIC_HANDHELD)
+/* The mouse's pointer, while the mouse is not the trackball: hidden over the game once it has stood still for two seconds,
+   from the start too; moving it, or the pause, shows it again (outrunners-port's issue 60: a Raspberry Pi's sat in the
+   middle of the screen with no mouse to move it) */
+#define POINTER_SHOWN_MS  2000u
+static Uint64 pointer_moved;
+
+static void pointer_show(void)
+{
+	pointer_moved = SDL_GetTicks();
+	if (!SDL_CursorVisible())
+		SDL_ShowCursor();
+}
+
+static void pointer_event(const SDL_Event *event)
+{
+	if (event->type == SDL_EVENT_MOUSE_MOTION || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN
+		|| event->type == SDL_EVENT_MOUSE_WHEEL)
+		pointer_show();
+}
+
+static void pointer_frame(void)
+{
+	if (SDL_GetTicks() - pointer_moved >= POINTER_SHOWN_MS && SDL_CursorVisible())
+		SDL_HideCursor();
+}
+#else
+#define pointer_show()
+#define pointer_event(event)
+#define pointer_frame()
+#endif
+
 #ifdef SEGASONIC_CONSOLE
 /* The button, trigger or stick's way pressed on game controller 'which' for the action CONTROLS waits for, when it is
    the shown player's. With no controller of the shown player's plugged in, another's leaves the action as it was, as
@@ -1049,8 +1081,10 @@ static void read_events(void)
 {
 	SDL_Event event;
 
+	pointer_frame();
 	while (SDL_PollEvent(&event))
 	{
+		pointer_event(&event);
 		log_press(&event);
 #ifdef SEPARATE_MICE
 		mouse_to_mice(&event);
@@ -1543,6 +1577,7 @@ static void run_pause(void)
 #endif
 	mouse_held = false;    /* (a click takes it again) */
 	SDL_SetWindowRelativeMouseMode(window, false);
+	pointer_show();
 	if (audio)
 		SDL_PauseAudioStreamDevice(audio);
 	console_pause_choice(choice);
@@ -1550,8 +1585,10 @@ static void run_pause(void)
 	present(pause_picture, width, false);
 	while (pause_shown)
 	{
+		pointer_frame();
 		while (SDL_PollEvent(&event))
 		{
+			pointer_event(&event);
 			if (event.type == SDL_EVENT_QUIT)
 				longjmp(finished, 1);
 #ifdef SEGASONIC_HANDHELD_KEYS
@@ -2366,6 +2403,12 @@ int main(int argc, char **argv)
 	window_test_hints();
 #endif
 	add_mappings();
+#if defined(SDL_PLATFORM_LINUX) && !defined(SDL_PLATFORM_ANDROID) && !defined(SEGASONIC_HANDHELD)
+	/* (a Switch controller, or one in Switch mode, through the kernel's driver (hid_nintendo) and evdev, not SDL's own
+	   HIDAPI driver: on Batocera its hidraw and the kernel's driver fought over it and no button reached the game,
+	   outrunners-port's issue 65; SDL_JOYSTICK_HIDAPI_SWITCH=1 in the environment still picks SDL's) */
+	SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_SWITCH, "0");
+#endif
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
 		return fail("SDL could not start.", SDL_GetError());
 	{
@@ -2596,6 +2639,9 @@ int main(int argc, char **argv)
 	program_reset();
 	program_frame_done = on_frame_done;
 	pace_restart();
+#ifdef __SWITCH__
+	appletLockExit();    /* (closed from HOME, the system waits for the game to end by itself: SDL_EVENT_QUIT) */
+#endif
 
 	for (;;)
 	{
@@ -2624,6 +2670,7 @@ int main(int argc, char **argv)
 	SDL_Quit();
 #ifdef __SWITCH__
 	romfsExit();
+	appletUnlockExit();
 #endif
 #ifdef __ANDROID__
 	exit(0);    /* (the app's process ends with the game: Android would start the next one in it, as this one left it) */

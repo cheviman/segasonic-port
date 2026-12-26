@@ -7,13 +7,15 @@ APK. It is the same game as on a computer, with what a phone asks for:
   (WIDE) fills its height. On a screen tall enough for the game's own 4:3 picture with a fifth of it left
   under it (an open Galaxy Z Fold's), that picture goes at the top and the touch controls under it; a fold
   opened or closed mid-game changes it at once. Where the picture leaves the screen, OPTIONS' Sonic heads
-  stand still. OPTIONS has no VIDEO page.
+  stand still. OPTIONS > VIDEO has PIXELS, INTEGER SCALE and FPS.
 - **Touch controls**, over the picture or under it (`ports/sdl/touch.c`): a stick where your left thumb lands
   on the screen's left half (it rolls the trackball as far as it leans, and moves the menus' cursor), **A**
   (jump, pick) and **START** (start, pause), the same size on every phone. They hide when a game controller
   or a keyboard is used, and come back when a finger touches the screen.
 - **Game controllers**, Bluetooth or USB: the d-pad and the left stick move, A jumps and picks, B goes back in
-  the menus (it does nothing in a stage), Start starts and pauses. OPTIONS has no CONTROLS page.
+  the menus (it does nothing in a stage), Start starts and pauses. OPTIONS > CONTROLS gives each
+  action another button, with the controller's own pictures; a touch, or Android's back, leaves the one it waits
+  for as it was. The touch controls are fixed.
 - **Android's back** (the button or the gesture) goes back in the menus and does nothing in a stage, so a
   thumb at the screen's edge never ends a game.
 - **EXIT is in the pause**, under CONTINUE (up and down, then A; or a finger on it): it ends the game, its
@@ -89,7 +91,7 @@ there (Android asks to allow installing from that app once).
 
 The game's own changes for Android are in `ports/sdl/` (`__ANDROID__`: the pack in the APK, the app's
 folders, back and the background; `SEGASONIC_TOUCH`: the touch controls, `touch.c`; `SEGASONIC_PAUSE_EXIT`: the
-pause's CONTINUE and EXIT) and in `console/console.c` (`SEGASONIC_HANDHELD`: OPTIONS without VIDEO and CONTROLS;
+pause's CONTINUE and EXIT) and in `console/console.c` (`SEGASONIC_HANDHELD`: OPTIONS' VIDEO with its few lines;
 `SEGASONIC_SYSTEM_EXIT`: no EXIT on the title; `SEGASONIC_PAUSE_EXIT`: the pause's choices).
 
 Nothing of the game is in this repository: the APK is made on the player's computer, from the player's files.

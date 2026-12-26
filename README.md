@@ -91,7 +91,7 @@ ends. [RecompLauncher](https://recomplauncher.com/game/segasonic-port) does it a
 - **Around the picture**, where it leaves the screen (full screen, the scenes between bars, the room under it
   on an open foldable): OPTIONS' Sonic heads standing still, not black.
 - **OPTIONS**: DIFFICULTY and VITALITY (the operator's settings), CONTINUES, VIDEO (WINDOW size, FULL
-  SCREEN, PIXELS: sharp, smooth, soft or a CRT's scanlines and mask, WIDE, VSYNC), CONTROLS, TRACKBALL,
+  SCREEN, PIXELS: sharp, smooth, bilinear or three kinds of CRT, WIDE, VSYNC), CONTROLS, TRACKBALL,
   VOLUME, SOUND TEST (the song picked becomes the title's music) and STAGE SELECT; the version at the
   bottom right.
 - **TIME ATTACK**: a level, or the whole game from Eggman's place on the map. The clock runs through stages,
@@ -102,8 +102,9 @@ ends. [RecompLauncher](https://recomplauncher.com/game/segasonic-port) does it a
   program never shows (the Japanese board shows Japanese ones).
 - **Pause**: start (or back) in a stage pauses the game and its scripted scenes (not in a MULTIPLAYER game,
   which every device plays at once: there back leaves it).
-- **CONTROLS**: every action's keys and game controller button, for each player, on screen with Kenney's
-  Input Prompts.
+- **CONTROLS**: every action's keys and game controller buttons, for each player, on screen with Kenney's
+  Input Prompts, a PlayStation controller's and the Switch's as their own. The key or button pressed takes the
+  action's place (the triggers and the right stick too), and any other action it did lets go of it.
 - **TRACKBALL** (Windows, macOS and Linux): how far the stick, the keys and the pad's cross and the mouse
   roll Sonic, on the how to play's floor. Up and down choose a setting, left and right change it, accept
   tries it: Sonic moves (and jumps) until back. STICK and KEYS go from 0 to 60 trackball counts a frame
@@ -201,8 +202,8 @@ it**.
    Goldleaf or another installer.
 
 From a command line: `SegaSonic NSP --keys prod.keys --rom sonic.zip --icon my_icon.jpg --out SegaSonic.nsp`.
-On the Switch the picture is 16:9 and the controls fixed (the d-pad or the left stick move, A jumps and
-picks, B goes back in the menus, + starts and pauses); HOME leaves the game. More in
+On the Switch the picture is 16:9; the d-pad or the left stick move, A jumps and picks (Y jumps too), B goes
+back in the menus, + starts and pauses, and OPTIONS → CONTROLS changes them; HOME leaves the game. More in
 [ports/switch/README.md](ports/switch/README.md).
 
 ### Android
@@ -229,7 +230,8 @@ key.
 On the phone the picture is 16:9 (16:10 on a tablet's screen); on an open foldable, the game's own 4:3 picture
 at the top, larger, with the touch controls under it. The touch screen has its controls: a stick where your left thumb lands, A to
 jump and pick, START to start and pause; a Bluetooth or USB game controller works too (the d-pad or the left
-stick, A, B back in the menus, Start), and the touch controls hide while it is used. Android's back goes back
+stick, A, B back in the menus, Start; OPTIONS → CONTROLS changes them), and the touch controls hide while it is
+used. Android's back goes back
 in the menus and goes on from the pause, which has CONTINUE and EXIT. More in
 [ports/android/README.md](ports/android/README.md).
 

@@ -16,7 +16,7 @@
 # nothing from the ROM set: its folder gets the assets pack this computer has (build/bin/segasonic.assets),
 # taken out of the player's ROM set here.
 
-target_compile_definitions(sonic_game_console PUBLIC SEGASONIC_HANDHELD SEGASONIC_HANDHELD_KEYS SEGASONIC_CONTROLS_PAGE)
+target_compile_definitions(sonic_game_console PUBLIC SEGASONIC_HANDHELD SEGASONIC_HANDHELD_KEYS)
 
 set(SEGASONIC_SDL2_INCLUDE "" CACHE PATH "SDL2's headers (the folder with SDL.h)")
 if(NOT SEGASONIC_SDL2_INCLUDE)
@@ -34,7 +34,7 @@ set_target_properties(SDL2_device PROPERTIES OUTPUT_NAME SDL2-2.0 SUFFIX ".so.0"
 target_link_options(SDL2_device PRIVATE -Wl,-soname,libSDL2-2.0.so.0)
 
 set(SONIC_ANBERNIC_OUT ${CMAKE_BINARY_DIR}/PORTS)
-add_executable(SegaSonic ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/pixels.c
+add_executable(SegaSonic ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/prompts.c ports/sdl/pixels.c
 	ports/sdl/pace.c)
 target_include_directories(SegaSonic PRIVATE ${SEGASONIC_SDL2_INCLUDE})
 target_link_libraries(SegaSonic PRIVATE sonic_game_console sonic_data SDL2_device m)

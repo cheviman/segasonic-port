@@ -4,8 +4,8 @@ The console version of the game (`SegaSonic`) on Anbernic's H700 handhelds with 
 port in `Roms/PORTS`: checked on the RG40XX H (Ubuntu 22.04, aarch64, glibc 2.35, Anbernic's SDL 2.0.12
 drawing through its Mali GPU). It is the same game as on a computer, with what a handheld asks for:
 
-- **The game's own 4:3 picture**, twice its size on the 640 x 480 screen (640 x 448). OPTIONS has no VIDEO
-  page.
+- **The game's own 4:3 picture**, twice its size on the 640 x 480 screen (640 x 448). OPTIONS > VIDEO
+  has PIXELS, INTEGER SCALE and FPS.
 - **The handheld's buttons**, set by the game: A jumps and picks, B goes back in the menus (it does nothing
   in a stage), START starts and pauses, the d-pad and the left stick move. OPTIONS' CONTROLS gives each
   action another button.
@@ -54,7 +54,7 @@ Copy both to `Roms/PORTS/` on the handheld's card, and the game is in the firmwa
 
 - `zig_aarch64.cmake`: CMake's toolchain, Zig's `cc` for `aarch64-linux-gnu.2.35`.
 - `anbernic.cmake`: the console game with `SEGASONIC_HANDHELD` (the picture fixed, the handheld's log, MENU
-  and the volume keys, no first run) and `SEGASONIC_CONTROLS_PAGE` (CONTROLS in OPTIONS).
+  and the volume keys, no first run).
 - The game uses the firmware's SDL2, which knows its screen and GPU: the build links it against
   `sdl2_stub.c`, a library of the same name with the functions the port calls, so the executable asks for
   `libSDL2-2.0.so.0` and takes the firmware's when it starts. A function the port starts to call goes

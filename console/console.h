@@ -95,7 +95,7 @@ bool console_controls_defaults(void);
 
 #define CONSOLE_CONTROLS_KEYS_X     120    /* where the port draws an action's keys, in pixels, */
 #define CONSOLE_CONTROLS_SECOND_X   160    /* its second key, */
-#define CONSOLE_CONTROLS_BUTTON_X   224    /* and its game controller button */
+#define CONSOLE_CONTROLS_BUTTON_X   224    /* and its game controller's buttons */
 
 /* A player's start prompt is up (to join, or a continue's count): their start is the board's start then,
    even in a stage, where it is otherwise the pause */

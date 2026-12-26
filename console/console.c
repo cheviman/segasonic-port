@@ -581,14 +581,12 @@ static const char *const wide_names[CONSOLE_WIDE_KINDS] = { "< OFF >", "< 16:9 >
 
 /* The pages: OPTIONS, and VIDEO under it (its BACK goes back to OPTIONS). A game device's build
    (SEGASONIC_HANDHELD) has a VIDEO of its own, with what its one screen leaves to the player: PIXELS, INTEGER
-   SCALE and FPS (the ports' list, tmnt-port's devices'); no CONTROLS where the device's controls are fixed
-   (the Switch), but where they may need putting right (SEGASONIC_CONTROLS_PAGE: a handheld's own buttons).
-   TRACKBALL (a game of its own, on the how to play's floor) is the computers' alone */
+   SCALE and FPS (the ports' list, tmnt-port's devices'), and CONTROLS for its buttons (a handheld's own, the
+   Switch's controllers', a phone's or a tablet's; the touch controls are fixed). TRACKBALL (a game of its own, on
+   the how to play's floor) is the computers' alone */
 static const int main_options[] = {
-#if defined(SEGASONIC_HANDHELD) && defined(SEGASONIC_CONTROLS_PAGE)
+#ifdef SEGASONIC_HANDHELD
 	OPTION_DIFFICULTY, OPTION_VITALITY, OPTION_CONTINUES, OPTION_VIDEO, OPTION_CONTROLS, OPTION_VOLUME,
-#elif defined(SEGASONIC_HANDHELD)
-	OPTION_DIFFICULTY, OPTION_VITALITY, OPTION_CONTINUES, OPTION_VIDEO, OPTION_VOLUME,
 #else
 	OPTION_DIFFICULTY, OPTION_VITALITY, OPTION_CONTINUES, OPTION_VIDEO, OPTION_CONTROLS, OPTION_TRACKBALL,
 	OPTION_VOLUME,
@@ -1355,6 +1353,13 @@ void console_backdrop(uint32_t *pixels)
 #define CONTROLS_LINES      (ACTIONS + 3)
 #define CONTROLS_MESSAGE_ROW 27u
 #define CONTROLS_PLAYERS    3
+#if defined(SEGASONIC_TOUCH)
+#define CONTROLS_WAITING_TEXT "PRESS A BUTTON - TOUCH TO CANCEL"    /* (a phone may have neither key nor button) */
+#elif defined(__SWITCH__)
+#define CONTROLS_WAITING_TEXT "PRESS A BUTTON"
+#else
+#define CONTROLS_WAITING_TEXT "PRESS A KEY OR BUTTON"
+#endif
 
 static const char *const action_names[ACTIONS] = {
 	"UP", "DOWN", "LEFT", "RIGHT", "ACCEPT", "BACK", "START", "JUMP"
@@ -1398,7 +1403,7 @@ static void draw_controls(void)
 	}
 	erase_line(CONTROLS_MESSAGE_ROW);
 	if (controls_waiting >= 0)
-		write_centered(CONTROLS_MESSAGE_ROW, "PRESS A KEY OR BUTTON", MENU_CHOSEN);
+		write_centered(CONTROLS_MESSAGE_ROW, CONTROLS_WAITING_TEXT, MENU_CHOSEN);
 }
 
 static void erase_controls(void)

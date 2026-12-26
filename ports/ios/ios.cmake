@@ -67,7 +67,7 @@ set(SEGASONIC_IOS_OUTPUTS "")
 # console game, the assets out of the player's sonic.zip on the device); for a device, its
 # .ipa beside it
 function(segasonic_ios_game target name identifier program)
-	add_executable(${target} MACOSX_BUNDLE ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/letters.c
+	add_executable(${target} MACOSX_BUNDLE ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/prompts.c ports/sdl/letters.c
 		ports/sdl/touch.c ports/sdl/pixels.c ports/sdl/gl_present.c ports/sdl/pace.c ${ARGN} ${SEGASONIC_IOS_RESOURCES})
 	target_include_directories(${target} PRIVATE ports/sdl)
 	target_link_libraries(${target} PRIVATE ${program} sonic_data segasonic_controller_db SDL3::SDL3-static)

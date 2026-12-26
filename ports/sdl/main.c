@@ -80,6 +80,7 @@
 static bool lan_restart_wanted;     /* game_run was left for a LAN game's start or end (console_lan_reset_wanted) */
 static bool menu_restart_wanted;    /* game_run was left for the pause's EXIT: the main menu (restart) */
 static bool pause_requested;
+static bool pause_shown;            /* the pause is on the screen (run_pause) */
 static bool bound_now;              /* CONTROLS took a key or button this frame */
 static void run_pause(void);
 /* The mouse is player 1's trackball (held by the window, its pointer hidden) only from a click in the
@@ -96,6 +97,7 @@ static bool mouse_click_taken;      /* that click, until its buttons are let go 
 #ifdef SEGASONIC_WINDOW_TEST
 #include "window_test.h"
 #endif
+#include "pace.h"
 #include "pixels.h"
 #ifndef SEGASONIC_HANDHELD
 #include "mice.h"
@@ -154,8 +156,6 @@ static struct
 	unsigned down;      /* as mice.h's: 1 the left, 2 the right, 4 the middle, 8 and 16 the side ones */
 } mouse_buttons[MICE_DEVICES];
 #endif
-static uint64_t next_frame;           /* performance counter value the next frame waits for */
-static bool vsync_on;                 /* the renderer shows each frame at the screen's refresh (apply_vsync) */
 static double shown_scale;            /* the window's scale as it was last set */
 static int shown_width;               /* ... and its picture's width (picture_width) */
 static char saved_path[1024];
@@ -341,21 +341,36 @@ static void clear_screen(const SDL_Rect *shown, double scale, int out_width, int
 {
 	SDL_RenderClear(renderer);
 #ifdef SEGASONIC_CONSOLE
-	if (backdrop)
+	if (backdrop && (shown->x > 0 || shown->y > 0 || shown->w < out_width || shown->h < out_height))
 	{
+		/* (only the bars: over, under, left and right of the picture. A page under the whole of it was drawn for
+		   nothing, the GPU's largest work with sharp pixels) */
+		const int right = shown->x + shown->w, bottom = shown->y + shown->h;
+		const SDL_Rect bars[4] = { { 0, 0, out_width, shown->y }, { 0, bottom, out_width, out_height - bottom },
+			{ 0, shown->y, shown->x, shown->h }, { right, shown->y, out_width - right, shown->h } };
 		const double page_width = CONSOLE_BACKDROP_WIDTH * scale, page_height = CONSOLE_BACKDROP_HEIGHT * scale;
 		const double first_x = shown->x - ceil(shown->x / page_width) * page_width;
 		const double first_y = shown->y - ceil(shown->y / page_height) * page_height;
 
-		/* (each page from its edges rounded, so the next one starts where it ends) */
-		for (double y = first_y; y < out_height; y += page_height)
-			for (double x = first_x; x < out_width; x += page_width)
-			{
-				const SDL_FRect page = { (float)lround(x), (float)lround(y), (float)(lround(x + page_width) - lround(x)),
-					(float)(lround(y + page_height) - lround(y)) };
+		for (int bar = 0; bar < 4; bar++)
+		{
+			const SDL_Rect *const at = &bars[bar];
 
-				SDL_RenderTexture(renderer, backdrop, NULL, &page);
-			}
+			if (at->w <= 0 || at->h <= 0)
+				continue;
+			SDL_SetRenderClipRect(renderer, at);
+			/* (each page from its edges rounded, so the next one starts where it ends) */
+			for (double y = first_y; y < at->y + at->h; y += page_height)
+				for (double x = first_x; x < at->x + at->w; x += page_width)
+				{
+					const SDL_FRect page = { (float)lround(x), (float)lround(y),
+						(float)(lround(x + page_width) - lround(x)), (float)(lround(y + page_height) - lround(y)) };
+
+					if (page.x + page.w > at->x && page.y + page.h > at->y)
+						SDL_RenderTexture(renderer, backdrop, NULL, &page);
+				}
+		}
+		SDL_SetRenderClipRect(renderer, NULL);
 	}
 #else
 	(void)shown, (void)scale, (void)out_width, (void)out_height;
@@ -443,7 +458,7 @@ static void draw_fps(const SDL_Rect *shown)
 #ifdef SDL_PLATFORM_IOS
 /* ---- iOS and iPadOS (ports/ios, as tmnt-port's) ---- */
 
-static bool ios_background;    /* the app gone to the background (ios_app_events): nothing drawn there */
+static bool ios_background;    /* the app gone to the background (app_events): nothing drawn there */
 
 /* The app's Documents folder, which the Files app shows as the app's own (Info.plist's UIFileSharingEnabled and
    LSSupportsOpeningDocumentsInPlace): where the player puts the ROM set, and the folder of what the game keeps and
@@ -457,19 +472,6 @@ static char *ios_documents(void)
 	if (folder)
 		snprintf(folder, length, "%s/Documents/", home ? home : "");
 	return folder;
-}
-
-/* The app going to the background and coming back, as SDL sends them (an event watch: at once, before the frame's
-   events are read, as iOS may give the app no more time): from SDL_EVENT_WILL_ENTER_BACKGROUND to
-   SDL_EVENT_DID_ENTER_FOREGROUND nothing is drawn (present), an app's GPU work being refused there */
-static bool ios_app_events(void *data, SDL_Event *event)
-{
-	(void)data;
-	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
-		ios_background = true;
-	else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
-		ios_background = false;
-	return true;
 }
 
 /* The width of each of the screen's sides the notch or the Dynamic Island takes in landscape (the window's safe area,
@@ -488,28 +490,101 @@ static int ios_side_inset(int out_width)
 }
 #endif
 
-/* A game's frame a whole frame's time behind the game's pace (a screen a little slower than the board's 60 a
-   second, or the machine busy) is not shown with VSYNC, so that it does not wait for the screen's refresh: the
-   game, and its sound, keep their pace, a frame left out now and then (as outrunners-port's and TMNT's) */
-static bool frame_behind(void)
+/* Whether the window shows on the screen: not minimised, nor hidden, nor covered whole where the system says so. The game
+   goes on; its frames are neither made nor drawn then */
+static bool window_seen(void)
 {
-	return vsync_on && SDL_GetPerformanceCounter() > next_frame + SDL_GetPerformanceFrequency() / GAME_FRAME_RATE;
+#ifdef SDL_PLATFORM_IOS
+	if (ios_background)
+		return false;    /* (the app in the background: iOS refuses its GPU work there) */
+#endif
+	return !(SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED));
 }
 
-/* The picture on the screen: a game's frame ('game_frame': left out when it is late, frame_behind), or the
-   pause's or a held frame's, always shown. 'pixels' NULL: the frame as the game left it, which the GPU draws straight
-   into the texture (gl_mixer.c), or the CPU where it cannot */
+#if defined(SEGASONIC_HANDHELD) || defined(SEGASONIC_WINDOW_TEST)
+#define WATCH_PIXELS 1
+/* ---- a game device whose GPU does not keep 60 frames a second with the player's PIXELS: a lighter kind drawn ---- */
+
+static int pixels_asked = -1, pixels_drawn, pixels_before;    /* the player's kind, the one drawn, and before it */
+
+/* The kind lighter than 'kind' for the GPU, or -1 */
+static int lighter_pixels(int kind)
+{
+	switch (kind)
+	{
+	case PIXELS_CRT_ARCADE:
+		return pixels_has_arcade(renderer) ? PIXELS_CRT : PIXELS_SMOOTH;
+	case PIXELS_CRT:
+	case PIXELS_CRT_SOFT:
+		return PIXELS_SMOOTH;
+	case PIXELS_SMOOTH:
+		return PIXELS_SHARP;
+	default:
+		return -1;
+	}
+}
+
+/* Each game's frame shown: where they come under 60 a second for four seconds a lighter kind is drawn, down to sharp
+   pixels, and the player's again if that was not what the machine lacked (pace_watch_frame). OPTIONS and segasonic.ini
+   keep the player's, which is drawn first at each start; the log says what was chosen. The GPU's mixer and the CPU's
+   can be watched the same way (outrunners-port's watch_pace) */
+static void watch_pixels(void)
+{
+	static pace_watch watch;
+	static uint64_t last;
+	const uint64_t now = SDL_GetPerformanceCounter(), taken = now - last;
+
+	last = now;
+	if (pixels_asked != settings.pixels)
+	{
+		pixels_asked = pixels_drawn = settings.pixels;
+		SDL_zero(watch);
+	}
+#ifndef SEGASONIC_HANDHELD
+	if (!window_test_slow(-1))
+		return;    /* (a computer's: only in the check that makes some kinds slow) */
+#endif
+	switch (pace_watch_frame(&watch, taken, SDL_GetPerformanceFrequency(), lighter_pixels(pixels_drawn) >= 0))
+	{
+	case PACE_LIGHTER:
+		pixels_before = pixels_drawn;
+		pixels_drawn = lighter_pixels(pixels_drawn);
+		fprintf(stderr, "pixels: under 60 frames a second with kind %d: %d drawn in its place\n", pixels_before,
+			pixels_drawn);
+		break;
+	case PACE_BACK:
+		fprintf(stderr, "pixels: kind %d no quicker: %d again\n", pixels_drawn, pixels_before);
+		pixels_drawn = pixels_before;
+		break;
+	default:
+		break;
+	}
+}
+#endif
+
+/* The picture on the screen: a game's frame ('game_frame': left out when it is late for the clock's pace, pace_behind),
+   or the pause's or a held frame's, always shown. 'pixels' go up to the texture here, whose part 'source' is what is
+   shown. NULL: the frame as the game left it, which the GPU draws straight into the texture (gl_mixer.c), or the CPU
+   where it cannot */
 static void present(const uint32_t *pixels, int width, bool game_frame)
 {
 	SDL_Rect source = { 0, 0, width, PICTURE_HEIGHT };
 	SDL_Rect shown;
+	int kind = settings.pixels;
 	int out_width = 0, out_height = 0;
 	double scale;
 
-#ifdef SDL_PLATFORM_IOS
-	if (ios_background)
-		return;    /* (the app in the background: iOS refuses its GPU work there) */
+	if (!window_seen())
+		return;
+#ifdef SEGASONIC_CONSOLE
+	count_fps();
 #endif
+#ifdef WATCH_PIXELS
+	if (game_frame)
+		watch_pixels();
+#endif
+	if (game_frame && pace_behind())
+		return;    /* (not shown: nor drawn, CRT's the GPU's longest work) */
 	if (pixels || !gl_mixer_draw(renderer, texture, &source, 0))
 		SDL_UpdateTexture(texture, &source, pixels ? pixels : gl_mixer_cpu_frame(),
 			PICTURE_MAX_WIDTH * (int)sizeof(uint32_t));
@@ -555,11 +630,14 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 		touch_layout(out_width, out_height, room);
 	}
 #endif
-	pixels_prepare(renderer, texture, &source, &shown, settings.pixels);
+#ifdef WATCH_PIXELS
+	if (pixels_asked == settings.pixels)
+		kind = pixels_drawn;
+#endif
+	pixels_prepare(renderer, texture, &source, &shown, kind);
 	clear_screen(&shown, scale, out_width, out_height);
 	pixels_draw();
 #ifdef SEGASONIC_CONSOLE
-	count_fps();
 	draw_fps(&shown);
 #endif
 #ifdef SEGASONIC_TOUCH
@@ -569,10 +647,10 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 	picture_shown = shown;    /* (the pause's choices under a finger or the mouse: pause_item_at) */
 #endif
 #ifdef SEGASONIC_WINDOW_TEST
+	window_test_slow(kind);
 	window_test_present(renderer);
 #endif
-	if (!game_frame || !frame_behind())
-		SDL_RenderPresent(renderer);
+	SDL_RenderPresent(renderer);
 }
 
 #ifdef SEGASONIC_CONSOLE
@@ -722,6 +800,8 @@ static void on_frame_shown(void)
 {
 	const uint32_t *pixels = NULL;
 
+	if (!window_seen())
+		return;    /* (nobody sees it: the frame is not made either, the video's work a third of the game's) */
 	draw_frame();
 #ifdef SEGASONIC_CONSOLE
 	int width;
@@ -1011,26 +1091,11 @@ static void fix_settings(void)
 }
 #endif
 
-/* VSYNC (OPTIONS > VIDEO, segasonic.ini): the renderer shows each frame at the screen's refresh. The game keeps
-   its own pace, the board's 60 frames a second (wait_for_frame): a faster screen (120 Hz) shows a frame twice, a
-   frame a frame late is left out (frame_behind). A device's screen keeps the system's own refresh (and the
-   Anbernic's SDL 2.0.12 has no SDL_SetRenderVSync) */
-static void apply_vsync(void)
-{
-#ifndef SEGASONIC_HANDHELD
-	if (renderer && settings.vsync != vsync_on)
-	{
-		vsync_on = SDL_SetRenderVSync(renderer, settings.vsync ? 1 : 0) ? settings.vsync : false;
-		fprintf(stderr, "vsync: %s\n", vsync_on ? "on" : "off");
-	}
-#endif
-}
-
 static void apply_settings(void)
 {
 	pixels_set_looks(settings.crt_soft_scanlines, settings.crt_soft_mask, settings.crt_soft_vignette,
 		settings.crt_arcade_curve, settings.crt_arcade_mask, settings.crt_arcade_glow);
-	apply_vsync();
+	pace_vsync(window, renderer, audio, settings.vsync);
 #ifdef SEGASONIC_HANDHELD
 	fix_settings();
 #else
@@ -1055,14 +1120,28 @@ static void apply_settings(void)
 #endif
 }
 
-#ifdef __ANDROID__
-/* Android's own: the fingers on the touch controls; the game going to the background, where Android may
-   end it, so what it keeps is written then */
-static void android_event(const SDL_Event *event)
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+/* The app going to the background and coming back: Android or iOS may end it there, so what it keeps is written, and a
+   game waits, paused. An event watch: SDL 3 tells these to the watches alone and never queues them (SDL_PollEvent does
+   not see them), at once, as iOS may give the app no more time. On iOS nothing is drawn there either (window_seen), an
+   app's GPU work being refused */
+static bool app_events(void *data, SDL_Event *event)
 {
-	touch_event(event);
+	(void)data;
 	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
+	{
+#ifdef SDL_PLATFORM_IOS
+		ios_background = true;
+#endif
 		save_saved();
+		if (!pause_shown && console_in_game())
+			pause_requested = true;    /* (back in the game: it waits, paused) */
+	}
+#ifdef SDL_PLATFORM_IOS
+	else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
+		ios_background = false;
+#endif
+	return true;
 }
 #endif
 
@@ -1079,19 +1158,13 @@ static void read_events(void)
 #ifdef SEGASONIC_HANDHELD_KEYS
 		handheld_event(&event);
 #endif
-#ifdef __ANDROID__
-		android_event(&event);
+#ifdef SEGASONIC_TOUCH
+		touch_event(&event);    /* (the fingers on the touch controls) */
 #endif
 		switch (event.type)
 		{
 			case SDL_EVENT_QUIT:
 				longjmp(finished, 1);
-#if defined(__ANDROID__) && defined(SEGASONIC_CONSOLE)
-			case SDL_EVENT_WILL_ENTER_BACKGROUND:
-				if (console_in_game())
-					pause_requested = true;    /* (back in the game: it waits, paused) */
-				break;
-#endif
 			case SDL_EVENT_MOUSE_MOTION:
 #ifdef SEGASONIC_CONSOLE
 				if (!mouse_held)
@@ -1338,8 +1411,7 @@ static void lan_controls(void)
 			&& (!console_in_game() || console_start_prompted(slot));
 		controls.coin[slot] = false;
 	}
-	controls.service = controls.test = false;
-	pause_requested = false;
+	controls.service = controls.test = false;    /* (pause_requested stays: the app gone to the background, which leaves the game) */
 }
 #endif
 
@@ -1499,6 +1571,7 @@ static void play_frame(void)
 		}
 	if (audio && SDL_GetAudioStreamQueued(audio) < SOUND_RATE / GAME_FRAME_RATE * 4 * QUEUE_FRAMES_MAX)
 		SDL_PutAudioStreamData(audio, samples, (int)(count * sizeof(int16_t)));
+	pace_sound(audio, SOUND_RATE / GAME_FRAME_RATE * 4);
 }
 
 #ifdef SEGASONIC_CONSOLE
@@ -1564,10 +1637,10 @@ static void run_pause(void)
 {
 	int width;
 	SDL_Event event;
-	bool paused = true;
 	int choice = CONSOLE_PAUSE_CONTINUE, picked = -1;
 
 	pause_requested = false;
+	pause_shown = true;
 #ifdef SEGASONIC_HANDHELD_KEYS
 	save_handheld_settings();
 #endif
@@ -1578,7 +1651,7 @@ static void run_pause(void)
 	console_pause_choice(choice);
 	draw_pause_picture(&width);
 	present(pause_picture, width, false);
-	while (paused)
+	while (pause_shown)
 	{
 		while (SDL_PollEvent(&event))
 		{
@@ -1587,8 +1660,8 @@ static void run_pause(void)
 #ifdef SEGASONIC_HANDHELD_KEYS
 			handheld_event(&event);
 #endif
-#ifdef __ANDROID__
-			android_event(&event);
+#ifdef SEGASONIC_TOUCH
+			touch_event(&event);
 #endif
 			if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && (event.key.key == SDLK_F11
 				|| (event.key.key == SDLK_RETURN && (event.key.mod & SDL_KMOD_ALT))))
@@ -1599,7 +1672,8 @@ static void run_pause(void)
 			if (event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST)
 				present(pause_picture, width, false);
 #ifdef SEGASONIC_TOUCH
-			if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP)
+			if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP
+				|| event.type == SDL_EVENT_FINGER_CANCELED)
 				present(pause_picture, width, false);    /* (START lit while a finger is on it) */
 			if (event.type == SDL_EVENT_FINGER_DOWN && pause_item_at(event.tfinger.x, event.tfinger.y) >= 0)
 				picked = pause_item_at(event.tfinger.x, event.tfinger.y);    /* (a choice touched: picked) */
@@ -1628,7 +1702,7 @@ static void run_pause(void)
 #endif
 #ifdef __ANDROID__
 			if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode == SDL_SCANCODE_AC_BACK)
-				paused = false;    /* (Android's back goes on, as CONTINUE does: TMNT's) */
+				pause_shown = false;    /* (Android's back goes on, as CONTINUE does: TMNT's) */
 #endif
 		}
 #ifdef SEGASONIC_TOUCH
@@ -1636,7 +1710,7 @@ static void run_pause(void)
 #endif
 		actions_read(controllers);
 		if (actions_pressed() & PAUSE_ACTIONS)
-			paused = false;
+			pause_shown = false;
 		/* up and down move to a choice, accept picks it; CONTINUE goes on once the button that picked it is let
 		   go (held into the stage, it would jump) */
 		if (actions_pressed() & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN)))
@@ -1650,11 +1724,12 @@ static void run_pause(void)
 			picked = choice;
 		if (picked == CONSOLE_PAUSE_EXIT)
 		{
+			pause_shown = false;
 			menu_restart_wanted = true;    /* (the game left for the main menu: the board reset, main's) */
 			longjmp(finished, 1);
 		}
 		if (picked == CONSOLE_PAUSE_CONTINUE && !(actions_held() & ACTION_BIT(ACTION_ACCEPT)))
-			paused = false;
+			pause_shown = false;
 		wait_for_frame();    /* (the frames' pace, as everywhere: never a sleep of its own) */
 	}
 	if (audio)
@@ -1662,7 +1737,7 @@ static void run_pause(void)
 		SDL_ClearAudioStream(audio);
 		SDL_ResumeAudioStreamDevice(audio);
 	}
-	next_frame = SDL_GetPerformanceCounter();    /* (the time paused is not owed) */
+	pace_restart();    /* (the time paused is not owed) */
 }
 #endif
 
@@ -1670,21 +1745,10 @@ static void run_pause(void)
 
 static void wait_for_frame(void)
 {
-	const uint64_t frequency = SDL_GetPerformanceFrequency();
-	uint64_t now = SDL_GetPerformanceCounter();
-
 #ifdef SEGASONIC_WINDOW_TEST
 	window_test_frame(window);
 #endif
-	next_frame += frequency / GAME_FRAME_RATE;
-	if (now > next_frame + frequency / 4)
-		next_frame = now;    /* far behind (the window was moved, the machine was busy): start over */
-	while ((now = SDL_GetPerformanceCounter()) < next_frame)
-	{
-		const uint64_t left = (next_frame - now) * 1000 / frequency;
-		if (left > 2)
-			SDL_Delay((Uint32)(left - 1));
-	}
+	pace_wait();
 }
 
 #ifdef SEGASONIC_HANDHELD
@@ -1836,7 +1900,7 @@ static void restart(bool lan)
 	SDL_zero(hand);
 	SDL_zero(mouse_rest);
 	pause_requested = false;
-	next_frame = SDL_GetPerformanceCounter();
+	pace_restart();
 	if (lan)
 		fprintf(stderr, "MULTIPLAYER: %s\n", console_lan_playing() ? "a game starts" : "the game is over");
 	else
@@ -1898,6 +1962,8 @@ static void on_frame_done(void)
 #endif
 	if (game_frames() % 600 == 0)
 		save_saved();
+	if (game_frames() % 60 == 0)
+		pace_vsync(window, renderer, audio, settings.vsync);    /* (the window on another screen) */
 	if (game_frames() % 30 == 0 && settings_reread())
 		apply_settings();
 	wait_for_frame();
@@ -2423,8 +2489,10 @@ int main(int argc, char **argv)
 		SDL_free(SDL_GetGamepadMappings(&mappings));
 		fprintf(stderr, "game controllers: %d mappings\n", mappings);
 	}
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+	SDL_AddEventWatch(app_events, NULL);
+#endif
 #ifdef SDL_PLATFORM_IOS
-	SDL_AddEventWatch(ios_app_events, NULL);    /* (the background, as it comes: nothing drawn there) */
 	SDL_DisableScreenSaver();                   /* (no dimming nor locking while a game controller plays) */
 #endif
 #ifdef __SWITCH__
@@ -2546,7 +2614,7 @@ int main(int argc, char **argv)
 	fprintf(stderr, "window: %d x %d\n", picture_width(), PICTURE_HEIGHT);
 #ifndef SEGASONIC_SDL2_LAYER
 	{
-		/* (the log: the screen's refresh, which VSYNC follows and frame_behind keeps the game's pace against) */
+		/* (the log: the screen's refresh, which VSYNC follows and pace_behind keeps the game's pace against) */
 		const SDL_DisplayMode *mode = window ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
 
 		if (mode)
@@ -2563,7 +2631,7 @@ int main(int argc, char **argv)
 #endif
 	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);    /* (SDL 3 makes its textures smooth, */
 	SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);      /* and blends those with alpha: the frames have none) */
-	apply_vsync();    /* (segasonic.ini's VSYNC, on at first) */
+	pace_vsync(window, renderer, audio, settings.vsync);    /* (segasonic.ini's VSYNC, on at first) */
 #ifdef SEGASONIC_CONSOLE
 	console_window_settings.crt_arcade = pixels_has_arcade(renderer);    /* (PIXELS has CRT ARCADE where the GPU does it) */
 #endif
@@ -2630,7 +2698,7 @@ int main(int argc, char **argv)
 	set_window_icon();
 #endif
 	load_saved();
-	next_frame = SDL_GetPerformanceCounter();
+	pace_restart();
 
 	for (;;)
 	{

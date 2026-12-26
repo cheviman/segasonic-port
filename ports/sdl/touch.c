@@ -298,6 +298,7 @@ void touch_event(const SDL_Event *event)
 			else
 				fingers[slot].button = button_at(event->tfinger.x * screen_width, event->tfinger.y * screen_height);
 			break;
+		case SDL_EVENT_FINGER_CANCELED:    /* (the system took the touch: the notifications pulled down, a call) */
 		case SDL_EVENT_FINGER_UP:
 			if ((slot = finger_slot(event->tfinger.fingerID, false)) < 0)
 				break;

@@ -419,6 +419,11 @@ void SDL_RenderFillRect(void)
 {
 }
 
+void SDL_RenderSetClipRect(void);
+void SDL_RenderSetClipRect(void)
+{
+}
+
 void SDL_RenderPresent(void);
 void SDL_RenderPresent(void)
 {

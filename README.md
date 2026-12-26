@@ -88,8 +88,8 @@ ends. [RecompLauncher](https://recomplauncher.com/game/segasonic-port) does it a
 - **WIDE** (OPTIONS → VIDEO): a 16:9 or 16:10 picture (16:10 fills the Steam Deck's screen). The stages,
   the title, the ranking and player select are drawn wider; past where the board's camera ever looks, the
   stage's map goes on as its rows and walls do. The scenes, drawn for 4:3, show between bars.
-- **VSYNC** (OPTIONS → VIDEO, on at first): each frame at the screen's refresh, with no tearing; the game
-  keeps its own pace, a frame a frame late left out.
+- **VSYNC** (OPTIONS → VIDEO, on at first): each frame at the screen's refresh, with no tearing. A screen of 60 or
+  120 Hz (59.94 too) paces the game, and the sound follows it; on others the game keeps its own clock.
 - **Around the picture**, where it leaves the screen (full screen, the scenes between bars, the room under it
   on an open foldable): OPTIONS' Sonic heads standing still, not black.
 - **OPTIONS**: DIFFICULTY and VITALITY (the operator's settings), CONTINUES, VIDEO (WINDOW size, FULL
@@ -296,13 +296,17 @@ the SDK's tools) and [Anbernic's handhelds](ports/anbernic/README.md) (Zig).
 ## How it is checked
 
 The arcade version is the decompilation unchanged. Its 98 scenarios (`tests/controls/`: the attract mode,
-games for one to three players, every stage, the ending, the test mode) run on the game and on the
-original program on MAME's V60 core, and the two match frame by frame, the board's memories, the picture
-and the sound, on Windows (MSVC) and on Linux (GCC and Clang):
+games for one to three players, every stage, the ending, the test mode; 1,511,437 frames) run on the game, and the
+state, the picture and the sound of every frame have to be the reference's (`tests/reference.txt`), which was written
+by the game while its state and picture matched the original program on MAME's V60 core frame by frame (the sound is
+the game's own synthesizer, close to the board's chips, not bit for bit theirs):
 
 ```bash
-python tools/check_scenarios.py --video --sound
+python tools/check_scenarios.py
 ```
+
+The GPU's frames (`ports/sdl/gl_mixer.c`) are checked pixel for pixel against the processor's over the same scripts
+(`tools/check_gl_mixer.py`; the build's `-DSEGASONIC_GL_CHECK=ON`).
 
 The console version changes the game only where `console/replaced.txt` says: its own versions of those
 functions, in `console/`, while the arcade build keeps the originals. It runs the same on every system,
@@ -314,9 +318,8 @@ or three of them on one computer: `python tests/console/lan_check.py` has one HO
 with devices that leave, stall or are switched off; the states' hashes they write each frame (`--lan-hashes`)
 have to be the same on all, and each has to end as its case says.
 
-The game devices draw the board's video on several threads, a band of rows each
-(`runtime/src/workers.c`): the frames are the same, which the scenarios show with the threads on
-(`SEGASONIC_VIDEO_WORKERS=2`).
+Where the processor draws, it may do it on several threads, a band of rows each (`runtime/src/workers.c`): the frames
+are the same. `SEGASONIC_VIDEO=cpu` in the environment keeps the whole picture on the processor on any system.
 
 ## This repository and segasonic-decomp
 

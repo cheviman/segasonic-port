@@ -115,6 +115,9 @@ bool console_wide_now(void);
    stage's map gone on where the board's camera never looks */
 void console_draw_frame(void);
 
+/* Who draws it: picture_draw_frame, or a port's own (the GPU's: ports/sdl/gl_mixer.h's gl_mixer_frame) */
+extern void (*console_draw_picture)(void);
+
 /* The window's icon, CONSOLE_ICON_SIZE x CONSOLE_ICON_SIZE pixels 0xAARRGGBB: Sonic's, Mighty's and Ray's
    heads (the join chooser's), from the player's sprite graphics and the game's data; false when they are
    not there */

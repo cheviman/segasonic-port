@@ -652,7 +652,7 @@ def _():
 def changed_assets(folder, options):
     """BOB's assets: the pack with one byte of the program ROM's data changed, as a player's own copy could be"""
     pack = bytearray(options.assets.read_bytes())
-    at, assets = 12, struct.unpack_from("<I", pack, 8)[0]
+    at, assets = 28, struct.unpack_from("<I", pack, 12)[0]    # (tools/make_pack.py's version 3)
     for _ in range(assets):
         kind, region, name_size, _, size = struct.unpack_from("<BBHII", pack, at)
         name = pack[at + 12:at + 12 + name_size].decode()

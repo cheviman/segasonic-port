@@ -2830,6 +2830,8 @@ static bool bitmap_shows_pages(void)
    picture draws them in place of the game's (picture_set_cells), which nothing writes: the bitmap, the
    text layer and the backgrounds read it too, some stages where the map layers' pages are. In a stage, the
    bitmap is off while it is drawn when it would show those pages (bitmap_shows_pages) */
+void (*console_draw_picture)(void) = picture_draw_frame;
+
 void console_draw_frame(void)
 {
 	map_layer layers[MAP_LAYERS];
@@ -2848,7 +2850,7 @@ void console_draw_frame(void)
 	if (hide_bitmap)
 		*bitmap_hidden = true;
 	picture_set_cells(own_words, own_marks);
-	picture_draw_frame();
+	console_draw_picture();
 	if (hide_bitmap)
 		*bitmap_hidden = false;    /* (as the game left it) */
 	for (index = 0; index < filled_count; index++)

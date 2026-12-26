@@ -53,6 +53,7 @@
 #include "game/extract.h"
 #include "game/port.h"
 #include "first_run.h"
+#include "gl_mixer.h"
 #include "sound/layer.h"
 #include "sound/sampler.h"
 #include "sound/schedule.h"
@@ -496,7 +497,8 @@ static bool frame_behind(void)
 }
 
 /* The picture on the screen: a game's frame ('game_frame': left out when it is late, frame_behind), or the
-   pause's or a held frame's, always shown */
+   pause's or a held frame's, always shown. 'pixels' NULL: the frame as the game left it, which the GPU draws straight
+   into the texture (gl_mixer.c), or the CPU where it cannot */
 static void present(const uint32_t *pixels, int width, bool game_frame)
 {
 	SDL_Rect source = { 0, 0, width, PICTURE_HEIGHT };
@@ -508,7 +510,9 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 	if (ios_background)
 		return;    /* (the app in the background: iOS refuses its GPU work there) */
 #endif
-	SDL_UpdateTexture(texture, NULL, pixels, PICTURE_MAX_WIDTH * (int)sizeof(uint32_t));
+	if (pixels || !gl_mixer_draw(renderer, texture, &source, 0))
+		SDL_UpdateTexture(texture, &source, pixels ? pixels : gl_mixer_cpu_frame(),
+			PICTURE_MAX_WIDTH * (int)sizeof(uint32_t));
 	if (width > picture_width())
 	{
 		/* a 416-pixel frame in a narrower picture: its middle (16:9: 9 pixels off each side) */
@@ -703,22 +707,29 @@ static void draw_frame(void)
 #ifdef SEGASONIC_CONSOLE
 	console_draw_frame();
 #else
-	picture_draw_frame();
+	gl_mixer_frame();
 #endif
+}
+
+/* The frame's pixels, for what goes over them: the CPU draws it, whoever draws the others */
+static const uint32_t *frame_pixels(int *width)
+{
+	*width = gl_mixer_width();
+	return gl_mixer_cpu_frame();
 }
 
 static void on_frame_shown(void)
 {
-	int width;
-	const uint32_t *pixels;
+	const uint32_t *pixels = NULL;
 
 	draw_frame();
-	pixels = picture_frame(&width);
 #ifdef SEGASONIC_CONSOLE
+	int width;
+
 	if (prompt_sheet && console_controls_row(0) >= 0)
-		pixels = with_controls(pixels);
+		pixels = with_controls(frame_pixels(&width));
 #endif
-	present(pixels, width, true);
+	present(pixels, gl_mixer_width(), true);
 }
 
 static void toggle_full_screen(void)
@@ -1275,7 +1286,7 @@ static void present_waiting(void)
 
 	console_lan_waiting_text(true);
 	draw_frame();
-	pixels = picture_frame(&width);
+	pixels = frame_pixels(&width);
 	memcpy(controls_picture, pixels, sizeof(controls_picture));
 	console_lan_waiting_text(false);
 	present(controls_picture, width, false);
@@ -1502,11 +1513,11 @@ static void draw_pause_picture(int *width)
 	const uint32_t *pixels;
 
 	draw_frame();
-	pixels = picture_frame(width);
+	pixels = frame_pixels(width);
 	memcpy(pause_picture, pixels, sizeof(pause_picture));
 	console_pause_text(true);
 	draw_frame();
-	pixels = picture_frame(width);
+	pixels = frame_pixels(width);
 	for (size_t i = 0; i < sizeof(pause_picture) / sizeof(pause_picture[0]); i++)
 	{
 		const uint32_t color = pause_picture[i];
@@ -2585,6 +2596,16 @@ int main(int argc, char **argv)
 #endif
 	/* the picture, the sound and the game, as the headless runs set them up */
 	picture_init(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
+	gl_mixer_graphics(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
+	{
+		/* (video = cpu in the environment's SEGASONIC_VIDEO: the CPU's frames, for a GPU that draws them wrong or slowly) */
+		const char *const asked = SDL_getenv("SEGASONIC_VIDEO");
+
+		if ((!asked || SDL_strcasecmp(asked, "cpu") != 0) && gl_mixer_open(renderer))
+			gl_mixer_use(GL_MIXER_GPU);
+		else
+			fprintf(stderr, "video: the CPU's\n");
+	}
 	/* the picture's rows on the cores beside the game's (runtime/src/picture_workers.c): the Switch's 1 and 2, up to
 	   three elsewhere (a handheld's four cores) */
 #ifdef __SWITCH__
@@ -2595,9 +2616,13 @@ int main(int argc, char **argv)
 	fprintf(stderr, "video: %d threads beside the game's\n", picture_workers_count());
 	sound_attach();
 	game_hooks.controls_update = on_controls_update;
+	game_hooks.sprites_due = gl_mixer_sprites;
 	game_hooks.frame_shown = on_frame_shown;
 	game_hooks.frame_done = on_frame_done;
 	game_hooks.log = on_log;
+#ifdef SEGASONIC_CONSOLE
+	console_draw_picture = gl_mixer_frame;
+#endif
 	game_power_on();
 #ifdef SEGASONIC_CONSOLE
 	console_prepare_sprites(game_sprites, GAME_SPRITES_SIZE);    /* (the console's changes: the game's tables are there since its power-on) */

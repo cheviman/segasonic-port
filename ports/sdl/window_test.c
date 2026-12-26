@@ -201,6 +201,15 @@ bool window_test_slow(int kind)
 	return true;
 }
 
+void window_test_slow_mixer(bool gpu)
+{
+	const char *const asked = getenv("SEGASONIC_SLOW_MIXER");
+	int more_gpu = 0, more_cpu = 0;
+
+	if (asked && sscanf(asked, "%d,%d", &more_gpu, &more_cpu) == 2)
+		SDL_Delay((Uint32)(gpu ? more_gpu : more_cpu));
+}
+
 void window_test_present(SDL_Renderer *renderer)
 {
 	SDL_Surface *shown;

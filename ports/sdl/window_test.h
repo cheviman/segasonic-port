@@ -44,6 +44,10 @@ float window_test_screen(float hz);
 /* The picture drawn with PIXELS' 'kind', slower where it was asked for; whether any is (-1 asks that alone) */
 bool window_test_slow(int kind);
 
+/* The same for who draws the game's frames: SEGASONIC_SLOW_MIXER=G,C, G milliseconds more a frame of the GPU's and C of the
+   CPU's */
+void window_test_slow_mixer(bool gpu);
+
 /* Before SDL_RenderPresent: the captures asked for */
 void window_test_present(SDL_Renderer *renderer);
 

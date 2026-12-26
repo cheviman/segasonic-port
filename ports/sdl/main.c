@@ -503,6 +503,36 @@ static bool window_seen(void)
 	return !(SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED));
 }
 
+/* ---- a GPU that does not keep 60 frames a second drawing the game's frames: the CPU draws them, the same picture ---- */
+
+static bool gpu_draws;    /* the frames are the GPU's (gl_mixer.c) */
+
+/* Each game's frame shown, 'taken' after the one before it. The GPU's again if the CPU is no quicker at it. True once it
+   is settled who draws: what is still slow then is something else's (watch_pixels) */
+static bool watch_mixer(uint64_t taken)
+{
+	static pace_watch watch;
+
+	if (watch.over || (!gpu_draws && !watch.trying))
+		return true;
+	switch (pace_watch_frame(&watch, taken, SDL_GetPerformanceFrequency(), gpu_draws))
+	{
+	case PACE_LIGHTER:
+		fprintf(stderr, "gl: under 60 frames a second with the frames drawn on the GPU: the CPU draws them\n");
+		gl_mixer_use(GL_MIXER_CPU);
+		gpu_draws = false;
+		break;
+	case PACE_BACK:
+		fprintf(stderr, "gl: the CPU no quicker: the frames on the GPU again\n");
+		gl_mixer_use(GL_MIXER_GPU);
+		gpu_draws = true;
+		break;
+	default:
+		break;
+	}
+	return watch.over;
+}
+
 #if defined(SEGASONIC_HANDHELD) || defined(SEGASONIC_WINDOW_TEST)
 #define WATCH_PIXELS 1
 /* ---- a game device whose GPU does not keep 60 frames a second with the player's PIXELS: a lighter kind drawn ---- */
@@ -528,15 +558,11 @@ static int lighter_pixels(int kind)
 
 /* Each game's frame shown: where they come under 60 a second for four seconds a lighter kind is drawn, down to sharp
    pixels, and the player's again if that was not what the machine lacked (pace_watch_frame). OPTIONS and segasonic.ini
-   keep the player's, which is drawn first at each start; the log says what was chosen. The GPU's mixer and the CPU's
-   can be watched the same way (outrunners-port's watch_pace) */
-static void watch_pixels(void)
+   keep the player's, which is drawn first at each start; the log says what was chosen */
+static void watch_pixels(uint64_t taken)
 {
 	static pace_watch watch;
-	static uint64_t last;
-	const uint64_t now = SDL_GetPerformanceCounter(), taken = now - last;
 
-	last = now;
 	if (pixels_asked != settings.pixels)
 	{
 		pixels_asked = pixels_drawn = settings.pixels;
@@ -564,6 +590,20 @@ static void watch_pixels(void)
 }
 #endif
 
+/* Each game's frame shown: whether they come 60 a second (one left out for being late is a longer wait for the next). Who draws them first, which changes nothing of the picture */
+static void watch_frames(void)
+{
+	static uint64_t last;
+	const uint64_t now = SDL_GetPerformanceCounter(), taken = now - last;
+
+	last = now;
+	if (!watch_mixer(taken))
+		return;
+#ifdef WATCH_PIXELS
+	watch_pixels(taken);
+#endif
+}
+
 /* The picture on the screen: a game's frame ('game_frame': left out when it is late for the clock's pace, pace_behind),
    or the pause's or a held frame's, always shown. 'pixels' go up to the texture here, whose part 'source' is what is
    shown. NULL: the frame as the game left it, which the GPU draws straight into the texture (gl_mixer.c), or the CPU
@@ -581,12 +621,10 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 #ifdef SEGASONIC_CONSOLE
 	count_fps();
 #endif
-#ifdef WATCH_PIXELS
-	if (game_frame)
-		watch_pixels();
-#endif
 	if (game_frame && pace_behind())
 		return;    /* (not shown: nor drawn, CRT's the GPU's longest work) */
+	if (game_frame)
+		watch_frames();
 	if (pixels || !gl_mixer_draw(renderer, texture, &source, 0))
 		SDL_UpdateTexture(texture, &source, pixels ? pixels : gl_mixer_cpu_frame(),
 			PICTURE_MAX_WIDTH * (int)sizeof(uint32_t));
@@ -650,6 +688,7 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 #endif
 #ifdef SEGASONIC_WINDOW_TEST
 	window_test_slow(kind);
+	window_test_slow_mixer(gpu_draws);
 	window_test_present(renderer);
 #endif
 	SDL_RenderPresent(renderer);
@@ -2654,7 +2693,10 @@ int main(int argc, char **argv)
 		const char *const asked = getenv("SEGASONIC_VIDEO");
 
 		if ((!asked || SDL_strcasecmp(asked, "cpu") != 0) && gl_mixer_open(renderer))
+		{
 			gl_mixer_use(GL_MIXER_GPU);
+			gpu_draws = true;
+		}
 		else
 			fprintf(stderr, "video: the CPU's\n");
 	}

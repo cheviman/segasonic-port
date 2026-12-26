@@ -11,7 +11,9 @@
  *    Only in a build with SEGASONIC_WINDOW_TEST (a computer's check, no player's): there main.c calls these. The
  *    environment's SEGASONIC_WINDOW_SCRIPT names the script: a line a thing to do, its frame first (the frames the
  *    window waited for, those of the pause too), in order:
- *      FRAME press a | FRAME release a     a button of player 1's game controller, by SDL's name of it
+ *      FRAME press a | FRAME release a     a button of the game controller, by SDL's name of it: player 1's, until
+ *      FRAME pad 2 | FRAME pad 2 playstation    another, plugged in the first time (a DualShock 4)
+ *      FRAME key Escape                    a key's press as an event alone (CONTROLS': the keyboard's state has none)
  *      FRAME axis lefttrigger 32767        an axis of it
  *      FRAME size 1280 720                 the window's size, in pixels
  *      FRAME full yes | full no            full screen

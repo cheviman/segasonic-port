@@ -78,6 +78,7 @@
 static bool lan_restart_wanted;     /* program_run was left for a LAN game's start or end (console_lan_reset_wanted) */
 static bool menu_restart_wanted;    /* program_run was left for the pause's EXIT: the main menu (restart) */
 static bool pause_requested;
+static bool pause_shown;            /* the pause is on the screen (run_pause) */
 static bool bound_now;              /* CONTROLS took a key or button this frame */
 static void run_pause(void);
 /* The mouse is player 1's trackball (held by the window, its pointer hidden) only from a click in the
@@ -468,7 +469,7 @@ static void draw_fps(const SDL_Rect *shown)
 #ifdef SDL_PLATFORM_IOS
 /* ---- iOS and iPadOS (ports/ios, as tmnt-port's) ---- */
 
-static bool ios_background;    /* the app gone to the background (ios_app_events): nothing drawn there */
+static bool ios_background;    /* the app gone to the background (app_events): nothing drawn there */
 
 /* The app's Documents folder, which the Files app shows as the app's own (Info.plist's UIFileSharingEnabled and
    LSSupportsOpeningDocumentsInPlace): where the player puts the ROM set, and the folder of what the game keeps and
@@ -482,19 +483,6 @@ static char *ios_documents(void)
 	if (folder)
 		snprintf(folder, length, "%s/Documents/", home ? home : "");
 	return folder;
-}
-
-/* The app going to the background and coming back, as SDL sends them (an event watch: at once, before the frame's
-   events are read, as iOS may give the app no more time): from SDL_EVENT_WILL_ENTER_BACKGROUND to
-   SDL_EVENT_DID_ENTER_FOREGROUND nothing is drawn (present), an app's GPU work being refused there */
-static bool ios_app_events(void *data, SDL_Event *event)
-{
-	(void)data;
-	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
-		ios_background = true;
-	else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
-		ios_background = false;
-	return true;
 }
 
 /* The width of each of the screen's sides the notch or the Dynamic Island takes in landscape (the window's safe area,
@@ -1132,14 +1120,28 @@ static void apply_settings(void)
 #endif
 }
 
-#ifdef __ANDROID__
-/* Android's own: the fingers on the touch controls; the game going to the background, where Android may
-   end it, so what it keeps is written then */
-static void android_event(const SDL_Event *event)
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+/* The app going to the background and coming back: Android or iOS may end it there, so what it keeps is written, and a
+   game waits, paused. An event watch: SDL 3 tells these to the watches alone and never queues them (SDL_PollEvent does
+   not see them), at once, as iOS may give the app no more time. On iOS nothing is drawn there either (window_seen), an
+   app's GPU work being refused */
+static bool app_events(void *data, SDL_Event *event)
 {
-	touch_event(event);
+	(void)data;
 	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
+	{
+#ifdef SDL_PLATFORM_IOS
+		ios_background = true;
+#endif
 		save_eeprom();
+		if (!pause_shown && console_in_game())
+			pause_requested = true;    /* (back in the game: it waits, paused) */
+	}
+#ifdef SDL_PLATFORM_IOS
+	else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
+		ios_background = false;
+#endif
+	return true;
 }
 #endif
 
@@ -1156,19 +1158,13 @@ static void read_events(void)
 #ifdef SEGASONIC_HANDHELD_KEYS
 		handheld_event(&event);
 #endif
-#ifdef __ANDROID__
-		android_event(&event);
+#ifdef SEGASONIC_TOUCH
+		touch_event(&event);    /* (the fingers on the touch controls) */
 #endif
 		switch (event.type)
 		{
 			case SDL_EVENT_QUIT:
 				longjmp(finished, 1);
-#if defined(__ANDROID__) && defined(SEGASONIC_CONSOLE)
-			case SDL_EVENT_WILL_ENTER_BACKGROUND:
-				if (console_in_game())
-					pause_requested = true;    /* (back in the game: it waits, paused) */
-				break;
-#endif
 			case SDL_EVENT_MOUSE_MOTION:
 #ifdef SEGASONIC_CONSOLE
 				if (!mouse_held)
@@ -1620,10 +1616,10 @@ static void run_pause(void)
 {
 	int width;
 	SDL_Event event;
-	bool paused = true;
 	int choice = CONSOLE_PAUSE_CONTINUE, picked = -1;
 
 	pause_requested = false;
+	pause_shown = true;
 #ifdef SEGASONIC_HANDHELD_KEYS
 	save_handheld_settings();
 #endif
@@ -1634,7 +1630,7 @@ static void run_pause(void)
 	console_pause_choice(choice);
 	draw_pause_picture(&width);
 	present(pause_picture, width, false);
-	while (paused)
+	while (pause_shown)
 	{
 		while (SDL_PollEvent(&event))
 		{
@@ -1643,8 +1639,8 @@ static void run_pause(void)
 #ifdef SEGASONIC_HANDHELD_KEYS
 			handheld_event(&event);
 #endif
-#ifdef __ANDROID__
-			android_event(&event);
+#ifdef SEGASONIC_TOUCH
+			touch_event(&event);
 #endif
 			if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && (event.key.key == SDLK_F11
 				|| (event.key.key == SDLK_RETURN && (event.key.mod & SDL_KMOD_ALT))))
@@ -1655,7 +1651,8 @@ static void run_pause(void)
 			if (event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST)
 				present(pause_picture, width, false);
 #ifdef SEGASONIC_TOUCH
-			if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP)
+			if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP
+				|| event.type == SDL_EVENT_FINGER_CANCELED)
 				present(pause_picture, width, false);    /* (START lit while a finger is on it) */
 			if (event.type == SDL_EVENT_FINGER_DOWN && pause_item_at(event.tfinger.x, event.tfinger.y) >= 0)
 				picked = pause_item_at(event.tfinger.x, event.tfinger.y);    /* (a choice touched: picked) */
@@ -1684,7 +1681,7 @@ static void run_pause(void)
 #endif
 #ifdef __ANDROID__
 			if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode == SDL_SCANCODE_AC_BACK)
-				paused = false;    /* (Android's back goes on, as CONTINUE does: TMNT's) */
+				pause_shown = false;    /* (Android's back goes on, as CONTINUE does: TMNT's) */
 #endif
 		}
 #ifdef SEGASONIC_TOUCH
@@ -1692,7 +1689,7 @@ static void run_pause(void)
 #endif
 		actions_read(controllers);
 		if (actions_pressed() & PAUSE_ACTIONS)
-			paused = false;
+			pause_shown = false;
 		/* up and down move to a choice, accept picks it; CONTINUE goes on once the button that picked it is let
 		   go (held into the stage, it would jump) */
 		if (actions_pressed() & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN)))
@@ -1706,11 +1703,12 @@ static void run_pause(void)
 			picked = choice;
 		if (picked == CONSOLE_PAUSE_EXIT)
 		{
+			pause_shown = false;
 			menu_restart_wanted = true;    /* (the game left for the main menu: the board reset, main's) */
 			longjmp(finished, 1);
 		}
 		if (picked == CONSOLE_PAUSE_CONTINUE && !(actions_held() & ACTION_BIT(ACTION_ACCEPT)))
-			paused = false;
+			pause_shown = false;
 		wait_for_frame();    /* (the frames' pace, as everywhere: never a sleep of its own) */
 	}
 	if (audio)
@@ -2458,8 +2456,10 @@ int main(int argc, char **argv)
 		SDL_free(SDL_GetGamepadMappings(&mappings));
 		fprintf(stderr, "game controllers: %d mappings\n", mappings);
 	}
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+	SDL_AddEventWatch(app_events, NULL);
+#endif
 #ifdef SDL_PLATFORM_IOS
-	SDL_AddEventWatch(ios_app_events, NULL);    /* (the background, as it comes: nothing drawn there) */
 	SDL_DisableScreenSaver();                   /* (no dimming nor locking while a game controller plays) */
 #endif
 #ifdef __SWITCH__

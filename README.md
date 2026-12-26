@@ -92,6 +92,11 @@ ends. [RecompLauncher](https://recomplauncher.com/game/segasonic-port) does it a
   120 Hz (59.94 too) paces the game, and the sound follows it; on others the game keeps its own clock.
 - **Around the picture**, where it leaves the screen (full screen, the scenes between bars, the room under it
   on an open foldable): OPTIONS' Sonic heads standing still, not black.
+- **PIXELS** (OPTIONS → VIDEO): SHARP, the game's pixels as they are; SMOOTH, their edges alone softened;
+  BILINEAR; CRT, a tube's scanlines and phosphor, and CRT SOFT, a lighter one; and CRT ARCADE, a tube's beam, mask and
+  glow worked out by a shader (not on a Raspberry Pi). `segasonic.ini` has CRT SOFT's `crt_soft_scanlines`,
+  `crt_soft_mask` and `crt_soft_vignette`, and CRT ARCADE's `crt_arcade_mask`, `crt_arcade_glow` and
+  `crt_arcade_curve`, each from 0 to 100.
 - **OPTIONS**: DIFFICULTY and VITALITY (the operator's settings), CONTINUES, VIDEO (WINDOW size, FULL
   SCREEN, PIXELS: sharp, smooth, bilinear or three kinds of CRT, WIDE, VSYNC), CONTROLS, TRACKBALL,
   VOLUME, SOUND TEST (the song picked becomes the title's music) and STAGE SELECT; the version at the
@@ -346,6 +351,7 @@ ports/android/          Android: its build with the NDK, without Gradle (android
 ports/anbernic/         Anbernic's H700 handhelds: the build with Zig (zig_aarch64.cmake), the launcher
 runtime/src/workers.c   the video's rows on several threads, as the game devices draw it
 tools/make_screenshots.py  the screenshots above
+tools/check_crt.py, check_crt_arcade.py, check_window.py  the checks of PIXELS and of the window itself
 .github/workflows/      the builds and packages for Windows, Linux and macOS, with the Switch's and
                         Android's builds in them, and Anbernic's package
 ```

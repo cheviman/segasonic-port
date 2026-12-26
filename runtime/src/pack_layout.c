@@ -9383,9 +9383,6 @@ const pack_name pack_names[] = {
 	{ 0x2235Eu, "attract_demo_1_inputs" },
 	{ 0x2335Eu, "attract_demo_2_inputs" },
 	{ 0x24360u, "sprite_frame_records" },
-	{ 0x35D2Eu, "stage_03_end_script_1" },
-	{ 0x36449u, "stage_03_end_script_3" },
-	{ 0x370B9u, "stage_03_end_script_2" },
 	{ 0x4913Bu, "stage_0c_far_layer_script" },
 	{ 0x49313u, "stage_0d_far_layer_script" },
 	{ 0x496BCu, "stage_0e_far_layer_script" },
@@ -9443,7 +9440,7 @@ const pack_name pack_names[] = {
 	{ 0x63029u, "title_waving_background_script" },
 };
 
-const uint32_t pack_name_count = 908u;
+const uint32_t pack_name_count = 905u;
 
 /* the places that lead to others, */
 const pack_link pack_links[] = {

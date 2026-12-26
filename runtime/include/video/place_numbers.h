@@ -3,7 +3,7 @@
  *    Description: the numbers the game's state holds the video's places as, and the places they are
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -54,6 +54,7 @@ VIDEO_PLACE_NUMBERS(sprite, VIDEO_NUMBERS_OF_SPRITES, 4u)
 /* the places the program's data names by an offset */
 static inline uint32_t video_text_named_number(uint32_t offset) { return VIDEO_NUMBERS_NAMED_TEXT | offset; }
 static inline uint32_t video_colour_named_number(uint32_t offset) { return VIDEO_NUMBERS_OF_COLOURS | offset; }
+static inline uint32_t video_sprite_named_number(uint32_t offset) { return VIDEO_NUMBERS_OF_SPRITES | offset; }
 
 /* the bitmap's pixels are numbers in the game (it does sums on them): a number from x, y, and the byte of the tile
    memory it is */

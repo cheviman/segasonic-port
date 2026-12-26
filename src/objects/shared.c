@@ -3,7 +3,7 @@
  *    Description: objects several stages use: the signs, the scenery sprites, the walls players and objects bounce off, the zones behind the chasers, the pacer that keeps two players together, the hold on a group leader; object types 4 and 13; the crawler, which nothing spawns
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -32,7 +32,7 @@ void cycle_sprite_palette(void)
 	if (frames_left > 1)
 		return;
 	current_object->cycle_sprite_palette.palette_timer = current_object->cycle_sprite_palette.palette_delay;
-	cycle = (const struct sprite_palette_cycle *)current_object->cycle_sprite_palette.palette_list;
+	cycle = current_object->cycle_sprite_palette.palette_list;
 	index = current_object->cycle_sprite_palette.palette_index + 1u;
 	if ((int8_t)index > (int8_t)cycle->last_index)
 		index = 0u;
@@ -225,15 +225,14 @@ static void crawler_segment_draw(void)
    on_platform it sorts at its platform's depth. Then crawler_step. */
 void crawler_segment_update(void)
 {
-	bool over_pit = false;
-
 	move_object_projected();
 	if (current_object->parent->crawler.over_pit != 0u && delete_if_off_screen())
 		return;
 	add_to_touchable_list();
 	add_to_rider_list();
 	fall_to_floor();
-	over_pit = current_object->floor_z_int >= PIT_FLOOR_Z;
+
+	const bool over_pit = current_object->floor_z_int >= PIT_FLOOR_Z;
 	if (over_pit && current_object->parent->crawler.over_pit == 0u)
 		current_object->speed_z = 0;
 	else if (over_pit && current_object->on_platform != 0u)
@@ -268,7 +267,7 @@ void object_type_4_idle(void)
 /* Record zone_index of object_steps: a back zone's limit and handler. */
 static const struct back_zone_record *back_zone_record_of(uint32_t zone_index)
 {
-	return record_at(object_steps_data, zone_index * 6u);
+	return &object_steps[zone_index];
 }
 
 /* Gives the current chaser its back zone: a new solid object that sends what touches it its way, with the
@@ -285,7 +284,7 @@ void spawn_chaser_back_zone(uint32_t zone_index)
 	new_zone->flags = FLAG_SENDS_ITS_WAY | FLAG_BOX;
 	record = back_zone_record_of(zone_index);
 	new_zone->chaser_back_zone.end_position = record->limit;
-	new_zone->handler = function_of(record->handler);
+	new_zone->handler = record->handler;
 	new_zone->parent = current_object;
 }
 
@@ -466,7 +465,6 @@ static void swap_players(struct player **first, struct player **second)
 void player_pacer_update(void)
 {
 	struct player *ranked[3] = { NULL, NULL, NULL };
-	bool along_y = false, decreasing = false;
 	int playing = 0;
 
 	for (int i = 0; i < 3; i++)
@@ -481,7 +479,10 @@ void player_pacer_update(void)
 			ranked[playing++] = &game->players[i];
 	if (playing < 2)
 		return;
-	get_pacing_axis(ranked[0], &along_y, &decreasing);
+
+	const uint32_t quarter = pacing_quarter(ranked[0]);
+	const bool along_y = quarter == QUARTER_Y_DOWN || quarter == QUARTER_Y_UP;
+
 	if (pacing_coordinate(ranked[0], along_y) < pacing_coordinate(ranked[1], along_y))
 		swap_players(&ranked[0], &ranked[1]);
 	if (playing == 3)
@@ -492,25 +493,23 @@ void player_pacer_update(void)
 			swap_players(&ranked[1], &ranked[2]);
 	}
 	/* on a course toward smaller values the last of the list is the one ahead */
-	ranked[decreasing ? playing - 1 : 0]->speed_scale = 13;
+	ranked[quarter == QUARTER_Y_DOWN || quarter == QUARTER_X_DOWN ? playing - 1 : 0]->speed_scale = 13;
 	if (playing == 3)
 		ranked[1]->speed_scale = 14;
 }
 
-/* From the travel direction of the floor block under player's object: whether the course runs along y
-   (else along x) and whether it runs toward smaller values. */
-void get_pacing_axis(struct player *player, bool *along_y, bool *decreasing)
+/* The way the course runs at player: the travel direction of the floor block under it (enum quarter). */
+uint32_t pacing_quarter(const struct player *player)
 {
-	uint8_t direction = floor_block_at_offset(player->object->floor_block)->travel_direction;
+	const uint8_t direction = floor_block_numbered(player->object->floor_block)->travel_direction;
 
-	*along_y = direction == QUARTER_Y_DOWN || direction == QUARTER_Y_UP || direction == QUARTER_FULL_TURN;
-	*decreasing = direction == QUARTER_Y_DOWN || direction == QUARTER_X_DOWN || direction == QUARTER_FULL_TURN;
+	return direction == QUARTER_FULL_TURN ? QUARTER_Y_DOWN : direction;
 }
 
 /* Record kind of object_kinds. */
 static const struct sign_kind *sign_kind_of(uint32_t kind)
 {
-	return &object_kinds_data[kind];
+	return &object_kinds[kind];
 }
 
 /* Stage list object made a sign: record sprite_frame of object_kinds gives its z and the rest
@@ -566,8 +565,8 @@ void init_sign_from_kind(const struct sign_kind *kind, struct object *sign)
 
 	sign->sprite_frame = kind->sprite_frame;
 	sign->sign.frames_left = kind->duration;
-	sign->cycle_sprite_palette.palette_list = record_at(sign_palette_lists_data, kind->palette_list_offset);
-	sign->handler = function_of(kind->handler);
+	sign->cycle_sprite_palette.palette_list = kind->palette_list;
+	sign->handler = kind->handler;
 	sign->sprite_flags = VIDEO_SPRITE_UNZOOMED;
 	sign->flags = 0u;
 	sign->sprite_offset_x = 0;
@@ -745,7 +744,7 @@ void place_screen_sign(uint16_t screen_x, uint16_t screen_y, uint16_t kind, stru
 	sign->screen_y = screen_y;
 	sign->sprite_frame = record->sprite_frame;
 	sign->sign.frames_left = record->duration;
-	sign->screen_sign.palette_list = record_at(sign_palette_lists_data, record->palette_list_offset);
+	sign->screen_sign.palette_list = record->palette_list;
 	sign->sprite_flags = VIDEO_SPRITE_UNZOOMED;
 	sign->flags = 0u;
 	sign->handler = screen_sign_show;
@@ -798,10 +797,10 @@ void scenery_sprite_start(void)
 	uint16_t kind = current_object->sprite_frame;
 
 	game->scenery_sprite_kind = kind;
-	record = record_at(scenery_sprite_kinds_data, scenery_sprite_kinds[kind]);
-	set_sprite_of_table(current_object, &record->sprite_flags);
+	record = scenery_sprite_kinds[kind];
+	set_sprite_of_record(current_object, &record->sprite);
 	current_object->scenery_sprite.depth_offset = record->depth_offset;
-	current_object->handler = function_of(record->handler);
+	current_object->handler = record->handler;
 	current_object->sprite_offset_x = 0;
 	current_object->sprite_offset_y = 0;
 	current_object->flags = 0u;
@@ -867,7 +866,7 @@ void scenery_sprite_cycle_palette_start(void)
 	current_object->cycle_sprite_palette.palette_index = 0u;
 	current_object->cycle_sprite_palette.palette_delay = 6u;
 	current_object->cycle_sprite_palette.palette_timer = 0u;
-	current_object->cycle_sprite_palette.palette_list = scenery_sprite_palettes_data;
+	current_object->cycle_sprite_palette.palette_list = scenery_sprite_palettes;
 	current_object->sprite_offset_x = 0;
 	current_object->sprite_offset_y = -16;
 	current_object->handler = scenery_sprite_cycle_palette;
@@ -891,7 +890,7 @@ void scenery_sprite_cycle_palette(void)
    spawned meanwhile wait; then group_leader_hold_wait. */
 void group_leader_hold_start(void)
 {
-	const struct group_leader_hold_record *record = record_at(group_leader_hold_records_data, group_leader_hold_records[current_object->sprite_frame]);
+	const struct group_leader_hold_record *record = group_leader_hold_records[current_object->sprite_frame];
 
 	current_object->group_leader_hold.leader = record->leader;
 	current_object->direction = record->direction;
@@ -921,7 +920,6 @@ static void group_leader_hold_release(void)
 void group_leader_hold_wait(void)
 {
 	const struct object *leader = NULL;
-	bool reached = false;
 
 	if (current_object->group_leader_hold.end_position <= game->scroll_position)
 	{
@@ -929,31 +927,14 @@ void group_leader_hold_wait(void)
 		return;
 	}
 	leader = object_or_first(game->group_leaders[current_object->group_leader_hold.leader]);
-	switch (current_object->direction)
-	{
-	case QUARTER_Y_DOWN:
-	case QUARTER_FULL_TURN:
-		reached = current_object->group_leader_hold.coordinate >= leader->y_int;
-		break;
-	case QUARTER_X_UP:
-		reached = leader->x_int >= current_object->group_leader_hold.coordinate;
-		break;
-	case QUARTER_Y_UP:
-		reached = leader->y_int >= current_object->group_leader_hold.coordinate;
-		break;
-	case QUARTER_X_DOWN:
-		reached = current_object->group_leader_hold.coordinate >= leader->x_int;
-		break;
-	}
-	if (reached)
+	if (current_object->direction <= QUARTER_FULL_TURN && has_reached(leader, current_object->direction, current_object->group_leader_hold.coordinate))
 		group_leader_hold_release();
 }
 
-/* The second half of the current wall's wall_kinds record: a wall kind is its wall_kind_offsets followed by
-   its wall_kind_parts. */
-static const struct wall_kind_parts *current_wall_parts(void)
+/* The current wall's wall_kinds record: sprite_frame is its number. */
+static const struct wall_kind *current_wall_kind(void)
 {
-	return record_at(wall_kinds_data, current_object->sprite_frame + sizeof(struct wall_kind_offsets));
+	return &wall_kinds[current_object->sprite_frame];
 }
 
 /* Moves wall_spawn_cursor on to the stage's next record. */
@@ -970,7 +951,7 @@ static void wall_spawn_next(void)
 void spawn_walls(void)
 {
 	const struct wall_spawn *record = NULL;
-	const struct wall_kind_offsets *kind = NULL;
+	const struct wall_kind *kind = NULL;
 	struct object *wall = NULL;
 	uint32_t corner_x = 0, corner_y = 0, init_flags = 0;
 	int16_t pieces_needed = 0;
@@ -979,7 +960,7 @@ void spawn_walls(void)
 	init_flags = game->stage_init_flags;
 	game->stage_init_flags = init_flags | 0x20u;
 	if ((init_flags & 0x20u) == 0u)
-		game->wall_spawn_cursor = record_at(wall_spawns_data, wall_spawns[game->stage]);
+		game->wall_spawn_cursor = wall_spawns[game->stage];
 	record = game->wall_spawn_cursor;
 	spawn_position = record->position;
 	scroll = game->scroll_position;
@@ -1011,7 +992,7 @@ void spawn_walls(void)
 	wall->wall_update.edge_flags = 0u;
 	current_object = wall;
 	pieces_needed = current_object->wall_update.part_count;
-	if (current_wall_parts()->second_sprite >= 0)
+	if (current_wall_kind()->second_sprite >= 0)
 		pieces_needed *= 2;
 	if (pieces_needed >= game->free_piece_count)
 	{
@@ -1019,7 +1000,7 @@ void spawn_walls(void)
 		return;
 	}
 	build_wall_parts();
-	kind = record_at(wall_kinds_data, current_object->sprite_frame);
+	kind = current_wall_kind();
 	current_object->hitbox_offset_x = kind->hitbox_offset_x;
 	current_object->hitbox_offset_y = kind->hitbox_offset_y;
 	current_object->sprite_offset_x = kind->sprite_offset_x;
@@ -1068,7 +1049,6 @@ void wall_update_list_and_draw(void)
 {
 	struct object *second = NULL, *last_second = NULL;
 	uint16_t x = 0, y = 0, next_x = 0, next_y = 0;
-	bool sort_by_next = false;
 
 	add_to_wall_list();
 	if (current_object->wall_update.invisible != 0u)
@@ -1076,7 +1056,8 @@ void wall_update_list_and_draw(void)
 	x = current_object->screen_x;
 	y = current_object->screen_y;
 	game->wall_sprite_offset_x = (uint8_t)current_object->sprite_offset_x;
-	sort_by_next = current_object->wall_update.depth_from_next != 0u;
+
+	const bool sort_by_next = current_object->wall_update.depth_from_next != 0u;
 	last_second = current_object;
 	while (current_object->child != NULL)
 	{
@@ -1133,7 +1114,7 @@ bool check_wall_left_screen(void)
    wall's depth_from_next is set, else wall_editor_near_label ("Temae", near). */
 void wall_editor_set_side_label(void)
 {
-	const void *label = current_object->wall_editor.depth_from_next != 0u ? wall_editor_far_label_data : wall_editor_near_label_data;
+	const void *label = current_object->wall_editor.depth_from_next != 0u ? wall_editor_far_label : wall_editor_near_label;
 
 	memcpy(&game->wall_editor_side_text, label, 12);
 }
@@ -1195,11 +1176,11 @@ void wall_editor_draw_arrow_at_z(uint32_t marker_x, uint32_t marker_y, uint32_t 
 	current_object = saved_current_object;
 }
 
-/* Unused: prints the wall's kind (its wall_kinds offset in sprite_frame / 20) after the wall editor menu's
+/* Unused: prints the wall's kind (its wall_kinds number, in sprite_frame) after the wall editor menu's
    "Pattern No.". */
 void wall_editor_draw_pattern_number(void)
 {
-	uint8_t pattern = (int16_t)current_object->sprite_frame / 20;
+	uint8_t pattern = current_object->sprite_frame;
 
 	draw_hex_2(pattern, 0u, video_text_cell(12, 18));
 }
@@ -1240,7 +1221,7 @@ static struct object *wall_add_part(struct object *tail, int16_t sprite_frame, u
    invisible. */
 void build_wall_parts(void)
 {
-	const struct wall_kind_parts *kind = current_wall_parts();
+	const struct wall_kind *kind = current_wall_kind();
 	struct object *tail = current_object, *part = NULL;
 	uint32_t parts_left = 0;
 

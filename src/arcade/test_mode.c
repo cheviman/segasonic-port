@@ -3,7 +3,7 @@
  *    Description: the test mode: the menu, the memory, input and sound tests, the CRT test, the game and coin assignments, the bookkeeping screen, the backup clear, the output test, the exit
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -128,11 +128,11 @@ static void fill_bitmap_background(void)
 	video_pages_fill(0u, 112u, 0x909u);
 }
 
-/* The colour as the last fill_test_rect or line repeated it for its pixels */
-static uint32_t test_fill_color;
+/* The colour as the last fill_test_rect or line repeated it for its pixels, and the upper half only the lines leave */
+static uint16_t test_fill_color, test_line_rest;
 
 /* fill_rect, the rectangle mirrored about the screen's centre on a flipped screen. */
-static void fill_test_rect(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, uint32_t color)
+static void fill_test_rect(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, uint16_t color)
 {
 	if (video_mode(VIDEO_MODE_FLIP) != 0u)
 		test_fill_color = fill_rect(320u - left, 224u - top, 320u - right, 224u - bottom, color);
@@ -174,6 +174,7 @@ void start_test_mode(void)
 	video_text_clear();
 	clear_bitmap_layer(0u, 0u);
 	test_fill_color = 0u;
+	test_line_rest = 0u;
 	video_planes_set_hidden(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3);
 	set_bitmap_scroll(0u, 1u);
 	game->test_mode = 0xFFu;
@@ -238,7 +239,7 @@ void CONSOLE_ORIGINAL(run_test_mode)(void)
    down the items, wrapping, past OUTPUT TEST without a moving seat; the pick switch opens the item. */
 void test_menu(void)
 {
-	erase_test_cursor(test_menu_cursor_positions_data);
+	erase_test_cursor(test_menu_cursor_positions);
 	if (game->test_screen_ready == 0u)
 	{
 		game->test_screen_ready++;
@@ -253,7 +254,7 @@ void test_menu(void)
 		if (platform_saved_moving_seat() == 0u && game->test_cursor == MENU_ITEM_OUTPUTS)
 			game->test_cursor++;
 	}
-	place_test_cursor(test_menu_cursor_positions_data);
+	place_test_cursor(test_menu_cursor_positions);
 	blink_test_cursor();
 	if ((game->inputs_pressed & INPUT_TEST_PICK) != 0u)
 	{
@@ -267,13 +268,13 @@ void test_menu(void)
    the EEPROM's write count (decimal, at 31,26) when show_eeprom_write_count is set. */
 void draw_test_menu(void)
 {
-	game->test_cursor_positions = test_menu_cursor_positions_data;
+	game->test_cursor_positions = test_menu_cursor_positions;
 	video_text_clear();
 	if (game->show_eeprom_write_count != 0u)
 		draw_hex_8(to_bcd((uint16_t)game->eeprom_write_count), video_text_cell(31, 26));
-	show_text(test_menu_text_data);
+	show_text(test_menu_text);
 	if (platform_saved_moving_seat() != 0u)
-		show_text(test_menu_output_test_text_data);
+		show_text(test_menu_output_test_text);
 }
 
 /* The menu's first item: switches between INDIVIDUAL MODE and CONTINUE MODE, printing which, and is back
@@ -281,7 +282,7 @@ void draw_test_menu(void)
 void toggle_test_continue_mode(void)
 {
 	game->test_continue_mode = ~game->test_continue_mode;
-	show_text(game->test_continue_mode != 0u ? continue_mode_text_data : individual_mode_text_data);
+	show_text(game->test_continue_mode != 0u ? continue_mode_text : individual_mode_text);
 	game->test_screen = SCREEN_MENU;
 	game->test_screen_ready = 1u;
 }
@@ -298,8 +299,8 @@ void test_memory(void)
 
 		game->test_screen_ready++;
 		video_text_clear();
-		show_text(memory_test_text_data);
-		show_text(memory_test_dashes_text_data);
+		show_text(memory_test_text);
+		show_text(memory_test_dashes_text);
 		game->memory_test_errors = 0u;
 		game->show_eeprom_write_count = 0u;
 		platform_sound_hold(1u);
@@ -324,18 +325,18 @@ void test_memory(void)
 		set_bitmap_scroll(0u, 1u);
 		fill_bitmap_background();
 		clear_color_offsets();
-		show_text(memory_test_text_data);
-		show_text(memory_test_done_text_data);
-		show_text(memory_test_dashes_text_data);
+		show_text(memory_test_text);
+		show_text(memory_test_done_text);
+		show_text(memory_test_dashes_text);
 		if (game->memory_test_errors != 0u)
-			show_text(memory_test_error_text_data);
+			show_text(memory_test_error_text);
 		for (test = 0; test < 19u; test++)
 		{
-			const uint16_t *text_offsets = memory_test_good_offsets_data;
+			const uint8_t *const *texts = memory_test_good_texts;
 
 			if ((game->memory_test_errors & (1u << test)) != 0u)
-				text_offsets = memory_test_bad_offsets_data;
-			show_text(record_at(memory_test_result_texts_data, text_offsets[test]));
+				texts = memory_test_bad_texts;
+			show_text(texts[test]);
 		}
 	}
 	if ((game->inputs_pressed & INPUT_TEST_PICK) != 0u)
@@ -353,14 +354,14 @@ static void start_input_test(void)
 	game->input_test_switch_released = 0u;
 	video_text_clear();
 	video_plane_mixing(VIDEO_PLANE_BITMAP, VIDEO_MIXING(0x1u, 2u, 0u));
-	show_text(input_test_text_data);
+	show_text(input_test_text);
 	if (game->setting_cabinet_type != 0u)
-		show_text(input_test_text_3p_data);
-	show_text(input_test_chute_2_text_data);
+		show_text(input_test_text_3p);
+	show_text(input_test_chute_2_text);
 	if (game->setting_coin_chute_type != 0u && game->setting_cabinet_type != 0u)
-		show_text(input_test_chute_3_text_data);
+		show_text(input_test_chute_3_text);
 	if (game->setting_no_start_buttons != 0u)
-		show_text(input_test_start_erase_text_data);
+		show_text(input_test_start_erase_text);
 	fill_test_rect(160u, 48u, 312u, 96u, 2u);
 	fill_test_rect(160u, 104u, 312u, 152u, 0xEu);
 	if (game->setting_cabinet_type != 0u)
@@ -397,47 +398,47 @@ static void start_input_test(void)
 static void show_input_switches(void)
 {
 	uint32_t switches = 0, i = 0;
-	const uint32_t *on_texts = NULL, *off_texts = NULL;
+	const uint8_t *const *on_texts = NULL, *const *off_texts = NULL;
 	const uint8_t *input_bits = NULL;
 
 	if (game->setting_no_start_buttons != 0u)
 	{
 		switches = 6u;
-		input_bits = input_test_bits_no_start_2p_data;
-		on_texts = input_test_on_texts_no_start_2p_data;
-		off_texts = input_test_off_texts_no_start_2p_data;
+		input_bits = input_test_bits_no_start_2p;
+		on_texts = input_test_on_texts_no_start_2p;
+		off_texts = input_test_off_texts_no_start_2p;
 		if (game->setting_cabinet_type != 0u)
 		{
 			switches = 7u;
-			input_bits = input_test_bits_no_start_3p_data;
-			on_texts = input_test_on_texts_no_start_3p_data;
-			off_texts = input_test_off_texts_no_start_3p_data;
+			input_bits = input_test_bits_no_start_3p;
+			on_texts = input_test_on_texts_no_start_3p;
+			off_texts = input_test_off_texts_no_start_3p;
 		}
 	}
 	else
 	{
 		switches = 8u;
-		input_bits = input_test_bits_2p_data;
-		on_texts = input_test_on_texts_2p_data;
-		off_texts = input_test_off_texts_2p_data;
+		input_bits = input_test_bits_2p;
+		on_texts = input_test_on_texts_2p;
+		off_texts = input_test_off_texts_2p;
 		if (game->setting_cabinet_type != 0u)
 		{
 			switches = 10u;
-			input_bits = input_test_bits_3p_data;
-			on_texts = input_test_on_texts_3p_data;
-			off_texts = input_test_off_texts_3p_data;
+			input_bits = input_test_bits_3p;
+			on_texts = input_test_on_texts_3p;
+			off_texts = input_test_off_texts_3p;
 		}
 	}
 	for (i = switches; i-- > 0u;)
 	{
-		const uint32_t *texts = (game->input_ports_active & (1u << input_bits[i])) != 0u ? on_texts : off_texts;
+		const uint8_t *const *texts = (game->input_ports_active & (1u << input_bits[i])) != 0u ? on_texts : off_texts;
 
-		show_text(data_link(texts[i]));
+		show_text(texts[i]);
 	}
-	show_text((game->input_ports_active & INPUT_COIN_1) != 0u ? input_test_coin_1_on_text_data : input_test_coin_1_off_text_data);
-	show_text((game->input_ports_active & INPUT_COIN_2) != 0u ? input_test_coin_2_on_text_data : input_test_coin_2_off_text_data);
+	show_text((game->input_ports_active & INPUT_COIN_1) != 0u ? input_test_coin_1_on_text : input_test_coin_1_off_text);
+	show_text((game->input_ports_active & INPUT_COIN_2) != 0u ? input_test_coin_2_on_text : input_test_coin_2_off_text);
 	if (game->setting_cabinet_type != 0u && game->setting_coin_chute_type != 0u)
-		show_text((game->input_ports_active & INPUT_COIN_3) != 0u ? input_test_coin_3_on_text_data : input_test_coin_3_off_text_data);
+		show_text((game->input_ports_active & INPUT_COIN_3) != 0u ? input_test_coin_3_on_text : input_test_coin_3_off_text);
 }
 
 /* Leaves the INPUT TEST once test is let go after being pressed; a test held from the menu counts only
@@ -477,8 +478,8 @@ void test_inputs(void)
    rows. */
 void move_input_test_cursors(void)
 {
-	const int16_t *bottom_limits = input_test_cursor_bottom_limits_data;
-	const int16_t *top_limits = input_test_cursor_top_limits_data;
+	const int16_t *bottom_limits = input_test_cursor_bottom_limits;
+	const int16_t *top_limits = input_test_cursor_top_limits;
 	struct object *cursor = game->input_test_cursors;
 	int16_t trackball_dx = 0, trackball_dy = 0;
 	uint32_t n = 0;
@@ -489,15 +490,15 @@ void move_input_test_cursors(void)
 		queue_sprite_in_layer();
 	}
 	if (game->trackball_1_quadrants == 0xFu)
-		show_text(input_test_trackball_1_good_text_data);
+		show_text(input_test_trackball_1_good_text);
 	if (game->trackball_2_quadrants == 0xFu)
-		show_text(input_test_trackball_2_good_text_data);
+		show_text(input_test_trackball_2_good_text);
 	if (game->setting_cabinet_type != 0u)
 	{
 		current_object = &cursor[2];
 		queue_sprite_in_layer();
 		if (game->trackball_3_quadrants == 0xFu)
-			show_text(input_test_trackball_3_good_text_data);
+			show_text(input_test_trackball_3_good_text);
 	}
 	draw_queued_strings(build_sprite_list());
 	current_object = game->screen_sprite_block;
@@ -555,7 +556,7 @@ void test_sound(void)
 	{
 		video_text_clear();
 		game->sound_test_number = 0u;
-		show_text(sound_test_text_data);
+		show_text(sound_test_text);
 		game->test_screen_ready++;
 		queue_sound(SOUND_STOP_ALL);
 		draw_sound_test_number();
@@ -598,10 +599,16 @@ void wrap_sound_test_number_down(void)
 		game->sound_test_number = SOUND_TEST_LAST;
 }
 
+/* What the last fill or line left over a colour's own byte. */
+static uint16_t high_byte(uint16_t color)
+{
+	return color & 0xFF00u;
+}
+
 /* Four rows of 32 colour bars, 8 pixels wide and 32 high. */
 static void draw_crt_color_bars(void)
 {
-	const struct crt_test_color_bar_row *bar_row = crt_test_color_bars_data;
+	const struct crt_test_color_bar_row *bar_row = crt_test_color_bars;
 	uint32_t row = 0, bar = 0;
 
 	for (row = 0; row < 4u; row++, bar_row++)
@@ -613,12 +620,22 @@ static void draw_crt_color_bars(void)
 		{
 			const uint32_t left = game->crt_test_x, top = game->crt_test_y;
 
-			/* the original's bug: a bar keeps all but the low byte of the last bar's colour, which mixes both in it */
-			fill_test_rect(left, top, left + 7u, top + 31u, (test_fill_color & ~0xFFu) | game->crt_test_color);
+			/* the original's bug: a bar has the high byte of the last bar's colour over its own, which mixes both in it */
+			fill_test_rect(left, top, left + 7u, top + 31u, high_byte(test_fill_color) | game->crt_test_color);
 			game->crt_test_x += 8u;
 			game->crt_test_color++;
 		}
 	}
+}
+
+/* A line of the grid. The colour has the upper half the line before left (the original's bug). */
+static void draw_test_line(uint32_t end_x, uint32_t end_y, uint32_t start_x, uint32_t start_y, uint16_t color, uint32_t *lines_left)
+{
+	uint32_t line_color = (uint32_t)test_line_rest << 16 | color;
+
+	draw_line(end_x, end_y, start_x, start_y, &line_color, lines_left);
+	test_fill_color = line_color;
+	test_line_rest = line_color >> 16;
 }
 
 /* The border (crt_test_border_lines) and a crosshatch of lines every 8 pixels, in colour 0x7E. The original's
@@ -626,26 +643,21 @@ static void draw_crt_color_bars(void)
    (the border's four have their own count here: past them there is no line to read), and the border's colour has the high byte of what was drawn before it. */
 static void draw_crt_grid(void)
 {
-	const struct crt_test_line *line = crt_test_border_lines_data;
+	const struct crt_test_line *line = crt_test_border_lines;
 	uint32_t lines_left = 0, border_lines = 0;
 
 	for (border_lines = 4u; border_lines != 0u; border_lines--, line++)
-	{
-		test_fill_color = (test_fill_color & ~0xFFu) | 0x7Eu;
-		draw_line(line->end_x, line->end_y, line->start_x, line->start_y, &test_fill_color, &lines_left);
-	}
+		draw_test_line(line->end_x, line->end_y, line->start_x, line->start_y, high_byte(test_fill_color) | 0x7Eu, &lines_left);
 	game->crt_test_x = 0u;
 	game->crt_test_y = 0u;
 	for (lines_left = 28u; lines_left != 0u; lines_left--)
 	{
-		test_fill_color = (test_fill_color & ~0xFFFFu) | 0x7Eu;
-		draw_line(319u, game->crt_test_x, 0u, game->crt_test_x, &test_fill_color, &lines_left);
+		draw_test_line(319u, game->crt_test_x, 0u, game->crt_test_x, 0x7Eu, &lines_left);
 		game->crt_test_x += 8u;
 	}
 	for (lines_left = 40u; lines_left != 0u; lines_left--)
 	{
-		test_fill_color = (test_fill_color & ~0xFFFFu) | 0x7Eu;
-		draw_line(game->crt_test_y, 223u, game->crt_test_y, 0u, &test_fill_color, &lines_left);
+		draw_test_line(game->crt_test_y, 223u, game->crt_test_y, 0u, 0x7Eu, &lines_left);
 		game->crt_test_y += 8u;
 	}
 }
@@ -658,7 +670,7 @@ void test_crt(void)
 	{
 		game->test_screen_ready = CRT_TEST_DRAW_BARS;
 		video_text_clear();
-		show_text(crt_test_1_text_data);
+		show_text(crt_test_1_text);
 	}
 	switch (game->test_screen_ready)
 	{
@@ -676,7 +688,7 @@ void test_crt(void)
 	case CRT_TEST_DRAW_LINES:
 		video_mode_set(VIDEO_MODE_BITMAP_8BPP);
 		video_pages_fill(0u, 112u, 0u);
-		show_text(crt_test_2_text_data);
+		show_text(crt_test_2_text);
 		draw_crt_grid();
 		game->test_screen_ready++;
 		break;
@@ -693,19 +705,19 @@ void test_crt(void)
 /* Prints whether the sound of the attract mode is on. */
 static void show_advertise_sound_setting(void)
 {
-	show_text(game->setting_advertise_sound != 0u ? advertise_sound_on_text_data : advertise_sound_off_text_data);
+	show_text(game->setting_advertise_sound != 0u ? advertise_sound_on_text : advertise_sound_off_text);
 }
 
 /* Prints whether the start buttons are in use. */
 static void show_start_button_setting(void)
 {
-	show_text(game->setting_no_start_buttons != 0u ? start_button_no_use_text_data : start_button_use_text_data);
+	show_text(game->setting_no_start_buttons != 0u ? start_button_no_use_text : start_button_use_text);
 }
 
 /* Prints whether the moving seat is in use. */
 static void show_moving_seat_setting(void)
 {
-	show_text(game->setting_moving_seat != 0u ? moving_seat_use_text_data : moving_seat_no_use_text_data);
+	show_text(game->setting_moving_seat != 0u ? moving_seat_use_text : moving_seat_no_use_text);
 }
 
 /* The GAME ASSIGNMENTS screen's first frame: every setting's text, the cursor on EXIT. */
@@ -714,16 +726,16 @@ static void show_game_assignments(void)
 	game->test_settings_changed = 0u;
 	game->test_screen_ready++;
 	video_text_clear();
-	show_text(game_assignments_text_data);
-	game->test_cursor_positions = game_assignments_cursor_positions_data;
+	show_text(game_assignments_text);
+	game->test_cursor_positions = game_assignments_cursor_positions;
 	game->test_cursor = ASSIGN_EXIT;
 	draw_difficulty_setting();
 	draw_vitality_setting();
 	game->setting_advertise_sound &= 1u;
 	show_advertise_sound_setting();
-	show_text((game->setting_monitor_flip & 2u) != 0u ? monitor_flip_reverse_text_data
-	                                                  : monitor_flip_normal_text_data);
-	show_text(data_link(cabinet_type_texts[game->setting_cabinet_type & 1u]));
+	show_text((game->setting_monitor_flip & 2u) != 0u ? monitor_flip_reverse_text
+	                                                  : monitor_flip_normal_text);
+	show_text(cabinet_type_texts[game->setting_cabinet_type & 1u]);
 	game->setting_no_start_buttons &= 1u;
 	show_start_button_setting();
 	if ((game->setting_cabinet_type & 1u) != 0u && game->setting_moving_seat != 0u)
@@ -733,7 +745,7 @@ static void show_game_assignments(void)
 	}
 	show_moving_seat_setting();
 	if (platform_saved_moving_seat() == 0u)
-		show_text(moving_seat_erase_text_data);
+		show_text(moving_seat_erase_text);
 }
 
 /* MONITOR FLIP changed: the screen set up again the other way round. */
@@ -742,8 +754,8 @@ static void flip_the_monitor(void)
 	game->test_settings_changed = 1u;
 	game->setting_monitor_flip += 2u;
 	game->setting_monitor_flip &= 2u;
-	show_text(game->setting_monitor_flip != 0u ? monitor_flip_reverse_text_data
-	                                           : monitor_flip_normal_text_data);
+	show_text(game->setting_monitor_flip != 0u ? monitor_flip_reverse_text
+	                                           : monitor_flip_normal_text);
 	fill_bitmap_background();
 	set_screen_mode(0u);
 	draw_difficulty_setting();
@@ -756,7 +768,7 @@ static void change_cabinet_type(void)
 	game->test_settings_changed = 1u;
 	game->setting_cabinet_type++;
 	game->setting_cabinet_type &= 1u;
-	show_text(data_link(cabinet_type_texts[game->setting_cabinet_type]));
+	show_text(cabinet_type_texts[game->setting_cabinet_type]);
 	if (platform_saved_moving_seat() != 0u && game->setting_cabinet_type != 0u)
 	{
 		game->test_settings_changed = 1u;
@@ -819,7 +831,7 @@ static void change_game_assignment(void)
 		game->test_settings_changed = 1u;
 		game->setting_small_large++;
 		game->setting_small_large &= 1u;
-		show_text(data_link(small_large_texts[game->setting_small_large]));
+		show_text(small_large_texts[game->setting_small_large]);
 		break;
 	}
 }
@@ -831,7 +843,7 @@ void test_game_assignments(void)
 {
 	if (game->test_screen_ready == 0u)
 		show_game_assignments();
-	erase_test_cursor(game_assignments_cursor_positions_data);
+	erase_test_cursor(game_assignments_cursor_positions);
 	if ((game->inputs_pressed & INPUT_TEST_MOVE) != 0u)
 	{
 		game->test_cursor++;
@@ -893,7 +905,7 @@ void test_coin_assignments(void)
 		test_coin_assignments_manual_page();
 		return;
 	}
-	erase_test_cursor(coin_assignments_cursor_positions_data);
+	erase_test_cursor(coin_assignments_cursor_positions);
 	if ((0x1001u & game->inputs_pressed) != 0u)
 	{
 		game->test_cursor++;
@@ -909,35 +921,35 @@ void test_coin_assignments(void)
 		game->test_settings_changed = 1u;
 		game->setting_coin_chute_type++;
 		game->setting_coin_chute_type &= 1u;
-		text = coin_chute_type_individual_text_data;
+		text = coin_chute_type_individual_text;
 		if (game->setting_coin_chute_type == 0u)
-			text = coin_chute_type_common_text_data;
+			text = coin_chute_type_common_text;
 		text = draw_text_list(text);
 		if (game->setting_coin_number < 0)
 		{
-			text = coin_setting_erase_text_data;
+			text = coin_setting_erase_text;
 			text = draw_text_list(text);
-			text = coin_chute_2_label_erase_text_data;
+			text = coin_chute_2_label_erase_text;
 			text = draw_text_list(text);
-			text = coin_setting_number_manual_text_data;
+			text = coin_setting_number_manual_text;
 			text = draw_text_list(text);
 			if (game->setting_coin_chute_type == 0u)
 			{
-				text = coin_setting_text_manual_data;
+				text = coin_setting_text_manual;
 				text = draw_text_list(text);
-				text = coin_chute_labels_text_data;
+				text = coin_chute_labels_text;
 				text = draw_text_list(text);
 			}
 			else
 			{
-				text = coin_setting_text_manual_individual_data;
+				text = coin_setting_text_manual_individual;
 				text = draw_text_list(text);
 			}
 			return;
 		}
-		text = coin_setting_erase_text_data;
+		text = coin_setting_erase_text;
 		text = draw_text_list(text);
-		text = coin_chute_2_label_erase_text_data;
+		text = coin_chute_2_label_erase_text;
 		text = draw_text_list(text);
 		value = 1u;
 		text_position = video_text_cell(31, 9);
@@ -945,15 +957,15 @@ void test_coin_assignments(void)
 		draw_hex_2(value, attribute, text_position);
 		if (game->setting_coin_chute_type == 0u)
 		{
-			text = coin_chute_labels_text_data;
+			text = coin_chute_labels_text;
 			text = draw_text_list(text);
-			text = coin_setting_text_1_data;
+			text = coin_setting_text_1;
 			text = draw_text_list(text);
 			game->setting_coin_number = 0;
 		}
 		else
 		{
-			text = coin_setting_text_1_individual_data;
+			text = coin_setting_text_1_individual;
 			text = draw_text_list(text);
 			game->setting_coin_number_individual = 0;
 		}
@@ -965,7 +977,7 @@ void test_coin_assignments(void)
 		if (game->setting_credits_to_start == 3u)
 			game->setting_credits_to_start = 1u;
 		credits_to_start = game->setting_credits_to_start;
-		text = data_link(credits_to_start_texts[credits_to_start >> 1]);
+		text = credits_to_start_texts[credits_to_start >> 1];
 		text = draw_text_list(text);
 		return;
 	case 2:
@@ -1016,7 +1028,7 @@ void test_coin_assignments_draw_main_page(void)
 		video_text_clear();
 	}
 	game->coin_manual_page = 0u;
-	game->test_cursor_positions = coin_assignments_cursor_positions_data;
+	game->test_cursor_positions = coin_assignments_cursor_positions;
 	if (game->setting_coin_number < 0)
 		game->setting_coin_number_individual = 0;
 	clamp_coin_setting(&game->setting_coins_per_credit);
@@ -1027,13 +1039,13 @@ void test_coin_assignments_draw_main_page(void)
 	clamp_coin_setting(&game->setting_chute_2_multiplier);
 	if (game->setting_coin_chute_type == 0u)
 	{
-		text = coin_chute_type_common_text_data;
+		text = coin_chute_type_common_text;
 		text = draw_text_list(text);
-		text = coin_assignments_common_text_data;
+		text = coin_assignments_common_text;
 		text = draw_text_list(text);
 		if (game->setting_coin_number >= 0)
 		{
-			text = data_link(coin_setting_texts[(uint8_t)game->setting_coin_number]);
+			text = coin_setting_texts[(uint8_t)game->setting_coin_number];
 			text = draw_text_list(text);
 			setting_number = (uint8_t)game->setting_coin_number;
 			setting_number = (uint8_t)(setting_number + 1u);
@@ -1045,11 +1057,11 @@ void test_coin_assignments_draw_main_page(void)
 	}
 	else
 	{
-		text = coin_chute_type_individual_text_data;
+		text = coin_chute_type_individual_text;
 		text = draw_text_list(text);
-		text = data_link(coin_setting_texts_individual[(uint8_t)game->setting_coin_number_individual]);
+		text = coin_setting_texts_individual[(uint8_t)game->setting_coin_number_individual];
 		text = draw_text_list(text);
-		text = coin_assignments_text_data;
+		text = coin_assignments_text;
 		text = draw_text_list(text);
 		setting_number = individual_coin_setting_numbers[(uint8_t)game->setting_coin_number_individual];
 		setting_number = to_bcd(setting_number);
@@ -1058,18 +1070,18 @@ void test_coin_assignments_draw_main_page(void)
 		draw_hex_2(setting_number, attribute, print_position);
 	}
 	credits_to_start = game->setting_credits_to_start;
-	text = data_link(credits_to_start_texts[credits_to_start >> 1]);
+	text = credits_to_start_texts[credits_to_start >> 1];
 	text = draw_text_list(text);
 	if (game->setting_coin_number >= 0)
 		return;
 	game->setting_coin_number_individual = -1;
-	text = coin_setting_erase_text_data;
+	text = coin_setting_erase_text;
 	text = draw_text_list(text);
-	text = coin_setting_number_manual_text_data;
+	text = coin_setting_number_manual_text;
 	text = draw_text_list(text);
-	text = coin_setting_text_manual_data;
+	text = coin_setting_text_manual;
 	if (game->setting_coin_chute_type != 0u)
-		text = coin_setting_text_manual_individual_data;
+		text = coin_setting_text_manual_individual;
 	text = draw_text_list(text);
 }
 
@@ -1091,9 +1103,9 @@ void apply_coin_setting(void)
 	const struct coin_setting_value *values_record = NULL;
 
 	game->test_settings_changed = 1u;
-	text = coin_setting_number_erase_text_data;
+	text = coin_setting_number_erase_text;
 	text = draw_text_list(text);
-	text = coin_setting_erase_text_data;
+	text = coin_setting_erase_text;
 	text = draw_text_list(text);
 	if (game->setting_coin_number > 0x19)
 		game->setting_coin_number = 0;
@@ -1101,7 +1113,7 @@ void apply_coin_setting(void)
 		game->setting_coin_number_individual = 0;
 	if (game->setting_coin_chute_type != 0u)
 	{
-		text = data_link(coin_setting_texts_individual[(uint8_t)game->setting_coin_number_individual]);
+		text = coin_setting_texts_individual[(uint8_t)game->setting_coin_number_individual];
 		text = draw_text_list(text);
 		setting_number = individual_coin_setting_numbers[(uint8_t)game->setting_coin_number_individual];
 		draw_coin_setting_number(setting_number);
@@ -1109,7 +1121,7 @@ void apply_coin_setting(void)
 	}
 	else
 	{
-		text = data_link(coin_setting_texts[(uint8_t)game->setting_coin_number]);
+		text = coin_setting_texts[(uint8_t)game->setting_coin_number];
 		text = draw_text_list(text);
 		coin_setting = (uint8_t)game->setting_coin_number;
 		coin_setting = (uint8_t)(coin_setting + 1u);
@@ -1150,23 +1162,23 @@ void test_coin_assignments_manual_page(void)
 	{
 		game->test_screen_ready++;
 		video_text_clear();
-		game->test_cursor_positions = coin_manual_cursor_positions_data;
+		game->test_cursor_positions = coin_manual_cursor_positions;
 		game->test_cursor = 4u;
-		text = coin_manual_page_common_text_data;
+		text = coin_manual_page_common_text;
 		if (game->setting_coin_chute_type != 0u)
-			text = coin_manual_page_text_data;
+			text = coin_manual_page_text;
 		text = draw_text_list(text);
-		text = data_link(coins_per_credit_texts[game->setting_coins_per_credit]);
+		text = coins_per_credit_texts[game->setting_coins_per_credit];
 		text = draw_text_list(text);
-		text = data_link(bonus_adder_texts[game->setting_bonus_adder]);
+		text = bonus_adder_texts[game->setting_bonus_adder];
 		text = draw_text_list(text);
 		value = game->setting_chute_1_multiplier;
 		text_position = video_text_cell(30, 12);
 		attribute = 0x1200u;
 		draw_hex_2(value, attribute, text_position);
-		text = chute_1_coin_text_data;
+		text = chute_1_coin_text;
 		if (game->setting_chute_1_multiplier != 1u)
-			text = chute_1_coins_text_data;
+			text = chute_1_coins_text;
 		text = draw_text_list(text);
 		draw_coin_credit_table();
 		if (game->setting_coin_chute_type != 0u)
@@ -1175,13 +1187,13 @@ void test_coin_assignments_manual_page(void)
 		text_position = video_text_cell(30, 18);
 		attribute = 0x1200u;
 		draw_hex_2(value, attribute, text_position);
-		text = chute_2_coin_text_data;
+		text = chute_2_coin_text;
 		if (game->setting_chute_2_multiplier != 1u)
-			text = chute_2_coins_text_data;
+			text = chute_2_coins_text;
 		text = draw_text_list(text);
 		return;
 	}
-	erase_test_cursor(coin_manual_cursor_positions_data);
+	erase_test_cursor(coin_manual_cursor_positions);
 	if ((0x1001u & game->inputs_pressed) != 0u)
 	{
 		game->test_cursor++;
@@ -1200,9 +1212,9 @@ void test_coin_assignments_manual_page(void)
 		game->setting_coins_per_credit++;
 		if ((int8_t)game->setting_coins_per_credit > 9)
 			game->setting_coins_per_credit = 1u;
-		text = data_link(coins_per_credit_texts[game->setting_coins_per_credit]);
+		text = coins_per_credit_texts[game->setting_coins_per_credit];
 		text = draw_text_list(text);
-		text = coin_credit_rows_erase_text_data;
+		text = coin_credit_rows_erase_text;
 		text = draw_text_list(text);
 		draw_coin_credit_table();
 		return;
@@ -1213,9 +1225,9 @@ void test_coin_assignments_manual_page(void)
 			game->setting_bonus_adder = 0u;
 		if (game->setting_bonus_adder == 1u)
 			game->setting_bonus_adder = 2u;
-		text = data_link(bonus_adder_texts[game->setting_bonus_adder]);
+		text = bonus_adder_texts[game->setting_bonus_adder];
 		text = draw_text_list(text);
-		text = coin_credit_rows_erase_text_data;
+		text = coin_credit_rows_erase_text;
 		text = draw_text_list(text);
 		draw_coin_credit_table();
 		return;
@@ -1228,11 +1240,11 @@ void test_coin_assignments_manual_page(void)
 		text_position = video_text_cell(30, 12);
 		attribute = 0x1200u;
 		draw_hex_2(value, attribute, text_position);
-		text = chute_1_coin_text_data;
+		text = chute_1_coin_text;
 		if (game->setting_chute_1_multiplier != 1u)
-			text = chute_1_coins_text_data;
+			text = chute_1_coins_text;
 		text = draw_text_list(text);
-		text = coin_credit_rows_erase_text_data;
+		text = coin_credit_rows_erase_text;
 		text = draw_text_list(text);
 		draw_coin_credit_table();
 		return;
@@ -1245,11 +1257,11 @@ void test_coin_assignments_manual_page(void)
 		text_position = video_text_cell(30, 18);
 		attribute = 0x1200u;
 		draw_hex_2(value, attribute, text_position);
-		text = chute_2_coin_text_data;
+		text = chute_2_coin_text;
 		if (game->setting_chute_2_multiplier != 1u)
-			text = chute_2_coins_text_data;
+			text = chute_2_coins_text;
 		text = draw_text_list(text);
-		text = coin_credit_rows_erase_text_data;
+		text = coin_credit_rows_erase_text;
 		text = draw_text_list(text);
 		draw_coin_credit_table();
 		return;
@@ -1288,7 +1300,7 @@ void draw_coin_credit_table(void)
 	uint32_t coins = 0;
 
 	coins = 9u;
-	cell_position = chute_1_credit_cell_positions_data;
+	cell_position = chute_1_credit_cell_positions;
 	for (; coins != 0; coins--)
 	{
 		multiplier = game->setting_chute_1_multiplier;
@@ -1297,7 +1309,7 @@ void draw_coin_credit_table(void)
 	if (game->setting_coin_chute_type != 0u)
 		return;
 	coins = 9u;
-	cell_position = chute_2_credit_cell_positions_data;
+	cell_position = chute_2_credit_cell_positions;
 	for (; coins != 0; coins--)
 	{
 		multiplier = game->setting_chute_2_multiplier;
@@ -1344,7 +1356,7 @@ const struct text_cell_position *draw_coin_credit_cell(uint16_t multiplier, uint
 	cell_position++;
 	if (fraction_coins != 0u)
 	{
-		draw_fraction(attribute, &fraction_coins, &coins_per_credit, &text_position);
+		draw_fraction(attribute, fraction_coins, coins_per_credit, &text_position);
 		video_text_move(&text_position, (uint32_t)-2);
 	}
 	value = whole_credits;
@@ -1381,15 +1393,15 @@ void test_bookkeeping(void)
 	{
 		game->test_screen_ready++;
 		video_text_clear();
-		text = bookkeeping_text_data;
+		text = bookkeeping_text;
 		text = draw_text_list(text);
-		game->test_cursor_positions = bookkeeping_cursor_positions_data;
+		game->test_cursor_positions = bookkeeping_cursor_positions;
 		game->test_cursor = 0u;
 		platform_bookkeeping_load(SAVED_BLOCK, &saved);
 		if (game->setting_coin_chute_type == 0u)
-			text = bookkeeping_chute_3_erase_text_data;
+			text = bookkeeping_chute_3_erase_text;
 		if (game->setting_cabinet_type == 0u)
-			text = bookkeeping_chute_3_erase_text_data;
+			text = bookkeeping_chute_3_erase_text;
 		text = draw_text_list(text);
 		value = saved.coin_chutes[0];
 		value = to_bcd(value);
@@ -1559,8 +1571,8 @@ void test_backup_clear(void)
 	{
 		game->test_screen_ready++;
 		video_text_clear();
-		show_text(backup_clear_text_data);
-		game->test_cursor_positions = backup_clear_cursor_positions_data;
+		show_text(backup_clear_text);
+		game->test_cursor_positions = backup_clear_cursor_positions;
 		game->test_cursor = BACKUP_CLEAR_NO;
 		game->backup_clear_timer = 0u;
 	}
@@ -1571,7 +1583,7 @@ void test_backup_clear(void)
 			leave_backup_clear();
 		return;
 	}
-	erase_test_cursor(backup_clear_cursor_positions_data);
+	erase_test_cursor(backup_clear_cursor_positions);
 	if ((game->inputs_pressed & INPUT_TEST_MOVE) != 0u)
 	{
 		game->test_cursor++;
@@ -1584,10 +1596,10 @@ void test_backup_clear(void)
 	{
 	case BACKUP_CLEAR_YES:
 	case BACKUP_CLEAR_YES_AGAIN:
-		show_text(backup_clear_completed_text_data);
+		show_text(backup_clear_completed_text);
 		reset_bookkeeping();
 		reset_ranking();
-		show_text(backup_clear_done_text_data);
+		show_text(backup_clear_done_text);
 		game->backup_clear_timer++;
 		return;
 	case BACKUP_CLEAR_NO:
@@ -1608,8 +1620,8 @@ void test_outputs(void)
 	{
 		game->test_screen_ready++;
 		video_text_clear();
-		show_text(output_test_text_data);
-		show_text(game->setting_moving_seat != 0u ? output_test_seat_text_data : output_test_no_use_text_data);
+		show_text(output_test_text);
+		show_text(game->setting_moving_seat != 0u ? output_test_seat_text : output_test_no_use_text);
 		return;
 	}
 	platform_outputs_set(platform_outputs() & ~0xCu);
@@ -1621,23 +1633,23 @@ void test_outputs(void)
 			return;
 		}
 		return_to_menu_at_exit();
-		show_text(continue_mode_text_data);
+		show_text(continue_mode_text);
 		return;
 	}
 	if (game->setting_moving_seat == 0u)
 		return;
-	text = output_test_1p_off_text_data;
+	text = output_test_1p_off_text;
 	if ((game->input_ports_active & INPUT_1P_JUMP) != 0u)
 	{
 		platform_outputs_set(platform_outputs() | 4u);
-		text = output_test_1p_on_text_data;
+		text = output_test_1p_on_text;
 	}
 	show_text(text);
-	text = output_test_2p_off_text_data;
+	text = output_test_2p_off_text;
 	if ((game->input_ports_active & INPUT_2P_JUMP) != 0u)
 	{
 		platform_outputs_set(platform_outputs() | 8u);
-		text = output_test_2p_on_text_data;
+		text = output_test_2p_on_text;
 	}
 	show_text(text);
 }
@@ -1667,7 +1679,7 @@ void exit_test_mode(void)
 			return;
 		}
 		video_text_clear();
-		show_text(eeprom_caution_text_data);
+		show_text(eeprom_caution_text);
 		game->test_screen_ready++;
 	}
 	if ((game->inputs_pressed & INPUT_TEST_PICK) != 0u)
@@ -1677,7 +1689,7 @@ void exit_test_mode(void)
 /* Draws the blinking '>' at test_cursor_column/test_cursor_row. */
 void blink_test_cursor(void)
 {
-	draw_blinking_test_cursor(test_cursor_arrow_data);
+	draw_blinking_test_cursor(test_cursor_arrow);
 }
 
 /* Writes cursor_char's character at test_cursor_column/test_cursor_row, or a blank while
@@ -1685,7 +1697,7 @@ void blink_test_cursor(void)
 void draw_blinking_test_cursor(const uint8_t *cursor_char)
 {
 	if (game->test_cursor_blink-- < 1)
-		cursor_char = test_cursor_space_data;
+		cursor_char = test_cursor_space;
 	if (game->test_cursor_blink <= -15)
 		game->test_cursor_blink = 30;
 	video_text_word(video_text_cell(game->test_cursor_column, game->test_cursor_row), VIDEO_TEXT_COLOUR(1u) | cursor_char[0]);
@@ -1699,7 +1711,7 @@ void erase_test_cursor(const struct text_cell_position *cursor_positions)
 
 	game->test_cursor_column = entry->column;
 	game->test_cursor_row = entry->row;
-	draw_blinking_test_cursor(test_cursor_space_data);
+	draw_blinking_test_cursor(test_cursor_space);
 }
 
 /* place_test_cursor in the current screen's list (test_cursor_positions). */

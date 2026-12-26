@@ -3,7 +3,7 @@ Name:        check_scenarios.py
 Description: plays the control scripts and compares the game's state, picture and sound, frame by frame, with the reference
 Version:     1.0.0
 Created:     24-12-2026
-Modified:    24-12-2026
+Modified:    26-12-2026
 Author:      Sebastian Toyos
 
 Usage: python tools/check_scenarios.py [NAME ...] [--jobs N] [--bin DIR] [--runner COMMAND] [--no-state] [--save]
@@ -141,6 +141,14 @@ def main():
     start = time.time()
     with ThreadPoolExecutor(options.jobs) as pool:
         found = dict(zip(order, pool.map(lambda name: play(name, options), order)))
+        # a state's number that by chance is a table's address this time is told as a pointer to it: a second run, with
+        # the tables elsewhere, tells that from a real difference
+        again = [name for name in order if not options.save and not options.no_state and name in reference
+                 and not isinstance(found[name], str) and found[name] != reference[name]
+                 and [found[name][0], *found[name][2:]] == [reference[name][0], *reference[name][2:]]]
+        for name, second in zip(again, pool.map(lambda name: play(name, options), again)):
+            print(f"{name}: the state differed; played again, it {'does not' if second == reference[name] else 'does'}")
+            found[name] = second
     bad = 0
     for name in names:
         now, saved = found[name], reference.get(name)

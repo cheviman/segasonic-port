@@ -3,7 +3,7 @@
  *    Description: Eggman: his booth that slides in during his speeches, the speech scripts (stages 3, 8, A), his scene with the button box in stage B and the sliding door, his teleport (never spawned)
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -497,23 +497,12 @@ void sliding_door_draw(void)
 	queue_sprite_at_depth((uint16_t)(object_cursor->screen_y - 80u));
 }
 
-/* a speech script step's command */
-enum
-{
-	SPEECH_END = 0,
-	SPEECH_BOOTH = 1,
-	SPEECH_MESSAGE = 2,
-	SPEECH_SOUND = 3,
-	SPEECH_END_TOO = 4,
-	SPEECH_WAIT = 7
-};
-
 /* Starts one of Eggman's speeches: the script of the object's sprite_frame (stage 3 uses 1, stage 8 0,
    stage 10 3), then eggman_speech_run. */
 void eggman_speech_start(void)
 {
 	current_object->eggman_speech.frame_count = 0;
-	current_object->eggman_speech.script = record_at(eggman_speech_scripts_data, eggman_speech_scripts[current_object->sprite_frame]);
+	current_object->eggman_speech.script = eggman_speech_scripts[current_object->sprite_frame];
 	current_object->handler = eggman_speech_run;
 	eggman_speech_run();
 }
@@ -529,7 +518,6 @@ void eggman_speech_run(void)
 	const struct eggman_speech_step *step = current_object->eggman_speech.script;
 	if (current_object->eggman_speech.frame_count < step->delay)
 		return;
-	/* the script moves on past the step and its arguments */
 	switch (step->command)
 	{
 	case SPEECH_END:
@@ -537,12 +525,12 @@ void eggman_speech_run(void)
 		delete_current_object();
 		return;
 	case SPEECH_BOOTH:
-		current_object->eggman_speech.script = record_at(step, sizeof *step);
+		current_object->eggman_speech.script = step + 1;
 		current_object->eggman_speech.frame_count = 0;
 		spawn_eggman_booth();
 		return;
 	case SPEECH_SOUND:
-		current_object->eggman_speech.script = record_at(step, sizeof *step + sizeof step->arguments[0]);
+		current_object->eggman_speech.script = step + 1;
 		current_object->eggman_speech.frame_count = 0;
 		play_sound(step->arguments[0]);
 		return;
@@ -550,7 +538,7 @@ void eggman_speech_run(void)
 		return;
 	}
 	/* SPEECH_MESSAGE, a message box of the next four arguments */
-	current_object->eggman_speech.script = record_at(step, sizeof *step + 4u * sizeof step->arguments[0]);
+	current_object->eggman_speech.script = step + 1;
 	current_object->eggman_speech.frame_count = 0;
 	spawn_message_box(step->arguments[0], step->arguments[1], step->arguments[2], step->arguments[3]);
 }

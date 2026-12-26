@@ -3,7 +3,7 @@
  *    Description: the machine's main program: power-on and boot, the frame loop, the attract mode and the system modes, the frame wait and the controls, the interrupt handlers
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -243,7 +243,7 @@ void CONSOLE_ORIGINAL(attract_title)(void)
 		game->system_mode_step++;
 		clear_attract_init_flags();
 	}
-	draw_text(title_copyright_text_data);
+	draw_text(title_copyright_text);
 	run_title_screen();
 	if (game->title_done != 0u)
 		advance_attract_screen();
@@ -271,7 +271,7 @@ void attract_ranking(void)
 
 /* A frame of a demo: set up once (the game from its start on the recorded inputs, for 576 frames),
    then the game runs until attract_timer reaches 0, and the next attract screen follows. */
-static void run_attract_demo(uint8_t screen, const void *inputs)
+static void run_attract_demo(uint8_t screen, const struct attract_demo *demo)
 {
 	if (screen_starting())
 	{
@@ -280,7 +280,8 @@ static void run_attract_demo(uint8_t screen, const void *inputs)
 		clear_attract_init_flags();
 		game->game_mode = GAME_MODE_START_GAME;
 		game->attract_timer = -576;
-		game->demo_input = inputs;
+		game->demo = demo;
+		game->demo_input = demo->inputs;
 	}
 	if (game->attract_timer == 0)
 		advance_attract_screen();
@@ -288,17 +289,17 @@ static void run_attract_demo(uint8_t screen, const void *inputs)
 		run_game_mode();
 }
 
-/* The first demo: current_screen 4, demo_input at attract_demo_1_inputs
+/* The first demo: current_screen 4, demo_input at attract_demo_1_recording
    (run_attract_demo). */
 void attract_demo_1(void)
 {
-	run_attract_demo(SYSTEM_MODE_DEMO_1, attract_demo_1_inputs_data);
+	run_attract_demo(SYSTEM_MODE_DEMO_1, attract_demo_1_recording);
 }
 
-/* The second demo: as attract_demo_1, with current_screen 5 and attract_demo_2_inputs. */
+/* The second demo: as attract_demo_1, with current_screen 5 and attract_demo_2_recording. */
 void attract_demo_2(void)
 {
-	run_attract_demo(SYSTEM_MODE_DEMO_2, attract_demo_2_inputs_data);
+	run_attract_demo(SYSTEM_MODE_DEMO_2, attract_demo_2_recording);
 }
 
 /* Moves the attract mode to its next screen: attract_step + 1 (wrapping after 8), system_mode =
@@ -362,7 +363,7 @@ static struct video_blending *mixer_blending(void)
    after it, which vblank_start copies out every frame. */
 void init_mixer(void)
 {
-	const struct video_mixing_table *table = mixer_defaults_data;
+	const struct video_mixing_table *table = mixer_defaults;
 
 	video_mixing_defaults(table);
 	memcpy(mixer_blending(), &table->blending, sizeof table->blending);
@@ -385,7 +386,7 @@ void clear_game_state(void)
 {
 	const uint8_t system_mode = game->system_mode, system_mode_step = game->system_mode_step;
 
-	memset((uint8_t *)game + offsetof(struct game, type_spawn_cursor), 0, sizeof *game - offsetof(struct game, type_spawn_cursor));
+	memset(&game->type_spawn_cursor, 0, sizeof *game - offsetof(struct game, type_spawn_cursor));
 	game->system_mode = system_mode;
 	game->system_mode_step = system_mode_step;
 }
@@ -477,11 +478,9 @@ uint32_t play_demo_buttons(uint32_t inputs)
 {
 	if (demo_playing())
 	{
-		const uint8_t *recorded = (const void *)game->demo_input;
-
-		inputs = (inputs & ~0x0E000000u) | (*recorded & 7u) << 25;
+		inputs = (inputs & ~0x0E000000u) | (*game->demo_input & 7u) << 25;
 		game->demo_patched_inputs = inputs;
-		game->demo_input = (const void *)(recorded + 1);
+		game->demo_input++;
 	}
 	return inputs;
 }
@@ -490,15 +489,12 @@ uint32_t play_demo_buttons(uint32_t inputs)
    demo_input moves past them. */
 void play_demo_trackballs(void)
 {
-	const int8_t *recorded = NULL;
 	uint32_t axis = 0u;
 
 	if (!demo_playing())
 		return;
-	recorded = (const void *)game->demo_input;
 	for (axis = 0u; axis < 6u; axis++)
-		*trackball_axis(axis) = recorded[axis];
-	game->demo_input = (const void *)(recorded + 6);
+		*trackball_axis(axis) = *game->demo_input++;
 }
 
 /* Unused: a debug pause on start 3 (inputs_pressed bit 7): debug_pause + 1 (no vblank_hook), then frames
@@ -551,7 +547,7 @@ void CONSOLE_ORIGINAL(attract_warning)(void)
 		init_sprites();
 		set_screen_mode(1u);
 		init_sound();
-		draw_text_list(warning_screen_text_data);
+		draw_text_list(warning_screen_text);
 		game->sound_allowed_byte = 0u;
 		game->current_screen = SYSTEM_MODE_WARNING;
 		break;
@@ -661,7 +657,7 @@ void send_sound_command(void)
 
 	if (read_index == game->sound_queue_write)
 		return;
-	command = record_at(sound_commands_data, game->sound_queue[read_index] * 2u);
+	command = &sound_commands[game->sound_queue[read_index]];
 	platform_sound_command(command->group, command->number);
 	game->sound_queue_read = (read_index + 1u) & 0x1Fu;
 }

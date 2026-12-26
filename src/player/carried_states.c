@@ -3,7 +3,7 @@
  *    Description: the player's states while the stage carries or holds them: thrown, carried off, trapped, riding, the final stage, tripped, swept away, climbing an object, pulled, held still, stuck on an object, caught, sinking, knocked off
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -70,13 +70,10 @@ void play_character_voice(const struct character_voice *voice)
 	play_sound(character_value(voice->sonic, voice->ray, voice->mighty));
 }
 
-/* The animation for the way the player faces, from the table of them; returns that table's entry */
-uint16_t set_animation_for_facing(const uint16_t *animations)
+/* The animation for the way the player faces, from the table of them */
+void set_animation_for_facing(const struct frame_animation *const *animations)
 {
-	const uint16_t offset = animations[current_player->facing];
-
-	current_object->animation = record_at(animations, offset);
-	return offset;
+	current_object->animation = animations[current_player->facing];
 }
 
 /* Restarts the animation at 'speed' frames a step; frame 0xFF shows the first step at once */
@@ -88,7 +85,7 @@ void restart_animation(int8_t speed, uint8_t frame)
 }
 
 /* The current object starts an animation at a speed and a frame. */
-void start_animation(const void *animation, int8_t speed, uint8_t frame)
+void start_animation(const struct frame_animation *animation, int8_t speed, uint8_t frame)
 {
 	current_object->animation = animation;
 	restart_animation(speed, frame);
@@ -129,28 +126,26 @@ void fly_a_frame(int32_t gravity)
 	current_object->y += current_object->speed_y;
 }
 
-/* The character's hurt animation for its facing; its number of frames comes back. */
+/* The character's hurt animation for its facing. What comes back is what the original leaves in the health limit's place:
+   how far into the character's hurt animations, of 38 bytes each after 32, it starts. */
 static uint16_t set_hurt_animation(void)
 {
-	return set_animation_for_facing(character_table(sonic_hurt_animations_data, ray_hurt_animations_data, mighty_hurt_animations_data));
+	const uint32_t number = current_player->facing / 4u * 2u + (current_player->facing % 4u != 0u ? 1u : 0u);
+
+	set_animation_for_facing(character_table(sonic_hurt_animations, ray_hurt_animations, mighty_hurt_animations));
+	return 32u + 38u * number;
 }
 
 /* The character's running animation for its facing. */
 static void set_running_animation(void)
 {
-	set_animation_for_facing(character_table(sonic_running_animations_data, ray_running_animations_data, mighty_running_animations_data));
-}
-
-/* A hurt animation's steps: flags and a sprite frame a step, after its first number */
-static const struct flagged_step *hurt_steps(void)
-{
-	return record_at(current_object->animation, 2u);
+	set_animation_for_facing(character_table(sonic_running_animations, ray_running_animations, mighty_running_animations));
 }
 
 /* Shows the step animation_frame is at: its flips and its frame */
 static void show_hurt_step(void)
 {
-	const struct flagged_step *step = &hurt_steps()[current_object->animation_frame];
+	const struct flagged_step *step = &flagged_steps(current_object->animation)[current_object->animation_frame];
 
 	current_object->sprite_flags &= ~SPRITE_FLIPS;
 	current_object->sprite_flags |= step->flags;
@@ -207,7 +202,7 @@ static void set_speed_from_trackball_length(void)
 /* The block of the floor under the player */
 static const struct floor_block *current_floor_block(void)
 {
-	return floor_block_at_offset(current_object->floor_block);
+	return floor_block_numbered(current_object->floor_block);
 }
 
 /* At a new scene_step the player is hurt again, for free and lying */
@@ -363,7 +358,7 @@ static void carried_off_wait_for_seesaw(uint32_t health_limit)
 		return;
 	}
 	current_player->sequence_step++;
-	start_animation(character_table(sonic_seesaw_launch_animation_data, ray_seesaw_launch_animation_data, mighty_seesaw_launch_animation_data), 3, 0xFFu);
+	start_animation(character_table(sonic_seesaw_launch_animation, ray_seesaw_launch_animation, mighty_seesaw_launch_animation), 3, 0xFFu);
 	play_character_voice(&voice_yell);
 	carried_off_launched();
 }
@@ -415,7 +410,7 @@ void player_state_carried_off(uint32_t health_limit)
 			return;
 		}
 		current_player->sequence_step++;
-		start_animation(character_table(sonic_near_edge_fall_animation_data, ray_near_edge_fall_animation_data, mighty_near_edge_fall_animation_data), 3, 0xFFu);
+		start_animation(character_table(sonic_near_edge_fall_animation, ray_near_edge_fall_animation, mighty_near_edge_fall_animation), 3, 0xFFu);
 		play_character_voice(&voice_yell);
 		/* fall through */
 	case CARRIED_PULLED_DOWN:
@@ -503,7 +498,7 @@ static void spawn_trap(void)
 /* The trackball fills escape_progress, which drains when it rolls slowly; at 4 the player jumps out */
 static void trapped_struggle(void)
 {
-	const uint32_t *struggle_animations = NULL;
+	const struct frame_animation *const *struggle_animations = NULL;
 	int16_t struggle = 0;
 
 	set_speed_from_trackball_length();
@@ -516,10 +511,9 @@ static void trapped_struggle(void)
 	struggle = current_player->escape_progress_int;
 	if (struggle >= 4)
 		struggle = 4;
-	struggle_animations = character_table(sonic_trap_struggle_animations_data, ray_trap_struggle_animations_data, mighty_trap_struggle_animations_data);
-	/* the original's bug: entry 4 is past the table's end; it is the next table's first and, for Mighty, not an
-	   animation at all, so it is stored and not followed */
-	current_object->animation = data_link_if_any(struggle_animations[struggle]);
+	struggle_animations = character_table(sonic_trap_struggle_animations, ray_trap_struggle_animations, mighty_trap_struggle_animations);
+	/* the original's bug: entry 4 is past the table's end; it is the next table's first and, for Mighty, none */
+	current_object->animation = struggle_animations[struggle];
 	animate();
 	project_object();
 	if (current_player->escape_progress_int < 4)
@@ -557,7 +551,7 @@ void player_state_trapped(uint32_t health_limit)
 	case TRAPPED_START:
 	case TRAPPED_RESTART:
 		current_player->substate++;
-		start_animation(character_table(sonic_trapped_animation_data, ray_trapped_animation_data, mighty_trapped_animation_data), 2, 0xFFu);
+		start_animation(character_table(sonic_trapped_animation, ray_trapped_animation, mighty_trapped_animation), 2, 0xFFu);
 		current_object->sprite_flags &= ~SPRITE_FLIP_X;
 		spawn_trap();
 		return;
@@ -731,7 +725,7 @@ void player_state_tripped(void)
 		current_player->ground_speed = 0;
 		current_player->previous_x = current_object->x;
 		current_player->previous_y = current_object->y;
-		start_animation(character_table(flail_animation_sonic_data, flail_animation_ray_data, flail_animation_mighty_data), 0, 0u);
+		start_animation(character_table(flail_animation_sonic, flail_animation_ray, flail_animation_mighty), 0, 0u);
 		play_character_voice(&voice_tripped);
 	}
 	fall(GRAVITY);
@@ -769,7 +763,7 @@ void player_state_swept_away(void)
 		chaser = object_or_first(game->chaser_object);
 		angle = angle_of_vector(current_object->y_int - chaser->y_int, current_object->x_int - chaser->x_int);
 		current_object->direction = (angle - 256u) & 0x3FFu;
-		start_animation(character_table(flail_animation_sonic_data, flail_animation_ray_data, flail_animation_mighty_data), 3, 0u);
+		start_animation(character_table(flail_animation_sonic, flail_animation_ray, flail_animation_mighty), 3, 0u);
 		play_character_voice(&voice_scream);
 	}
 	chaser = object_or_first(game->chaser_object);
@@ -836,7 +830,7 @@ static void drop_from_climb(void)
 	current_object->sprite_offset_x = 0;
 	current_object->sprite_offset_y = 10;
 	current_player->fall_draw_depth = screen_y_at(current_object, current_object->z);
-	start_animation(character_table(sonic_near_edge_fall_animation_data, ray_near_edge_fall_animation_data, mighty_near_edge_fall_animation_data), 3, 0xFFu);
+	start_animation(character_table(sonic_near_edge_fall_animation, ray_near_edge_fall_animation, mighty_near_edge_fall_animation), 3, 0xFFu);
 	current_object->sprite_flags &= ~SPRITE_ANCHOR;
 	current_object->sprite_flags |= SPRITE_ANCHOR_HANGING;
 	current_object->sprite_palette |= 0x8000u;
@@ -898,7 +892,7 @@ void player_object_climb_begin(void)
 	current_object->sprite_offset_y = -38;
 	current_player->screen_x = ((int32_t)((uint32_t)current_object->x + current_object->y) >> 8) * 181u;
 	current_player->climb_start_x = current_object->x_int;
-	current_object->animation = character_table(object_climb_animation_sonic_data, object_climb_animation_ray_data, object_climb_animation_mighty_data);
+	current_object->animation = character_table(object_climb_animation_sonic, object_climb_animation_ray, object_climb_animation_mighty);
 	current_player->climb_hand = 0;
 	if (current_object->kind == CHARACTER_RAY)
 	{
@@ -951,13 +945,13 @@ void player_object_climb_move(void)
 	current_player->climb_hand = -current_player->climb_hand;
 	if (current_player->climb_hand < 0)
 	{
-		current_object->animation = object_climb_animation_ray_data;
+		current_object->animation = object_climb_animation_ray;
 		current_object->sprite_offset_x = -22;
 		current_object->sprite_offset_y = -51;
 	}
 	else if (current_player->climb_hand > 0)
 	{
-		current_object->animation = object_climb_animation_ray_2_data;
+		current_object->animation = object_climb_animation_ray_2;
 		current_object->sprite_offset_x = -16;
 		current_object->sprite_offset_y = -42;
 	}
@@ -1053,7 +1047,7 @@ static void pulled_drift(void)
 	}
 	if (current_object->handler != player_respawn)
 	{
-		current_object->animation = character_table(flail_animation_sonic_data, flail_animation_ray_data, flail_animation_mighty_data);
+		current_object->animation = character_table(flail_animation_sonic, flail_animation_ray, flail_animation_mighty);
 		animate_flagged_steps();
 		if (current_object->x_int >= 3280)
 			current_player->drift_turned_back = 0xFFu;
@@ -1319,7 +1313,7 @@ static void floor_8_start_second_ride(void)
 	current_object->sprite_flags &= ~SPRITE_FLIP_X;
 	current_player->drift_anim_step = 1u;
 	current_object->sprite_palette = (current_object->sprite_palette & 0x1FFFu) | 0x2000u;
-	start_animation(character_table(sonic_floor_8_ride_animation_data, ray_floor_8_ride_animation_data, mighty_floor_8_ride_animation_data), 4, 0u);
+	start_animation(character_table(sonic_floor_8_ride_animation, ray_floor_8_ride_animation, mighty_floor_8_ride_animation), 4, 0u);
 	spawn_player_effect();
 }
 
@@ -1354,7 +1348,7 @@ static void floor_8_second_ride(void)
 	current_object->speed_z = -0x20000;
 	current_object->speed_x = 0;
 	current_object->speed_y = 0x40000;
-	current_object->animation = character_table(sonic_drift_animation_data, ray_drift_animation_data, mighty_drift_animation_data);
+	current_object->animation = character_table(sonic_drift_animation, ray_drift_animation, mighty_drift_animation);
 	current_object->sprite_flags |= SPRITE_FLIP_X;
 	spawn_player_effect();
 }
@@ -1444,7 +1438,7 @@ static void floor_8_land_walking(void)
 	current_object->speed_x = 0;
 	current_object->speed_y = 0;
 	current_object->speed_z = 0;
-	start_animation(character_table(sonic_floor_8_landing_animation_data, ray_floor_8_landing_animation_data, mighty_floor_8_landing_animation_data), 2, 0xFFu);
+	start_animation(character_table(sonic_floor_8_landing_animation, ray_floor_8_landing_animation, mighty_floor_8_landing_animation), 2, 0xFFu);
 	current_player->state_timer = 60;
 	current_object->sprite_flags &= ~SPRITE_FLIP_X;
 	project_object();
@@ -1538,7 +1532,7 @@ void player_floor_8_sequence_struggle(void)
 		current_player->floor_8_struggle += (uint16_t)current_object->speed_int >> 4;
 	if (current_player->floor_8_struggle != 0)
 	{
-		escape_animation = character_table(floor_8_escape_animation_sonic_data, floor_8_escape_animation_ray_data, floor_8_escape_animation_mighty_data);
+		escape_animation = character_table(floor_8_escape_animation_sonic, floor_8_escape_animation_ray, floor_8_escape_animation_mighty);
 		current_object->animation = escape_animation;
 		frame = (uint16_t)current_player->floor_8_struggle >> 8;
 		if (escape_animation->last_frame < (int16_t)frame)
@@ -1547,7 +1541,7 @@ void player_floor_8_sequence_struggle(void)
 	}
 	else
 	{
-		current_object->animation = character_table(floor_8_idle_animation_sonic_data, floor_8_idle_animation_ray_data, floor_8_idle_animation_mighty_data);
+		current_object->animation = character_table(floor_8_idle_animation_sonic, floor_8_idle_animation_ray, floor_8_idle_animation_mighty);
 		animate();
 	}
 	if (current_player->state_timer-- <= 1)
@@ -1583,7 +1577,7 @@ enum
 static void animate_drift(void)
 {
 	current_object->flags &= ~FLAG_BACKWARD;
-	current_object->animation = character_table(sonic_drift_animation_data, ray_drift_animation_data, mighty_drift_animation_data);
+	current_object->animation = character_table(sonic_drift_animation, ray_drift_animation, mighty_drift_animation);
 	animate();
 }
 
@@ -1664,9 +1658,9 @@ static void animate_drift_turns(void)
 	case DRIFT_STRAIGHT:
 	case DRIFT_STRAIGHT_AGAIN:
 		if (current_object->speed_int > 128 && heading_minus_x())
-			start_drift_turn(drift_minus_x_start_animation_data, DRIFT_TURNING_MINUS_X);
+			start_drift_turn(drift_minus_x_start_animation, DRIFT_TURNING_MINUS_X);
 		else if (current_object->speed_int > 128 && heading_plus_x())
-			start_drift_turn(drift_plus_x_start_animation_data, DRIFT_TURNING_PLUS_X);
+			start_drift_turn(drift_plus_x_start_animation, DRIFT_TURNING_PLUS_X);
 		else
 			animate_drift();
 		break;
@@ -1675,10 +1669,10 @@ static void animate_drift_turns(void)
 		advance_drift_turn();
 		break;
 	case DRIFT_PLUS_X:
-		hold_drift_turn(heading_plus_x(), drift_plus_x_start_animation_data, drift_plus_x_animation_data);
+		hold_drift_turn(heading_plus_x(), drift_plus_x_start_animation, drift_plus_x_animation);
 		break;
 	case DRIFT_MINUS_X:
-		hold_drift_turn(heading_minus_x(), drift_minus_x_start_animation_data, drift_minus_x_animation_data);
+		hold_drift_turn(heading_minus_x(), drift_minus_x_start_animation, drift_minus_x_animation);
 		break;
 	case DRIFT_TURNING_BACK:
 		advance_drift_turn_back();
@@ -1691,8 +1685,6 @@ static void animate_drift_turns(void)
    animations. */
 void player_move_with_scroll(void)
 {
-	bool second_ride = false;
-
 	if (current_player->hit_stop != 0u)
 		current_player->hit_stop--;
 	if (current_player->control_lock != 0u)
@@ -1738,10 +1730,11 @@ void player_move_with_scroll(void)
 	if (current_player->state == PLAYER_DYING || current_object->handler == player_respawn)
 		return;
 	add_player_to_lists();
-	second_ride = current_player->state == PLAYER_FLOOR_8_SEQUENCE && current_player->sequence_step == FLOOR_8_SECOND_RIDE;
+
+	const bool second_ride = current_player->state == PLAYER_FLOOR_8_SEQUENCE && current_player->sequence_step == FLOOR_8_SECOND_RIDE;
 	if (!second_ride && current_player->state != PLAYER_PULLED)
 		animate_drift_turns();
-	if (current_player->state == PLAYER_FLOOR_8_SEQUENCE && current_player->sequence_step == FLOOR_8_SECOND_RIDE)
+	if (second_ride)
 		queue_sprite_at_depth((uint16_t)(current_object->screen_y - 32));
 	else
 		queue_sprite();
@@ -1768,7 +1761,7 @@ struct object *spawn_player_effect(void)
 	effect->y_int -= 16;
 	effect->z = current_object->z;
 	effect->z_int += 16;
-	effect->animation = player_effect_animation_data;
+	effect->animation = player_effect_animation;
 	effect->animation_frame = 0xFFu;
 	effect->animation_speed = 4;
 	effect->animation_timer = 0;
@@ -1950,7 +1943,7 @@ void player_stuck_on_object_wait(void)
 void player_stuck_on_object_shake(void)
 {
 	int32_t struggle = 0;
-	const uint32_t *struggle_animations = NULL;
+	const struct frame_animation *const *struggle_animations = NULL;
 
 	set_speed_from_trackball_length();
 	current_player->target_heading = angle_of_vector(current_player->trackball_y, current_player->trackball_x);
@@ -1960,20 +1953,20 @@ void player_stuck_on_object_shake(void)
 		current_player->escape_progress += current_object->speed_int;
 	if (current_player->escape_progress == 0)
 	{
-		current_object->animation = character_table(sonic_stuck_animation_data, ray_stuck_animation_data, mighty_stuck_animation_data);
+		current_object->animation = character_table(sonic_stuck_animation, ray_stuck_animation, mighty_stuck_animation);
 		animate();
 		return;
 	}
 	struggle = current_player->escape_progress / 16384;
 	if (struggle > 2)
 		struggle = 2;
-	struggle_animations = character_table(sonic_stuck_struggle_animations_data, ray_stuck_struggle_animations_data, mighty_stuck_struggle_animations_data);
-	current_object->animation = data_link(struggle_animations[struggle]);
+	struggle_animations = character_table(sonic_stuck_struggle_animations, ray_stuck_struggle_animations, mighty_stuck_struggle_animations);
+	current_object->animation = struggle_animations[struggle];
 	animate();
 	if (current_player->escape_progress < 49152)
 		return;
 	current_player->substate++;
-	start_animation(character_table(sonic_stuck_escape_animation_data, ray_stuck_escape_animation_data, mighty_stuck_escape_animation_data), 3, 0xFFu);
+	start_animation(character_table(sonic_stuck_escape_animation, ray_stuck_escape_animation, mighty_stuck_escape_animation), 3, 0xFFu);
 	play_sound(SOUND_BREAK_FREE);
 }
 
@@ -1981,18 +1974,17 @@ void player_stuck_on_object_shake(void)
    flip, animation). */
 void player_stuck_on_object_jump_out(void)
 {
-	const void *bounce_records = NULL;
-	const struct player_bounce_record *bounce = NULL;
+	const struct player_bounce_record *bounce_records = NULL, *bounce = NULL;
 
 	if (!animate().at_last_step)
 		return;
 	current_player->bounce_direction = 1u;
-	bounce_records = character_table(sonic_bounce_records_data, ray_bounce_records_data, mighty_bounce_records_data);
-	bounce = (const struct player_bounce_record *)bounce_records + current_player->bounce_direction;
+	bounce_records = character_table(sonic_bounce_records, ray_bounce_records, mighty_bounce_records);
+	bounce = &bounce_records[current_player->bounce_direction];
 	current_object->direction = bounce->direction;
 	current_object->sprite_flags &= ~SPRITE_FLIP_X;
 	current_object->sprite_flags |= bounce->sprite_flags;
-	current_object->animation = record_at(bounce_records, bounce->animation_offset);
+	current_object->animation = bounce->animation;
 	face_movement_direction();
 	current_object->speed = 0x2000000;
 	current_object->speed_z = -0x1A000;
@@ -2049,7 +2041,7 @@ void player_state_caught(void)
 	case CAUGHT_START:
 	case CAUGHT_RESTART:
 		current_player->substate++;
-		start_animation(character_table(sonic_near_edge_fall_animation_data, ray_near_edge_fall_animation_data, mighty_near_edge_fall_animation_data), 3, 0xFFu);
+		start_animation(character_table(sonic_near_edge_fall_animation, ray_near_edge_fall_animation, mighty_near_edge_fall_animation), 3, 0xFFu);
 		current_object->sprite_flags &= ~(SPRITE_FLIP_X | SPRITE_ANCHOR);
 		current_object->sprite_flags |= SPRITE_ANCHOR_FEET;
 		current_object->speed_z = 0;
@@ -2132,7 +2124,7 @@ static void start_sinking(void)
 	sink_z = current_floor_block()->type_index == 34u ? 0x1D80000 : 0x200000;
 	current_object->floor_z = sink_z;
 	current_object->z = sink_z;
-	start_animation(character_table(sonic_pit_sinking_animation_data, ray_pit_sinking_animation_data, mighty_pit_sinking_animation_data), 4, 0xFFu);
+	start_animation(character_table(sonic_pit_sinking_animation, ray_pit_sinking_animation, mighty_pit_sinking_animation), 4, 0xFFu);
 	effect = spawn_player_effect();
 	if (effect != NULL)
 	{

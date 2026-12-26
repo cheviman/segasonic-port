@@ -3,7 +3,7 @@
  *    Description: stage 8's objects, the lava: the treadmill that raises a gate, the flame jets, the rock wall, the collapsing log bridge, the burning boulders and embers, the carriers and the seesaw, the metal platform and the fire wall, the fire trenches, the lava flow under the hanging bridge, the rock slabs and the lava columns
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -31,12 +31,6 @@ static bool has_part_list(void)
 	return (current_object->sprite_flags & 0xD000u) == 0xD000u;
 }
 
-/* an object's part list, to write its parts */
-static struct sprite_part_list *part_list_of(const struct object *object)
-{
-	return (struct sprite_part_list *)(uintptr_t)object->part_list;
-}
-
 /* gives back the piece that lists the current object's parts */
 static void free_part_list(void)
 {
@@ -61,12 +55,12 @@ static int16_t catch_up_speed(uint16_t camera_speed, uint16_t catch_up_factor)
 	return (uint16_t)((uint32_t)camera_speed * catch_up_factor) >> 8;
 }
 
-/* floor_slope_factors' entry of the current object's slope, 0 on the flat */
+/* The factor of the current object's slope (floor_slopes), 0 on the flat */
 static uint32_t current_floor_slope_factor(void)
 {
 	if (current_object->floor_slope == 0u)
 		return 0u;
-	return floor_slope_factors[current_object->floor_slope * 2u];
+	return floor_slopes[current_object->floor_slope].factor;
 }
 
 /* the burning boulder's rumble timer: rumble_timer and the low part of start_delay */
@@ -95,7 +89,7 @@ static int16_t burning_boulder_base_speed(void)
 }
 
 /* a rolling boulder's animation, at the rate of its speed; still at speed 0 */
-static void burning_boulder_roll_animation(uint16_t speed)
+static void animate_burning_boulder_roll(uint16_t speed)
 {
 	uint32_t level = speed >> 4;
 
@@ -835,7 +829,7 @@ static void bridge_plank_setup(void)
 	current_object->member_number--;
 	current_object->collapsing_bridge_plank.roll_timer = 0u;
 	current_object->collapsing_bridge_plank.roll_frames = current_object->member_number * 2u;
-	current_object->animation = collapsing_bridge_plank_animation_data;
+	current_object->animation = collapsing_bridge_plank_animation;
 	start_frame = current_object->member_number & 7u;
 	current_object->animation_frame = start_frame;
 	current_object->animation_speed = 3;
@@ -1002,7 +996,7 @@ enum
 #define BOULDER_FLAME_OUT 0x400u
 
 /* Sets up a burning boulder from burning_boulder_records[sprite_frame]: x, start_delay and path
-   (BOULDER_NO_PATH: the follower, wider, spawn_chaser_back_zone 2; else lead_burning_boulder); y 992 -
+   (none: the follower, wider, spawn_chaser_back_zone 2; else lead_burning_boulder); y 992 -
    96 * sprite_frame, 112 above its floor; four flames chained through child, then
    burning_boulder_update. */
 void burning_boulder_start(void)
@@ -1010,14 +1004,11 @@ void burning_boulder_start(void)
 	const struct burning_boulder_record *boulder_record = NULL;
 	struct object *last_piece = NULL, *flame = NULL;
 
-	boulder_record = &burning_boulder_records_data[current_object->sprite_frame];
+	boulder_record = &burning_boulder_records[current_object->sprite_frame];
 	current_object->x_int = boulder_record->x;
 	current_object->x_fraction = 0u;
 	current_object->burning_boulder.start_delay = boulder_record->start_delay;
-	if (boulder_record->path == BOULDER_NO_PATH)
-		current_object->burning_boulder.path = NULL;
-	else
-		current_object->burning_boulder.path = data_link(boulder_record->path);
+	current_object->burning_boulder.path = boulder_record->path;
 	current_object->y = 0x3E00000;
 	current_object->y_int -= current_object->sprite_frame * 0x60;
 	current_object->sprite_flags = 0x1000u | SPRITE_ANCHOR_FEET;
@@ -1043,7 +1034,7 @@ void burning_boulder_start(void)
 	current_object->burning_boulder.rumble_timer = 60u;
 	game->burning_boulder_released = 0u;
 	game->burning_boulder_release_timer = 0;
-	start_animation(burning_boulder_roll_animation_data, 2, 0u);
+	start_animation(burning_boulder_roll_animation, 2, 0u);
 	if (current_object->burning_boulder.path == NULL)
 	{
 		current_object->hitbox_size_x = 288u;
@@ -1217,7 +1208,7 @@ static void burning_boulder_lead(void)
 		current_object->burning_boulder.slow_timer = 0;
 	if (current_object->chaser.wait_timer <= 0)
 		burning_boulder_advance();
-	burning_boulder_roll_animation(current_object->speed_fraction);
+	animate_burning_boulder_roll(current_object->speed_fraction);
 	find_floor();
 	burning_boulder_rumble();
 	if (game->scroll_position < 13056u || current_object->floor_block_high >= 0)
@@ -1236,7 +1227,7 @@ static void burning_boulder_follow(void)
 
 	burning_boulder_move(lead->burning_boulder.state >= BOULDER_FALL_AWAY ? current_object->speed_fraction : lead->speed_fraction);
 	current_object->speed_fraction = lead->speed_fraction;
-	burning_boulder_roll_animation(lead->speed_fraction);
+	animate_burning_boulder_roll(lead->speed_fraction);
 	find_floor();
 	if (current_object->floor_block_high >= 0)
 		current_object->z = current_object->floor_z;
@@ -1354,16 +1345,15 @@ void burning_boulder_update(void)
 }
 
 /* Sets up a boulder's flame from burning_boulder_flame_layout[kind] (kind is the flame's number, 0-3):
-   offset_x and offset_y from the boulder and its animation (an offset into
-   burning_boulder_flame_animations); then burning_boulder_flame_flicker. */
+   offset_x and offset_y from the boulder and its animation; then burning_boulder_flame_flicker. */
 void burning_boulder_flame_start(void)
 {
 	const struct burning_boulder_flame_offset *layout_record = NULL;
 
-	layout_record = &burning_boulder_flame_layout_data[current_object->burning_boulder_flame.number];
+	layout_record = &burning_boulder_flame_layout[current_object->burning_boulder_flame.number];
 	current_object->burning_boulder_flame.offset_x = layout_record->dx;
 	current_object->burning_boulder_flame.offset_y = layout_record->dy;
-	start_animation(record_at(burning_boulder_flame_animations_data, layout_record->animation), 1, 0xFFu);
+	start_animation(layout_record->animation, 1, 0xFFu);
 	current_object->burning_boulder_flame.pause_timer = 0;
 	current_object->handler = burning_boulder_flame_flicker;
 }
@@ -1433,7 +1423,7 @@ void ember_emitter_move(void)
 		delete_current_object();
 		return;
 	}
-	travel_direction = floor_block_at_offset(current_object->floor_block)->travel_direction;
+	travel_direction = floor_block_numbered(current_object->floor_block)->travel_direction;
 	current_object->ember_emitter.travel_direction = travel_direction;
 	switch (travel_direction)
 	{
@@ -1459,7 +1449,7 @@ void ember_emitter_move(void)
 		return;
 	if (game->free_object_count != 0)
 	{
-		const struct falling_ember_speed *speeds = falling_ember_speeds_data;
+		const struct falling_ember_speed *speeds = falling_ember_speeds;
 
 		ember = allocate_object();
 		ember->sprite_flags = 0x1000u;
@@ -1478,7 +1468,7 @@ void ember_emitter_move(void)
 		ember->y_int += (random_bits >> 16) & 0x7Fu;
 		ember->speed_z = speeds[random_bits & 3u].speed_z * 0x100;
 		ember->speed_y = speeds[random_bits & 3u].speed_y * 0x100;
-		ember->animation = falling_ember_animation_data;
+		ember->animation = falling_ember_animation;
 		ember->animation_frame = 0xFFu;
 		ember->animation_speed = 2;
 		ember->animation_timer = 0;
@@ -1534,9 +1524,9 @@ void falling_ember_update(void)
 		return;
 	}
 	current_object->falling_ember.state++;
-	burst_animation = falling_ember_burst_animation_data;
+	burst_animation = falling_ember_burst_animation;
 	if (current_object->floor_block_high >= 0 && (current_object->floor_slope | current_object->floor_type) != 0u)
-		burst_animation = falling_ember_slope_burst_animation_data;
+		burst_animation = falling_ember_slope_burst_animation;
 	start_animation(burst_animation, 2, 0xFFu);
 	current_object->z = current_object->floor_z;
 	queue_sprite();
@@ -1549,7 +1539,7 @@ void scene_carrier_start(void)
 {
 	const struct scene_carrier_record *carrier_record = NULL;
 
-	carrier_record = record_at(scene_carrier_records_data, scene_carrier_records[current_object->sprite_frame]);
+	carrier_record = scene_carrier_records[current_object->sprite_frame];
 	current_object->x_int = carrier_record->x;
 	current_object->x_fraction = 0u;
 	current_object->y_int = carrier_record->y;
@@ -1598,12 +1588,12 @@ void seesaw_start(void)
 	parts = allocate_piece();
 	if (parts != NULL)
 	{
-		current_object->part_list = hold_part_list(parts, seesaw_parts_data, 26u);
+		current_object->part_list = hold_part_list(parts, seesaw_parts);
 		current_object->x = 0x700000;
 		current_object->y = 0xF680000;
 		current_object->z = 0x9E00000;
 		project_object();
-		start_animation(seesaw_animation_data, 2, 0u);
+		start_animation(seesaw_animation, 2, 0u);
 		current_object->handler = seesaw_tilt;
 	}
 }
@@ -1802,14 +1792,14 @@ void fire_wall_start(void)
 	current_object->x = 0x1000000;
 	current_object->y = 0xE470000;
 	current_object->z = 0x6100000;
-	start_animation(fire_wall_animation_data, 2, 0u);
+	start_animation(fire_wall_animation, 2, 0u);
 	current_object->speed_z = -0x100000;
 	project_object();
 	current_object->child = NULL;
 	parts = allocate_piece();
 	if (parts != NULL)
 	{
-		current_object->part_list = hold_part_list(parts, fire_wall_parts_data, 18u);
+		current_object->part_list = hold_part_list(parts, fire_wall_parts);
 		play_sound(SOUND_EXPLOSION);
 		current_object->handler = fire_wall_rise;
 	}
@@ -1900,7 +1890,7 @@ void spawn_fire_trench_flames(void)
 		flame->y_fraction = 0u;
 		flame->z = 0x5300000;
 		game->trench_flame_y += 80u;
-		flame->animation = fire_trench_flame_animation_data;
+		flame->animation = fire_trench_flame_animation;
 		flame->animation_frame = 0xFFu;
 		flame->animation_timer = 0;
 		flame->animation_speed = 2;
@@ -1988,7 +1978,7 @@ void bridge_fire_start(void)
 	current_object->floor_z = current_object->z;
 	current_object->player = 0u;
 	game->rising_fire_object = current_object;
-	current_object->machine_fire.bridge_path = bridge_fire_script_data;
+	current_object->machine_fire.bridge_path = bridge_fire_script;
 	current_object->chaser.holding_back = 0u;
 	current_object->chaser.wait_timer = 0;
 	find_floor();
@@ -2006,7 +1996,7 @@ void bridge_fire_start(void)
 		flame->handler = rising_flame_update;
 		flame->x = current_object->x;
 		flame->y = current_object->y;
-		game->bridge_flame_offset_y += 0x200000u;
+		game->bridge_flame_offset_y += 32u << 16;
 		flame->y += game->bridge_flame_offset_y;
 		flame->z = current_object->z;
 		flame->z_int -= current_object->hitbox_height;
@@ -2079,7 +2069,7 @@ void bridge_fire_read_script(void)
    stage_trigger_bits, once (player marks it done). */
 void bridge_fire_climb_step(void)
 {
-	const struct floor_attribute_record *floor = NULL;
+	const struct climb_wall *floor = NULL;
 	int32_t projected_dx = 0;
 
 	current_object->speed_fraction = bridge_fire_climb_speed();
@@ -2088,7 +2078,7 @@ void bridge_fire_climb_step(void)
 		current_object->chaser.wait_timer = 0;
 		current_object->z -= current_object->speed_fraction * 0x1000;
 	}
-	floor = record_at(floor_types_data, current_object->floor_attribute);
+	floor = climb_wall_under(current_object);
 	projected_dx = (floor->x_per_rise * (uint16_t)current_object->speed_fraction) >> 4;
 	current_object->machine_fire.fixed_projected_x += projected_dx;
 	current_object->projected_x = current_object->machine_fire.fixed_projected_x >> 16;
@@ -2122,12 +2112,12 @@ void lava_flow_start(void)
 
 	if (parts == NULL)
 		return;
-	current_object->part_list = hold_part_list(parts, lava_flow_parts_data, 18u);
+	current_object->part_list = hold_part_list(parts, lava_flow_parts);
 	current_object->sprite_flags = 0xD008u;
 	current_object->flags = FLAG_BOX;
 	current_object->parent = current_object;
 	current_object->child = NULL;
-	current_object->lava_flow.path = lava_flow_script_data;
+	current_object->lava_flow.path = lava_flow_script;
 	current_object->chaser.holding_back = 0u;
 	current_object->chaser.wait_timer = 120;
 	current_object->spawn_arg_2 = 2u;
@@ -2144,7 +2134,7 @@ void lava_flow_start(void)
 	current_object->hitbox_height = 80u;
 	current_object->kind = CONTACT_FLAME;
 	current_object->direction = 0x100u;
-	start_animation(lava_flow_animation_data, 6, 0u);
+	start_animation(lava_flow_animation, 6, 0u);
 	current_object->z = 0x5300000;
 }
 
@@ -2271,7 +2261,7 @@ void extend_lava_flow(void)
 		segment->handler = lava_flow_segment_follow;
 		segment->z = current_object->z;
 		parts = allocate_piece();
-		segment->part_list = hold_part_list(parts, lava_flow_parts_data, 18u);
+		segment->part_list = hold_part_list(parts, lava_flow_parts);
 	}
 }
 
@@ -2338,9 +2328,9 @@ void spawn_lava_flame(void)
 	flame->handler = lava_flame_burn;
 	flame->z = current_object->z;
 	flame->parent = current_object;
-	flame->animation = lava_flame_animation_data;
+	flame->animation = lava_flame_animation;
 	if ((random_value & 1u) != 0u)
-		flame->animation = lava_flame_animation_2_data;
+		flame->animation = lava_flame_animation_2;
 	flame->animation_frame = 0u;
 	flame->animation_speed = 4;
 	flame->animation_timer = 0;
@@ -2375,10 +2365,10 @@ void lava_flame_burn(void)
 void spawn_lava_steam(void)
 {
 	int i = 0;
-	const struct lava_steam_puff_offset *offsets = lava_steam_puff_offsets_data;
+	const struct lava_steam_puff_offset *offsets = lava_steam_puff_offsets;
 	struct object *puff = NULL;
 
-	for (i = 0; i < lava_steam_puff_count; i++)
+	for (i = 0; i < lava_steam_puff_count[0]; i++)
 	{
 		if (game->free_object_count == 0)
 			break;
@@ -2390,7 +2380,7 @@ void spawn_lava_steam(void)
 		puff->sprite_offset_y = 0;
 		puff->handler = lava_steam_puff_update;
 		puff->spawn_arg_2 = 2u;
-		puff->animation = lava_steam_animation_data;
+		puff->animation = lava_steam_animation;
 		puff->animation_frame = 0xFFu;
 		puff->animation_timer = 0;
 		puff->animation_speed = 4;
@@ -2449,7 +2439,7 @@ enum
 static bool lava_rock_setup(void)
 {
 	current_object->member_state++;
-	current_object->cycle_sprite_palette.palette_list = lava_rock_glow_palettes_data;
+	current_object->cycle_sprite_palette.palette_list = lava_rock_glow_palettes;
 	current_object->cycle_sprite_palette.palette_index = 0u;
 	current_object->cycle_sprite_palette.palette_timer = 0u;
 	current_object->cycle_sprite_palette.palette_delay = (next_random() & 0xFu) + 4u;
@@ -2462,7 +2452,7 @@ static bool lava_rock_setup(void)
 			delete_current_object();
 			return false;
 		}
-		current_object->part_list = hold_part_list(parts, lava_rock_parts_data, 32u);
+		current_object->part_list = hold_part_list(parts, lava_rock_parts);
 	}
 	project_object();
 	current_object->previous_floor_z = current_object->floor_z;
@@ -2654,7 +2644,7 @@ void spawn_lava_column(void)
 	column->hitbox_height = 224u;
 	column->hitbox_offset_x = 0;
 	column->hitbox_offset_y = 0;
-	column->animation = lava_column_animation_data;
+	column->animation = lava_column_animation;
 	column->animation_speed = 2;
 	column->animation_timer = 0;
 	column->animation_frame = 0u;
@@ -2669,7 +2659,7 @@ void spawn_lava_column(void)
 		column->hitbox_size_y = 96u;
 	}
 	parts = allocate_piece();
-	column->part_list = hold_part_list(parts, lava_column_parts_data, 18u);
+	column->part_list = hold_part_list(parts, lava_column_parts);
 }
 
 /* Projects the new lava column, then lava_column_rise. */
@@ -2781,14 +2771,13 @@ void lava_column_become_bubble(void)
 	current_object->flags = 0u;
 	current_object->handler = bubble_near_parent_update;
 	current_object->animation_frame = 0u;
-	current_object->animation = bubble_animation_data;
+	current_object->animation = bubble_animation;
 	current_object->animation_timer = 0;
 	current_object->animation_speed = 4;
 	project_object();
 }
 
-/* Spawns the object that fires the lava rocks' group slots: next_trigger = group_slot_triggers + the
-   record's path, handler group_slot_trigger_update; clears group_slots. Returns it, NULL when no object
+/* Spawns the object that fires the lava rocks' group slots: next_trigger = the record's triggers, handler group_slot_trigger_update; clears group_slots. Returns it, NULL when no object
    was free. */
 struct object *spawn_group_slot_trigger(const struct leader_spawn *record)
 {
@@ -2797,7 +2786,7 @@ struct object *spawn_group_slot_trigger(const struct leader_spawn *record)
 	trigger = allocate_object_outside_loop();
 	if (trigger == NULL)
 		return NULL;
-	trigger->group_slot_trigger.next_trigger = record_at(group_slot_triggers_data, record->path);
+	trigger->group_slot_trigger.next_trigger = record->triggers;
 	trigger->handler = group_slot_trigger_update;
 	trigger->flags = 0u;
 	memset(game->group_slots, 0, sizeof(game->group_slots));

@@ -838,7 +838,7 @@ SOUND_DATA_STEPS = {"drum_note": 4}
 # tables of the data the C does not read (the voices are numbered)
 SOUND_UNREAD_TABLES = ("voice_chip_channels",)
 SOUND_TIDY = True
-# which voice a pointer is, by name (runtime/src/sound_program_data.c)
+# which voice a pointer is, by name (runtime/src/sound_data.c)
 SOUND_DIFFERENCE_NAMES = {"sound->voices": "voice_number", "sound->sample_voices": "voice_number"}
 # copies it leaves: their name says what the byte is there
 SOUND_KEPT_COPIES = {"play_midi_message": ("controller", "note_number")}
@@ -874,10 +874,10 @@ SOUND_LAYER_FUNCTIONS = frozenset({
     "write_pcm_register", "copy_sample_page", "init_pcm_chip", "init_pcm_tracks", "start_pcm_sample", "refill_pcm_voice",
     "write_fm1", "write_fm1_part2", "write_fm2", "write_fm2_part2", "write_fm_global", "write_fm_channel", "load_fm_patch",
     "init_fm_chips",
-    # (poll_sound_command's lookup: sound_list_header, runtime/src/sound_program_data.c)
+    # (poll_sound_command's lookup: sound_list_header, runtime/src/sound_data.c)
     "read_table_word",
 })
-# functions whose whole bodies are the runtime's and that the C goes on calling (runtime/src/sound_program_data.c):
+# functions whose whole bodies are the runtime's and that the C goes on calling (runtime/src/sound_data.c):
 # the step through a song, with the bank's port
 SOUND_RUNTIME_FUNCTIONS = frozenset({"next_sequence_byte"})
 # drivers nothing calls, which only drive a chip the board does not have: left out of src/sound, each with why
@@ -900,7 +900,7 @@ SOUND_OWN_LAYOUT = {
     # (the original's walks of 20 voices: the 8 sample voices and the 12 FM voices after them)
     "merged": {"voices": ("voice", (("sample_voices", "sample_voice"), ("fm_voices", "fm_voice")))},
     "copied": ("midi_part",),    # (part_templates' records, whole)
-    "kept": {"sequence_player": ("position", "playlist")},    # (runtime/src/sound_program_data.c's)
+    "kept": {"sequence_player": ("position", "playlist")},    # (runtime/src/sound_data.c's)
     "counts": {"sound.channel_pitch_bends": 16, "sound.channel_vibrato_presets": 16, "sound.midi_queue": 256},
     "links": {
         "sound.next_fm_voice": ("struct voice *", "voice_address"),

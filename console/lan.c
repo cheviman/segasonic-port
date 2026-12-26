@@ -89,25 +89,14 @@ void console_lan_test(int beacon_port, int loss)
 	config.loss = loss;
 }
 
-static uint64_t hash_bytes(uint64_t hash, const uint8_t *bytes, size_t size)
-{
-	for (size_t at = 0; at < size; at++)
-		hash = (hash ^ bytes[at]) * 0x100000001B3ull;
-	return hash;
-}
-
 #define HASH_START          0xCBF29CE484222325ull    /* FNV-1a's */
 
-/* The game's data that its play reads, hashed once: the program's tables and the sound's. Two devices with other
-   data (an assets pack its player changed, another ROM set's) would play other games and part at some frame, so they
-   do not begin one. Not the tiles nor the sprites, which only draw */
+/* The game's data that its play reads, hashed as it was loaded: the program's tables and the sound's. Two devices with
+   other data (an assets pack its player changed, another ROM set's) would play other games and part at some frame, so
+   they do not begin one. Not the tiles nor the sprites, which only draw */
 static uint64_t data_hash(void)
 {
-	static uint64_t hash;
-
-	if (!hash)
-		hash = hash_bytes(hash_bytes(HASH_START, game_program, game_program_size), game_sound, GAME_SOUND_SIZE);
-	return hash;
+	return game_data_hash();
 }
 
 /* What a device says of its data in the room, a byte of the hash (arcade-lan sends a device's status with its JOIN and

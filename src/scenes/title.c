@@ -3,7 +3,7 @@
  *    Description: the title screen: the SEGA logo, the emblem, the land, the craft, Sonic's loop, the clouds and the sky
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -65,10 +65,10 @@ static void build_title_scene(void)
 	video_mode_set(VIDEO_MODE_TILE_BANK);
 	game->vblank_copies_pending = 0;
 	game->vblank_copy_count = 0;
-	load_palette_list(tile_bank_1_palette_list_data);
-	script = title_sky_script_data;
+	load_palette_list(tile_bank_1_palette_list);
+	script = title_sky_script;
 	run_layer_script(script);
-	script = title_waving_background_script_data;
+	script = title_waving_background_script;
 	run_layer_script(script);
 	game->front_layer_scroll_x = 0;
 	game->front_layer_scroll_y = -24;
@@ -221,7 +221,7 @@ void title_emblem_animate(void)
 	}
 	else
 	{
-		loop_frames = title_sonic_loop_frames_data;
+		loop_frames = title_sonic_loop_frames;
 		while (loop_frames[game->title_sonic_step - 20] == 0xFF)
 			game->title_sonic_step = 20;
 		sonic_y = 70;
@@ -276,7 +276,7 @@ void timed_spawner_run(void)
 {
 	handler_function handler = NULL;
 	struct object *object = NULL;
-	const struct timed_spawn *spawns = timed_spawns_data;
+	const struct timed_spawn *spawns = timed_spawns;
 	const struct timed_spawn *spawn = NULL;
 
 	if (current_object->flags_low_byte == 0)
@@ -345,7 +345,7 @@ void title_flying_craft_move(void)
    every 3 frames and is removed at its end (0xFFFF) or once title_done. */
 void title_smoke_puff_animate(void)
 {
-	const uint16_t *puff_frames = title_smoke_puff_frames_data;
+	const uint16_t *puff_frames = title_smoke_puff_frames;
 	uint16_t frame = 0;
 
 	if (current_object->flags_low_byte == 0)
@@ -585,7 +585,7 @@ void title_sky_wave(void)
 	game->far_layer_scroll_x = current_object->speed_y >> 16;
 	game->palette_cycle_records[0].delay = 3;
 	game->palette_cycle_records[0].frame_count = 16;
-	cycle_palette(&game->palette_cycle_records[0], title_sky_cycle_palettes_data, video_colour_of(0x47B, 0), 5);
+	cycle_palette(&game->palette_cycle_records[0], title_sky_cycle_palettes, video_colour_of(0x47B, 0), 5);
 }
 
 /* One step of the logo's zoom in: the sprite at sega_logo_scale, which grows; at full size the next step. */

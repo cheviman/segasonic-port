@@ -214,7 +214,7 @@ static void ranking_bytes(const struct saved_ranking *record, uint8_t bytes[8 * 
 		bytes[4] = record->ranks[i].first_initial;
 		bytes[5] = record->ranks[i].second_initial;
 		bytes[6] = record->ranks[i].third_initial;
-		bytes[7] = record->ranks[i].initials_pad;
+		bytes[7] = record->ranks[i].initials_end;
 	}
 }
 
@@ -228,7 +228,7 @@ static void ranking_record(struct saved_ranking *record, const uint8_t *bytes)
 		record->ranks[i].first_initial = bytes[4];
 		record->ranks[i].second_initial = bytes[5];
 		record->ranks[i].third_initial = bytes[6];
-		record->ranks[i].initials_pad = bytes[7];
+		record->ranks[i].initials_end = bytes[7];
 	}
 }
 

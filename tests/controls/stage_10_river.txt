@@ -3,8 +3,8 @@
 # - 22300: the propeller machine (202300), holding back at screen x -4C, moved 80 back along y: screen x
 #   below -80 (08D5A1). 22650: player_status 20E590 = 2 for one frame (no player in play) while it holds
 #   back (08D4B2).
-# - 23000: the geyser front (2024E0) gets floor attribute 0C for a frame (its own E0 and front 1's 00
-#   have a 0 sign byte in floor_types): its slope taken the other way (08C93D); 23001: back to E0.
+# - 23000: the geyser front (object 59) gets climbing wall 3 for a frame (its own 4 and front 1's 0
+#   have no sign in climb_walls): its slope taken the other way; 23001: back to 4.
 # - 23250: player 1 stops: the geyser line erupts on screen (08D2DB, 08D318); vitality refilled.
 # - 24725: no player in play for one frame while the waterfall and the geyser line hold back (08CDE8,
 #   08D1D8; the geyser front's 08C89C happens by itself in this run).
@@ -425,8 +425,8 @@
 22650 set player_statuses[0] = 0x2
 22651 set player_statuses[0] = 0xFF
 22680 roll 1 12 -12
-23000 set objects[59].floor_attribute = 0xC
-23001 set objects[59].floor_attribute = 0xE0
+23000 set objects[59].floor_attribute = 0x3
+23001 set objects[59].floor_attribute = 0x4
 23160 roll 1 12 -12
 23160 press button1
 23205 press button1

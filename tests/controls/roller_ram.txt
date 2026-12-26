@@ -3,8 +3,7 @@
 # is dead in the game. Stage E through Stage Select Mode; the trackball walk of stage_0E brings the
 # players to the brick wall, where the kind 4 roller would get its event (scroll 0DEA, y <= 0640: state A,
 # smash the wall). Just before (frame 5900) the leader (204A60 in this run) is poked into state 4 instead:
-# 80 = 4, 98 = 0 (charge), 72 = 3A (the offset of that event's coordinate 0640 in spiked_roller_events,
-# what 72 holds once the event has fired), and roller_ram_count (20E5EB) = 3, as if it had hit three
+# state 4, substate 0 (charge), event_number 1 (past that event, what it holds once the event has fired), and roller_ram_count (20E5EB) = 3, as if it had hit three
 # times: it charges (-y 4 a frame) to 0640 - 50 and that hit is the fourth (back to state 0, 0809F2).
 # At 5930 it is poked into state 4 again: it hits, pauses, backs off, waits and charges again; by then
 # the players have moved on and the next hit happens off screen (0809CA: state 0).
@@ -55,10 +54,10 @@
 5844  roll 1 0 0
 5900  set objects[119].fireball_lane_timer_0 = 0x3A
 +0    set objects[119].platform_list_next = &objects[0].speed_y+2
-+0    set objects[119].spiked_roller.event_offset = 0x3A
++0    set objects[119].spiked_roller.event_number = 1
 +0    set objects[119].spiked_roller.state_word = 4
 +0    set roller_ram_count = 0x3
-5930  set objects[119].spiked_roller.event_offset = 0x3A
+5930  set objects[119].spiked_roller.event_number = 1
 +0    set objects[119].spiked_roller.state_word = 4
 6020  set objects[127].health = 0x18
 6380  set objects[127].health = 0x18

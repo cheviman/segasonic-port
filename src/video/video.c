@@ -3,7 +3,7 @@
  *    Description: the picture's settings and the screen mode, the scrolls latched as a frame starts, the layer scripts that build the tilemaps, the palette lists and the palette copies queued for VBLANK
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -11,7 +11,7 @@
 #include "game.h"
 
 /* A layer script's bytes: below SCRIPT_SET_CELL a cell of the script dictionary, from there a command (the
-   layer_script functions). Any other byte from there up ends the script, as SCRIPT_END does. */
+   functions below). Any other byte from there up ends the script, as SCRIPT_END does. */
 enum script_command
 {
 	SCRIPT_SET_CELL            = 128,
@@ -31,15 +31,6 @@ enum script_command
 	SCRIPT_END                 = 170
 };
 
-/* How load_palette_list copies an entry's source */
-enum palette_copy_mode
-{
-	PALETTE_WITH_PEN_0      = 0,
-	PALETTE_BLOCK           = 2,
-	PALETTE_REPEAT          = 4,
-	PALETTE_WITH_PEN_0_AS_6 = 6    /* no list has it */
-};
-
 /* the cells of a tilemap page */
 #define PAGE_CELLS 512
 
@@ -49,21 +40,12 @@ static struct vblank_copy *vblank_copy_queue(void)
 	return game->vblank_copy_queue;
 }
 
-/* A command's count and cell; moves the script past them. */
-static const struct layer_script_cell_run *take_cell_run(const uint8_t **script)
-{
-	const struct layer_script_cell_run *run = &LAYER_SCRIPT_DATA(*script)->run;
-
-	*script += sizeof *run;
-	return run;
-}
-
 /* Sets up the picture: apply_latched_scrolls to run at each VBLANK, the video's default settings (no zoom,
    every clip rectangle the screen), then set_screen_mode and clear_first_page_and_scrolls. */
 void init_video_settings(void)
 {
 	game->vblank_start_hook = apply_latched_scrolls;
-	video_registers_default(video_setting_defaults_data);
+	video_registers_default(video_setting_defaults);
 	set_screen_mode(0u);
 	clear_first_page_and_scrolls();
 }
@@ -118,7 +100,7 @@ void set_screen_mode(uint16_t mode)
 
 /* Runs a layer script, which writes tilemap cells from the one its first command sets: a byte below the commands writes that cell of the
    script dictionary, the commands (set cell, skips, fills, counts, listed cells, page clears, columns, repeats)
-   are the layer_script functions, SCRIPT_END ends it. */
+   have a function each, SCRIPT_END ends it. */
 void run_layer_script(const uint8_t *script)
 {
 	video_cell_place cell = {0};
@@ -185,33 +167,31 @@ void run_layer_script(const uint8_t *script)
 /* SCRIPT_SET_CELL: dest = the cell of the number that follows. */
 void layer_script_set_address(const uint8_t **script, video_cell_place *dest)
 {
-	*dest = video_cell_numbered(LAYER_SCRIPT_DATA(*script)->address.cell);
-	*script += sizeof(struct layer_script_address);
+	*dest = video_cell_numbered(next_number(script));
 }
 
 /* SCRIPT_SKIP: dest moves a few cells, forward or back. */
 void layer_script_skip(const uint8_t **script, video_cell_place *dest)
 {
-	video_cell_move(dest, LAYER_SCRIPT_DATA(*script)->skip.cells);
-	*script += sizeof(struct tilemap_skip);
+	video_cell_move(dest, (int8_t)next_byte(script));
 }
 
 /* SCRIPT_SKIP_LONG: dest moves many cells, forward or back. */
 void layer_script_skip_long(const uint8_t **script, video_cell_place *dest)
 {
-	video_cell_move(dest, LAYER_SCRIPT_DATA(*script)->long_skip.cells);
-	*script += sizeof(struct tilemap_long_skip);
+	video_cell_move(dest, (int16_t)next_number(script));
 }
 
 /* SCRIPT_FILL: a count and a cell: that cell count times. */
 void layer_script_fill(const uint8_t **script, video_cell_place *dest)
 {
-	const struct layer_script_cell_run *run = take_cell_run(script);
+	const uint32_t count = next_byte(script);
+	const uint16_t cell = next_number(script);
 	uint32_t i = 0;
 
-	for (i = 0; i < run->count; i++)
+	for (i = 0; i < count; i++)
 	{
-		video_tile_word(*dest, run->cell);
+		video_tile_word(*dest, cell);
 		video_cell_right(dest);
 	}
 }
@@ -219,12 +199,13 @@ void layer_script_fill(const uint8_t **script, video_cell_place *dest)
 /* SCRIPT_COUNT_UP: a count and a cell: count cells, each one more than the last. */
 void layer_script_count_up(const uint8_t **script, video_cell_place *dest)
 {
-	const struct layer_script_cell_run *run = take_cell_run(script);
+	const uint32_t count = next_byte(script);
+	const uint16_t cell = next_number(script);
 	uint32_t i = 0;
 
-	for (i = 0; i < run->count; i++)
+	for (i = 0; i < count; i++)
 	{
-		video_tile_word(*dest, run->cell + i);
+		video_tile_word(*dest, cell + i);
 		video_cell_right(dest);
 	}
 }
@@ -232,12 +213,13 @@ void layer_script_count_up(const uint8_t **script, video_cell_place *dest)
 /* SCRIPT_COUNT_DOWN: a count and a cell: count cells, each one less than the last. */
 void layer_script_count_down(const uint8_t **script, video_cell_place *dest)
 {
-	const struct layer_script_cell_run *run = take_cell_run(script);
+	const uint32_t count = next_byte(script);
+	const uint16_t cell = next_number(script);
 	uint32_t i = 0;
 
-	for (i = 0; i < run->count; i++)
+	for (i = 0; i < count; i++)
 	{
-		video_tile_word(*dest, run->cell - i);
+		video_tile_word(*dest, cell - i);
 		video_cell_right(dest);
 	}
 }
@@ -245,14 +227,13 @@ void layer_script_count_down(const uint8_t **script, video_cell_place *dest)
 /* SCRIPT_BYTES: a count and a group of tiles, then count tiles of that group, one per cell. */
 void layer_script_bytes(const uint8_t **script, video_cell_place *dest)
 {
-	const struct layer_script_byte_cells *run = &LAYER_SCRIPT_DATA(*script)->bytes;
-	uint16_t tile = VIDEO_TILE_GROUP(run->high_byte);
+	const uint32_t count = next_byte(script);
+	uint16_t tile = VIDEO_TILE_GROUP(next_byte(script));
 	uint32_t i = 0;
 
-	*script += sizeof *run;
-	for (i = 0; i < run->count; i++)
+	for (i = 0; i < count; i++)
 	{
-		tile = VIDEO_TILE_IN_GROUP(tile, *(*script)++);
+		tile = VIDEO_TILE_IN_GROUP(tile, next_byte(script));
 		video_tile_word(*dest, tile);
 		video_cell_right(dest);
 	}
@@ -261,26 +242,26 @@ void layer_script_bytes(const uint8_t **script, video_cell_place *dest)
 /* SCRIPT_WORDS: a count, then count whole cells. */
 void layer_script_words(const uint8_t **script, video_cell_place *dest)
 {
-	const uint32_t count = LAYER_SCRIPT_DATA(*script)->words.count;
+	uint32_t count = 0;
 
-	*script += sizeof(struct layer_script_word_cells);
-	video_cells_from(dest, LAYER_SCRIPT_CELLS_IN(*script), count);
-	*script += count * sizeof(uint16_t);
+	for (count = next_byte(script); count > 0u; count--)
+	{
+		video_tile_word(*dest, next_number(script));
+		video_cell_right(dest);
+	}
 }
 
 /* SCRIPT_WORDS_TO_DICTIONARY: as SCRIPT_WORDS, each cell also kept in the script dictionary from
    dictionary_index, which wraps within its 128 cells. */
 void layer_script_words_to_dictionary(const uint8_t **script, video_cell_place *dest, uint8_t *dictionary_index)
 {
-	const uint32_t count = LAYER_SCRIPT_DATA(*script)->words.count;
+	const uint32_t count = next_byte(script);
 	uint32_t i = 0;
 
-	*script += sizeof(struct layer_script_word_cells);
 	for (i = 0; i < count; i++)
 	{
-		const uint16_t tile = *LAYER_SCRIPT_CELLS_IN(*script);
+		const uint16_t tile = next_number(script);
 
-		*script += sizeof(uint16_t);
 		video_tile_word(*dest, tile);
 		video_cell_right(dest);
 		game->layer_script_words[*dictionary_index] = tile;
@@ -292,22 +273,20 @@ void layer_script_words_to_dictionary(const uint8_t **script, video_cell_place *
    dest at it. */
 void layer_script_clear_pages(const uint8_t **script, video_cell_place *dest)
 {
-	const struct layer_script_page_clear *clear = &LAYER_SCRIPT_DATA(*script)->clear;
-
-	*dest = video_cell_numbered(clear->cell);
-	video_words_fill(*dest, clear->pages * PAGE_CELLS, 0u);
-	*script += sizeof *clear;
+	*dest = video_cell_numbered(next_number(script));
+	video_words_fill(*dest, next_byte(script) * PAGE_CELLS, 0u);
 }
 
 /* SCRIPT_FILL_DOWN: a count and a cell: that cell down a column of a map 32 cells wide. */
 void layer_script_fill_down(const uint8_t **script, video_cell_place *dest)
 {
-	const struct layer_script_cell_run *run = take_cell_run(script);
+	const uint32_t count = next_byte(script);
+	const uint16_t cell = next_number(script);
 	uint32_t i = 0;
 
-	for (i = 0; i < run->count; i++)
+	for (i = 0; i < count; i++)
 	{
-		video_tile_word(*dest, run->cell);
+		video_tile_word(*dest, cell);
 		video_cell_down(dest);
 	}
 }
@@ -315,12 +294,13 @@ void layer_script_fill_down(const uint8_t **script, video_cell_place *dest)
 /* SCRIPT_FILL_UP: a count and a cell: that cell up a column of a map 32 cells wide. */
 void layer_script_fill_up(const uint8_t **script, video_cell_place *dest)
 {
-	const struct layer_script_cell_run *run = take_cell_run(script);
+	const uint32_t count = next_byte(script);
+	const uint16_t cell = next_number(script);
 	uint32_t i = 0;
 
-	for (i = 0; i < run->count; i++)
+	for (i = 0; i < count; i++)
 	{
-		video_tile_word(*dest, run->cell);
+		video_tile_word(*dest, cell);
 		video_cell_up(dest);
 	}
 }
@@ -328,12 +308,13 @@ void layer_script_fill_up(const uint8_t **script, video_cell_place *dest)
 /* SCRIPT_FILL_DOWN_WIDE: a count and a cell: that cell down a column of a map 64 cells wide. */
 void layer_script_fill_down_wide(const uint8_t **script, video_cell_place *dest)
 {
-	const struct layer_script_cell_run *run = take_cell_run(script);
+	const uint32_t count = next_byte(script);
+	const uint16_t cell = next_number(script);
 	uint32_t i = 0;
 
-	for (i = 0; i < run->count; i++)
+	for (i = 0; i < count; i++)
 	{
-		video_tile_word(*dest, run->cell);
+		video_tile_word(*dest, cell);
 		video_cell_down_wide(dest);
 	}
 }
@@ -341,7 +322,8 @@ void layer_script_fill_down_wide(const uint8_t **script, video_cell_place *dest)
 /* SCRIPT_REPEAT: a count and a cell: written count times to the same place, so once; dest does not move. */
 void layer_script_repeat(video_cell_place dest, const uint8_t **script)
 {
-	video_tile_word(dest, take_cell_run(script)->cell);
+	(void)next_byte(script);
+	video_tile_word(dest, next_number(script));
 }
 
 /* Writes 0 over count cells from dest, stepping as step does. */
@@ -377,33 +359,41 @@ void erase_layer_script(const uint8_t *script, video_cell_place dest)
 		case SCRIPT_FILL:
 		case SCRIPT_COUNT_UP:
 		case SCRIPT_COUNT_DOWN:
-			erase_cells(&dest, take_cell_run(&script)->count, video_cell_right);
+			count = next_byte(&script);
+			script += sizeof(uint16_t);
+			erase_cells(&dest, count, video_cell_right);
 			break;
 		case SCRIPT_BYTES:
-			count = LAYER_SCRIPT_DATA(script)->bytes.count;
-			script += sizeof(struct layer_script_byte_cells) + count;
+			count = next_byte(&script);
+			script += 1u + count;    /* (the group of tiles, and the tiles) */
 			erase_cells(&dest, count, video_cell_right);
 			break;
 		case SCRIPT_WORDS:
 		case SCRIPT_WORDS_TO_DICTIONARY:
-			count = LAYER_SCRIPT_DATA(script)->words.count;
-			script += sizeof(struct layer_script_word_cells) + count * sizeof(uint16_t);
+			count = next_byte(&script);
+			script += count * sizeof(uint16_t);
 			erase_cells(&dest, count, video_cell_right);
 			break;
 		case SCRIPT_CLEAR_PAGES:
 			layer_script_clear_pages(&script, &dest);
 			break;
 		case SCRIPT_FILL_DOWN:
-			erase_cells(&dest, take_cell_run(&script)->count, video_cell_down);
+			count = next_byte(&script);
+			script += sizeof(uint16_t);
+			erase_cells(&dest, count, video_cell_down);
 			break;
 		case SCRIPT_FILL_DOWN_WIDE:
-			erase_cells(&dest, take_cell_run(&script)->count, video_cell_down_wide);
+			count = next_byte(&script);
+			script += sizeof(uint16_t);
+			erase_cells(&dest, count, video_cell_down_wide);
 			break;
 		case SCRIPT_FILL_UP:
-			erase_cells(&dest, take_cell_run(&script)->count, video_cell_up);
+			count = next_byte(&script);
+			script += sizeof(uint16_t);
+			erase_cells(&dest, count, video_cell_up);
 			break;
 		case SCRIPT_REPEAT:
-			take_cell_run(&script);
+			script += 1u + sizeof(uint16_t);
 			video_tile_word(dest, 0u);
 			break;
 		case SCRIPT_SKIP_LONG:
@@ -423,81 +413,65 @@ void load_default_palettes(void)
 {
 	game->vblank_copies_pending = 0u;
 	game->vblank_copy_count = 0u;
-	load_palette_list(default_palette_list_data);
+	load_palette_list(default_palette_list);
 }
 
-/* Loads the palette from a list: a count, then entries of a source, a palette position and an enum
-   palette_copy_mode, each source running to the next entry's. */
-void load_palette_list(const uint8_t *palette_list)
+/* Loads the palette from a list. */
+void load_palette_list(const struct palette_load_list *list)
 {
-	const struct palette_load_list *list = record_at(palette_list, 0u);
-	const struct palette_list_entry *entry = record_at(palette_list, sizeof *list);
-	video_colour_place dest = video_colour_of(0u, 0u);
-	uint32_t source = 0, size = 0, i = 0;
-	uint16_t copy_mode = 0;
+	uint32_t i = 0;
 
-	for (i = 0; i < list->entry_count; i++)
+	for (i = 0; i < list->count; i++)
 	{
-		source = entry->source;
-		dest = video_colour_named(entry->palette_offset);
-		copy_mode = entry->copy_mode;
-		entry++;
-		size = entry->source - source;
-		switch (copy_mode)
+		const struct palette_list_entry *entry = &list->entries[i];
+		const video_colour_place dest = video_colour_named(entry->palette_offset);
+
+		switch (entry->copy_mode)
 		{
 		case PALETTE_WITH_PEN_0:
 		case PALETTE_WITH_PEN_0_AS_6:
-			dest = copy_palettes_with_pen_0(copy_mode, size, data_link(source), dest);
+			copy_palettes_with_pen_0(entry->copy_mode, entry->count, entry->source, dest);
 			break;
 		case PALETTE_BLOCK:
-			dest = copy_palette_block(size, data_link(source), dest);
+			copy_palette_block(entry->count, entry->source, dest);
 			break;
 		case PALETTE_REPEAT:
-		{
-			/* this entry has the 16-colour blocks after its counts */
-			const struct palette_repeat_source *repeat = record_at(entry, 0u);
-
-			dest = repeat_palette_block(size, data_link(source), dest, data_link(repeat->palettes));
-			entry = record_at(entry, sizeof *repeat);
+			repeat_palette_block(entry->count, entry->source, dest, entry->palettes);
 			break;
-		}
 		}
 	}
 }
 
-/* Writes 16-colour palettes at dest from size bytes of source colours: pen 0 is pen_0_color, pens 1-15 the
+/* Writes 16-colour palettes at dest from count source colours: pen 0 is pen_0_color, pens 1-15 the
    next 15 colours of the source. Returns the colour past them. */
-video_colour_place copy_palettes_with_pen_0(uint16_t pen_0_color, uint32_t size, const uint16_t *source, video_colour_place dest)
+video_colour_place copy_palettes_with_pen_0(uint16_t pen_0_color, uint32_t count, const uint16_t *source, video_colour_place dest)
 {
-	const struct palette_pens_1_15 *pens = (const void *)source;
-	int32_t colours_left = size >> 1;
+	int32_t colours_left = count;
 
 	do
 	{
 		video_colour_put(dest, pen_0_color);
 		video_colour_next(&dest);
-		video_colour_pairs_from(&dest, &pens->pens_1_2, 7u);
-		video_colour_put(dest, pens->pen_15);
-		video_colour_next(&dest);
-		pens++;
+		dest = video_program_colours(source, dest, 15u);
+		source += 15;
 		colours_left -= 15;
 	} while (colours_left > 0);
 	return dest;
 }
 
-/* Copies size bytes of colours from source into the palette at dest; returns the colour past them. */
-video_colour_place copy_palette_block(uint32_t size, const uint16_t *source, video_colour_place dest)
+/* Copies count colours from source into the palette at dest; returns the colour past them. */
+video_colour_place copy_palette_block(uint32_t count, const uint16_t *source, video_colour_place dest)
 {
-	return video_program_colours(source, dest, size >> 1);
+	return video_program_colours(source, dest, count);
 }
 
-/* Writes the 16-colour blocks at palettes one after another, each as many times as its count; size is the
-   bytes of repeat_counts, two a block. Returns the colour past them. */
-video_colour_place repeat_palette_block(uint32_t size, const uint16_t *repeat_counts, video_colour_place dest, const uint16_t *palettes)
+/* Writes the 16-colour blocks at palettes one after another, each as many times as its count of the
+   repeat_counts. Returns the colour past them. */
+video_colour_place repeat_palette_block(uint32_t count, const uint16_t *repeat_counts, video_colour_place dest, const uint16_t *palettes)
 {
 	uint32_t block = 0, repeat = 0;
 
-	for (block = 0; block < size >> 1; block++)
+	for (block = 0; block < count; block++)
 	{
 		const uint16_t *source = palettes;
 

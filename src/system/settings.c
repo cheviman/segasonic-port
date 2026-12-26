@@ -3,7 +3,7 @@
  *    Description: what the cabinet keeps when it is off: the settings and the bookkeeping, with their checksums
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -25,7 +25,7 @@ static uint32_t crc16_byte_steps(uint32_t crc)
 /* This ROM's stamp, kept with the settings and the bookkeeping: what another ROM saved is reset. */
 static uint16_t program_rom_stamp(void)
 {
-	return rom_checksums + rom_checksum_ic8;
+	return rom_checksums[0] + rom_checksum_ic8[0];
 }
 
 /* Unused: compute_crc16's division by 0x11021 over count bytes from data, byte_gap + 1 apart, except
@@ -35,16 +35,16 @@ uint32_t compute_crc16_strided(uint32_t count, const uint8_t *data, uint32_t byt
 	const uint32_t stride = byte_gap + 1u;
 	uint32_t crc = 0;
 
-	crc = (uint32_t)program_byte_at(data) << 24;
+	crc = (uint32_t)*data << 24;
 	data += stride;
-	crc |= (uint32_t)program_byte_at(data) << 16;
+	crc |= (uint32_t)*data << 16;
 	data += stride;
-	crc |= (uint32_t)program_byte_at(data) << 8;
+	crc |= (uint32_t)*data << 8;
 	count -= 3u;
 	do
 	{
 		data += stride;
-		crc = crc16_byte_steps((crc & ~0xFFu) | program_byte_at(data));
+		crc = crc16_byte_steps(crc | *data);
 		count--;
 	} while (count != 0u);
 	return crc16_byte_steps(crc) >> 16;
@@ -62,8 +62,8 @@ void load_settings(void)
 	eeprom_read_all();
 	if (game->eeprom_magic != SETTINGS_MAGIC)
 	{
-		settings_defaults(&record, eeprom_defaults_data);
-		settings_reset(&record, record_at(eeprom_defaults_data, 14u));
+		settings_defaults(&record, eeprom_defaults);
+		settings_reset(&record, default_settings);
 		if (game->eeprom_magic == SEGA_MAGIC)
 			record.write_count = 100u;
 		settings_put(&record);
@@ -71,7 +71,7 @@ void load_settings(void)
 	else if (game->eeprom_rom_stamp != program_rom_stamp())
 	{
 		settings_get(&record);
-		settings_reset(&record, default_settings_data);
+		settings_reset(&record, default_settings);
 		settings_put(&record);
 	}
 	else
@@ -93,7 +93,7 @@ void load_settings(void)
 			return;
 		}
 		settings_get(&record);
-		settings_reset(&record, default_settings_data);
+		settings_reset(&record, default_settings);
 		settings_put(&record);
 	}
 	platform_saved_moving_seat_set(platform_buttons(PLATFORM_PORT_F) & 1u);
@@ -184,7 +184,7 @@ void reset_bookkeeping(void)
 {
 	struct saved_bookkeeping record;
 
-	platform_bookkeeping_defaults(&record, bookkeeping_defaults_data);
+	platform_bookkeeping_defaults(&record, bookkeeping_defaults);
 	record.rom_stamp = program_rom_stamp();
 	platform_bookkeeping_store(SAVED_BLOCK, &record);
 	platform_bookkeeping_store(SAVED_BACKUP, &record);
@@ -207,7 +207,7 @@ uint16_t compute_crc16(uint32_t count, const uint8_t *data)
 	uint32_t crc = 0xDEBDEB00u;
 
 	for (uint32_t i = 0; i < count; i++)
-		crc = crc16_byte_steps((crc & ~0xFFu) | program_byte_at(data + i));
+		crc = crc16_byte_steps(crc | data[i]);
 	return crc16_byte_steps(crc) >> 16;
 }
 

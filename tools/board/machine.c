@@ -62,7 +62,7 @@ static uint8_t *plain_memory(uint32_t address, unsigned size, bool write, uint32
 			*mask = S32_SHARED_RAM_SIZE - 1;
 			return s32_board.shared_ram;
 #if HOST_BIG_ENDIAN
-		/* the program's data, in the host's order (game/data_order.h): read at the C's width, never written
+		/* the program's data, in the host's order: read at the C's width, never written
 		   (the bus drops it). The order check reads it here on any host, to see each read's width */
 		case 0x0: case 0x1: case 0xf:
 			if (write)

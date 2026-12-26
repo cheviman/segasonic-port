@@ -3,7 +3,7 @@
  *    Description: stage A's objects, the sand: the cactus, the centipede, the wall pieces, the shaking blocks, the sand rock, the sand arch, the stepped wall, the tornado and the whirlwinds it throws, quicksand, sinkholes, the collapsing sand blocks
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -589,7 +589,7 @@ void shaking_block_animate(void)
 	if (current_object->shaking_block.frame_timer-- == 0u)
 	{
 		current_object->shaking_block.frame_timer = 2;
-		current_object->sprite_frame = shaking_block_frames[current_object->shaking_block.frame_index + current_object->spawn_arg_1 * 3u];
+		current_object->sprite_frame = shaking_block_frames[current_object->spawn_arg_1][current_object->shaking_block.frame_index];
 		current_object->shaking_block.frame_index++;
 		if (current_object->shaking_block.frame_index > 2)
 			current_object->shaking_block.frame_index = 0;
@@ -927,7 +927,7 @@ static void tornado_add_columns(void)
 		radius += 0x2000u;
 		column->tornado_column.angle_offset = angle_offset;
 		angle_offset += 204u;
-		column->animation = tornado_column_animation_data;
+		column->animation = tornado_column_animation;
 		column->animation_frame = 0u;
 		column->animation_speed = 1;
 		column->animation_timer = 0;
@@ -952,15 +952,14 @@ void tornado_start(void)
 
 	if (game->sand_block_leader_active != 0u && (current_object->sprite_frame != 1u || game->scroll_position < 39936u))
 		return;
-	record = record_at(tornado_records_data, tornado_records[current_object->sprite_frame]);
+	record = tornado_records[current_object->sprite_frame];
 	current_object->x_int = record->x;
 	current_object->x_fraction = 0u;
 	current_object->y_int = record->y;
 	current_object->y_fraction = 0u;
-	current_object->animation = record_at(tornado_hazard_lists_data, record->hazard_list_offset);
-	current_object->part_list = record_at(tornado_whirlwind_lists_data, record->whirlwind_list_offset);
-	/* its script follows the start record */
-	current_object->tornado.path = (const void *)(record + 1);
+	current_object->next_hazard = record->hazards;
+	current_object->whirlwinds = record->whirlwinds;
+	current_object->tornado.path = record->path;
 	current_object->flags = FLAG_BOX;
 	current_object->chaser.holding_back = 0u;
 	current_object->kind = CONTACT_TORNADO;
@@ -1003,7 +1002,6 @@ static void tornado_start_hold_back(void)
 void tornado_move(void)
 {
 	uint32_t flags = 0;
-	bool reached = false;
 	const struct tornado_path_step *step = NULL;
 
 	if (game->map_screen_active != 0u)
@@ -1041,25 +1039,9 @@ void tornado_move(void)
 		tornado_load_record(step);
 		return;
 	}
-	switch (current_object->direction >> 8)
-	{
-	case QUARTER_Y_DOWN:
-	case QUARTER_FULL_TURN:
-		reached = step->coordinate >= current_object->y_int;
-		break;
-	case QUARTER_X_UP:
-		reached = current_object->x_int >= step->coordinate;
-		break;
-	case QUARTER_Y_UP:
-		reached = current_object->y_int >= step->coordinate;
-		break;
-	case QUARTER_X_DOWN:
-		reached = step->coordinate >= current_object->x_int;
-		break;
-	default:
+	if (current_object->direction >> 8 > QUARTER_FULL_TURN)
 		return;
-	}
-	if (reached)
+	if (has_reached(current_object, current_object->direction >> 8, step->coordinate))
 		tornado_load_record(step);
 	else
 		tornado_move_step();
@@ -1105,7 +1087,7 @@ void tornado_load_record(const struct tornado_path_step *step)
 	current_object->hitbox_size_y = size_y;
 	current_object->hitbox_offset_x = -(size_x >> 1);
 	current_object->hitbox_offset_y = -(size_y >> 1);
-	if (current_object->tornado.path == tornado_kind_0_end_record_data)
+	if (current_object->tornado.path == tornado_kind_0_end_record)
 		game->group_leader_0_held = 0u;
 	tornado_move_step();
 }
@@ -1158,31 +1140,14 @@ static void tornado_drive(void)
 static void tornado_leave_hazards(void)
 {
 	uint32_t x = 0, y = 0;
-	bool passed = false;
-	const struct tornado_hazard *hazard = (const void *)current_object->animation;
+	const struct tornado_hazard *hazard = current_object->next_hazard;
 	const struct floor_block *block = NULL;
 
 	if (hazard->position > game->scroll_position)
 		return;
-	switch (current_object->direction >> 8)
-	{
-	case QUARTER_Y_DOWN:
-	case QUARTER_FULL_TURN:
-		passed = current_object->y_int <= hazard->coordinate;
-		break;
-	case QUARTER_X_UP:
-		passed = hazard->coordinate <= current_object->x_int;
-		break;
-	case QUARTER_Y_UP:
-		passed = hazard->coordinate <= current_object->y_int;
-		break;
-	case QUARTER_X_DOWN:
-		passed = current_object->x_int <= hazard->coordinate;
-		break;
-	}
-	if (!passed)
+	if (current_object->direction >> 8 > QUARTER_FULL_TURN || !has_reached(current_object, current_object->direction >> 8, hazard->coordinate))
 		return;
-	block = floor_block_at_offset(current_object->floor_block);
+	block = floor_block_numbered(current_object->floor_block);
 	switch (current_object->direction >> 8)
 	{
 	case QUARTER_Y_DOWN:
@@ -1204,7 +1169,7 @@ static void tornado_leave_hazards(void)
 		break;
 	}
 	spawn_tornado_hazard(x, y, current_object->z);
-	current_object->animation = (const void *)(hazard + 1);
+	current_object->next_hazard = hazard + 1;
 }
 
 /* The tornado's step: it stays on its floor, spins, throws whirlwinds, leaves hazards and moves. */
@@ -1233,28 +1198,14 @@ static void tornado_give_up_hold(void)
 /* base_speed while the tornado is on its side of screen_threshold; else it catches up. */
 void tornado_choose_speed(void)
 {
-	bool in_range = false;
-
 	if (current_object->screen_y < 0)
 	{
 		tornado_give_up_hold();
 		return;
 	}
-	switch (current_object->direction >> 8)
-	{
-	case QUARTER_Y_DOWN:
-	case QUARTER_X_DOWN:
-		in_range = current_object->screen_x <= current_object->chaser.screen_threshold;
-		break;
-	case QUARTER_X_UP:
-	case QUARTER_Y_UP:
-	case QUARTER_FULL_TURN:
-		in_range = current_object->chaser.screen_threshold <= current_object->screen_x;
-		break;
-	default:
+	if (current_object->direction >> 8 > QUARTER_FULL_TURN)
 		return;
-	}
-	if (in_range)
+	if (chaser_past_threshold())
 		tornado_move_at_speed(current_object->chaser.base_speed);
 	else
 		tornado_give_up_hold();
@@ -1267,7 +1218,7 @@ void tornado_catch_up_speed(void)
 	uint32_t slope_factor = 0;
 
 	if ((current_object->floor_slope | current_object->floor_type) != 0u)
-		slope_factor = floor_slope_factors[current_object->floor_slope * 2u];
+		slope_factor = floor_slopes[current_object->floor_slope].factor;
 	compute_camera_slope_speed(slope_factor);
 	/* the product is cut to 16 bits before the shift */
 	move_speed = (uint16_t)((uint32_t)game->camera_slope_speed_int * current_object->chaser.catch_up_factor) >> 8;
@@ -1437,7 +1388,7 @@ void tornado_hazard_update(void)
 /* Throws a whirlwind at each scroll position of its list. */
 void tornado_throw_whirlwinds(void)
 {
-	const uint16_t *position = current_object->part_list;
+	const uint16_t *position = current_object->whirlwinds;
 	struct object *tornado = NULL;
 
 	if (*position <= game->scroll_position)
@@ -1445,7 +1396,7 @@ void tornado_throw_whirlwinds(void)
 		tornado = current_object;
 		spawn_whirlwind();
 		current_object = tornado;
-		current_object->part_list = position + 1;
+		current_object->whirlwinds = position + 1;
 	}
 }
 
@@ -1516,7 +1467,7 @@ void tornado_rear_zone_follow(void)
 /* The parts of object's multi-part sprite; *p_count gets how many. */
 static struct sprite_part *object_sprite_parts(const struct object *object, uint16_t *p_count)
 {
-	struct sprite_part_list *list = (struct sprite_part_list *)(uintptr_t)object->part_list;
+	struct sprite_part_list *list = part_list_of(object);
 
 	*p_count = list->count;
 	return list->parts;
@@ -1553,11 +1504,11 @@ void quicksand_start(void)
 	current_object->cycle_sprite_palette.palette_index = 0u;
 	current_object->cycle_sprite_palette.palette_delay = 4u;
 	current_object->cycle_sprite_palette.palette_timer = 0u;
-	current_object->cycle_sprite_palette.palette_list = quicksand_palettes_data;
+	current_object->cycle_sprite_palette.palette_list = quicksand_palettes;
 	current_object->animation_frame = 0u;
 	current_object->animation_speed = 4;
 	current_object->animation_timer = 0;
-	current_object->animation = quicksand_animation_data;
+	current_object->animation = quicksand_animation;
 	find_floor();
 	current_object->z = current_object->floor_z;
 	current_object->z_int += 48u;
@@ -1569,7 +1520,7 @@ void quicksand_start(void)
 		piece->sprite_flags = 0xD000u;
 		current_object->child = piece;
 		parts = object_or_held(allocate_piece(), piece);
-		piece->part_list = hold_part_list(parts, quicksand_parts_data, 34u);
+		piece->part_list = hold_part_list(parts, quicksand_parts);
 	}
 }
 
@@ -1638,7 +1589,7 @@ void sinkhole_start(void)
 	sprite_frame = current_object->sprite_frame;
 	if ((sprite_frame & 0x8000u) != 0u)
 		current_object->sprite_flags |= SPRITE_FLIP_X;
-	growth = &sinkhole_growth_records_data[sprite_frame & ~0x8000u];
+	growth = &sinkhole_growth_records[sprite_frame & ~0x8000u];
 	current_object->sinkhole.zoom_step = growth->zoom_step;
 	current_object->sinkhole.open_position = growth->open_delay;
 	current_object->sinkhole.open_position += game->scroll_position;
@@ -1657,7 +1608,7 @@ void sinkhole_start(void)
 	current_object->animation_frame = 0u;
 	current_object->animation_speed = 4;
 	current_object->animation_timer = 0;
-	current_object->animation = sinkhole_animation_data;
+	current_object->animation = sinkhole_animation;
 	find_floor();
 	current_object->z = current_object->floor_z;
 	project_object();
@@ -1746,7 +1697,7 @@ void rimmed_sinkhole_start(void)
 	sprite_frame = object_cursor->sprite_frame;
 	if ((sprite_frame & 0x8000u) != 0u)
 		current_object->sprite_flags |= SPRITE_FLIP_X;
-	growth = &sinkhole_growth_records_data[sprite_frame & ~0x8000u];
+	growth = &sinkhole_growth_records[sprite_frame & ~0x8000u];
 	current_object->rimmed_sinkhole.zoom_step = growth->zoom_step;
 	current_object->rimmed_sinkhole.open_position = growth->open_delay;
 	current_object->rimmed_sinkhole.open_position += game->scroll_position;
@@ -1763,7 +1714,7 @@ void rimmed_sinkhole_start(void)
 	current_object->hitbox_size_y = 0u;
 	current_object->kind = CONTACT_SINKHOLE_EDGE;
 	current_object->direction = (current_object->sprite_flags & SPRITE_FLIP_X) != 0u ? 256u : 0u;
-	current_object->animation = rimmed_sinkhole_animation_data;
+	current_object->animation = rimmed_sinkhole_animation;
 	current_object->animation_frame = 0u;
 	current_object->animation_speed = 4;
 	current_object->animation_timer = 0;
@@ -1859,7 +1810,7 @@ struct object *spawn_sand_block_leader(const struct leader_spawn *record)
 	leader->z_fraction = 0u;
 	leader->floor_z = leader->z;
 	leader->direction = record->direction;
-	leader->sand_block_leader.path = record_at(group_leader_data_data, record->path);
+	leader->sand_block_leader.path = record->path;
 	leader->handler = sand_block_leader_move;
 	leader->flags = 0u;
 	leader->sprite_offset_x = 0;
@@ -2030,7 +1981,7 @@ void sand_block_leader_move_step(void)
 			game->sand_block_leader_active = 0u;
 		return;
 	}
-	block = floor_block_at_offset(current_object->floor_block);
+	block = floor_block_numbered(current_object->floor_block);
 	switch (current_object->direction)
 	{
 	case HEADING_PLUS_Y:
@@ -2094,7 +2045,7 @@ static void sand_block_break(void)
 	face->animation_frame = 0u;
 	face->animation_speed = 2;
 	face->animation_timer = 0;
-	face->animation = sand_face_animation_data;
+	face->animation = sand_face_animation;
 	face->x = current_object->x;
 	face->y = current_object->y;
 	face->sprite_offset_x = -6;
@@ -2103,7 +2054,7 @@ static void sand_block_break(void)
 	face->parent = current_object;
 	current_object->sand_block.face_object = face;
 	face_parts = object_or_held(allocate_piece(), face);
-	face->part_list = hold_part_list(face_parts, sand_face_parts_data, 18u);
+	face->part_list = hold_part_list(face_parts, sand_face_parts);
 	part_list = current_object->part_list;
 	face_parts->parts.parts[0].palette = part_list->parts[0].palette;
 	face_parts->parts.parts[1].palette = part_list->parts[0].palette;
@@ -2112,7 +2063,7 @@ static void sand_block_break(void)
 	streams->handler = sand_streams_update;
 	streams->flags = 0u;
 	/* the streams hold their own part list */
-	streams->part_list = hold_part_list(streams, sand_stream_parts_data, 50u);
+	streams->part_list = hold_part_list(streams, sand_stream_parts);
 	/* unused by the streams, but a tornado that starts in their place later keeps them: in the original the part
 	   list lies over them */
 	streams->sprite_offset_x = 10;
@@ -2244,7 +2195,7 @@ void sand_face_update(void)
 		return;
 	}
 	current_object->sand_face.depth_offset = 56;
-	current_object->animation = sand_face_fall_animation_data;
+	current_object->animation = sand_face_fall_animation;
 	current_object->speed_z += 0x6000u;
 	current_object->z += current_object->speed_z;
 	sand_face_draw();
@@ -2286,7 +2237,7 @@ void spawn_sink_swirl(void)
 		streak->sprite_offset_y = 0;
 		streak->sink_swirl.depth_offset = sink_swirl_effects[i].depth_offset;
 		streak->handler = sink_swirl_start;
-		streak->animation = data_link(sink_swirl_effects[i].streak_animation);
+		streak->animation = sink_swirl_effects[i].streak_animation;
 		streak->animation_frame = 0xFFu;
 		streak->animation_speed = 10;
 		streak->animation_timer = 0;
@@ -2298,7 +2249,7 @@ void spawn_sink_swirl(void)
 		puff->sprite_flags = 0x1004u;
 		puff->sprite_palette = 0x1230u;
 		puff->flags_low = 0;
-		puff->animation = data_link(sink_swirl_effects[i].puff_animation);
+		puff->animation = sink_swirl_effects[i].puff_animation;
 		puff->animation_frame = 0xFFu;
 		puff->animation_speed = 4;
 		puff->animation_timer = 0;

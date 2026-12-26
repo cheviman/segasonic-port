@@ -3,7 +3,7 @@
  *    Description: stage 4's objects: the vines, the catapults, arrow boards, pebbles, the propped board, boulders, the door wall at the start and the rollers behind it, the fireball emitter and the bouncing fireballs, the electric fence and the flame machine at the end
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -23,7 +23,7 @@
 /* step frame of the current object's animation, placed around its anchor */
 static void catapult_show_frame(uint32_t frame)
 {
-	set_step_around_anchor(frame, (const struct animation_step *)(current_object->animation + 1));
+	set_step_around_anchor(frame, moving_steps(current_object->animation));
 }
 
 /* the current arm's bit of a pair in flame_machine_flags: arm 0's bit given, arm 1's the next one up */
@@ -98,8 +98,6 @@ void vine_init(void)
    vines_hold_players. Deleted 512 pixels left or right of the screen's origin, letting held players go. */
 void vine_swing(void)
 {
-	bool in_front = false;
-
 	current_object->vine_swing.holding = 1u;
 	if (game->vines_hold_players == 0u && current_object->vine_swing.phase_int >= 159 && current_object->vine_swing.phase_int <= 272)
 		current_object->vine_swing.holding = 0u;
@@ -115,7 +113,7 @@ void vine_swing(void)
 	current_object->z = current_object->floor_z;
 	update_screen_position();
 	/* the segments draw in front of everything while the tip's angle of the frame before points this way */
-	in_front = object_cursor->vine_swing.segment_angle_int >= 0x100 && object_cursor->vine_swing.segment_angle_int < 0x300;
+	const bool in_front = object_cursor->vine_swing.segment_angle_int >= 0x100 && object_cursor->vine_swing.segment_angle_int < 0x300;
 	current_object->vine_swing.segment_angle = 0u;
 	current_object->x = current_object->vine_swing.base_x;
 	object_cursor->vine_swing.segment_angle += object_cursor->vine_swing.curl;
@@ -1083,9 +1081,9 @@ enum
 	CATAPULT_READY_UNUSED,
 };
 
-/* the two catapults' places in object_pair_templates_data */
+/* the two catapults' numbers in object_pair_templates */
 #define CATAPULT_X_TEMPLATE 0u
-#define CATAPULT_Y_TEMPLATE 26u
+#define CATAPULT_Y_TEMPLATE 1u
 
 /* A catapult of stage 4 that throws players along +x: keeps its template's place in catapult.state and
    waits in the rider list for a platform (catapult_wait_for_platform). */
@@ -1159,8 +1157,8 @@ static void catapult_add_parts(const struct object_pair_template *pair)
 	base->hitbox_size_y = pair->base_hitbox_size_y;
 	base->hitbox_offset_x = pair->base_hitbox_offset_x;
 	base->hitbox_offset_y = pair->base_hitbox_offset_y;
-	base->handler = function_of(pair->base_handler);
-	base->animation = data_link(pair->base_animation);
+	base->handler = pair->base_handler;
+	base->animation = pair->base_animation;
 	base->flags = FLAG_BOX;
 	base->kind = CONTACT_SOLID;
 	base->sprite_offset_x = 0;
@@ -1184,18 +1182,18 @@ static void catapult_add_parts(const struct object_pair_template *pair)
 	}
 }
 
-/* Sets the catapult up from object_pair_templates + template_offset (catapult_pair_template): handler,
+/* Sets the catapult up from object_pair_templates[template_number] (catapult_pair_template): handler,
    animation, launch_kind, anchored on its floor; with a catapult_launch_delays[sprite_frame] delay,
    CATAPULT_WAIT_SCROLL, only solid, until launch_position, else CATAPULT_READY as launch_kind. Adds its
    base part (deleting itself when none is free) and, with a delay, a dummy part. */
-void catapult_wait_for_platform_setup(uint32_t template_offset)
+void catapult_wait_for_platform_setup(uint32_t template_number)
 {
 	uint16_t launch_delay = 0;
-	const struct object_pair_template *pair = record_at(object_pair_templates_data, template_offset);
+	const struct object_pair_template *pair = &object_pair_templates[template_number];
 
 	game->catapult_pair_template = pair;
-	current_object->handler = function_of(pair->handler);
-	current_object->animation = data_link(pair->animation);
+	current_object->handler = pair->handler;
+	current_object->animation = pair->animation;
 	current_object->sprite_offset_x = pair->sprite_offset_x;
 	current_object->sprite_offset_y = pair->sprite_offset_y;
 	current_object->catapult.launch_kind = pair->launch_kind;
@@ -1642,7 +1640,7 @@ void boulder_start(void)
 	current_object->hitbox_offset_x = -32;
 	current_object->hitbox_offset_y = -96;
 	current_object->direction = 0x300u;
-	start_animation(boulder_animation_data, 4, 0u);
+	start_animation(boulder_animation, 4, 0u);
 	current_object->handler = boulder_wait;
 	current_object->boulder.wait_timer = 120;
 	current_object->speed = 0x30000;
@@ -1712,7 +1710,7 @@ void door_wall_start(void)
 	current_object->sprite_flags = 0x1000u;
 	current_object->sprite_palette = 0x9110u;
 	current_object->sprite_frame = 0x6EB0u;
-	current_object->door_wall.fragment = door_fragments_data;
+	current_object->door_wall.fragment = door_fragments;
 	current_object->door_wall.pieces_left = 16;
 	current_object->sprite_offset_x = 0;
 	current_object->sprite_offset_y = 0;
@@ -1757,7 +1755,7 @@ void door_wall_wait_to_burst(void)
 		else
 			fragment->rock_debris.speed_y_16 = spread + 4u;
 		record = current_object->door_wall.fragment;
-		fragment->animation = record_at(rock_debris_animations_data, record->animation);
+		fragment->animation = record->animation;
 		current_object->door_wall.fragment = record + 1;
 		fragment->sprite_flags = 0u;
 		fragment->sprite_palette = 0x8240u;
@@ -1818,7 +1816,7 @@ void spawn_door_rollers(void)
 		current_object->door_roller.off_screen = 0u;
 		current_object->animation_speed = 4;
 		current_object->animation_timer = 0;
-		current_object->animation = spiked_roller_animation_data;
+		current_object->animation = spiked_roller_animation;
 		current_object->sprite_frame = spiked_roller_frames[current_object->animation_frame];
 		find_floor();
 		current_object->z = current_object->floor_z;
@@ -1923,7 +1921,7 @@ void door_roller_ride(void)
    fireball_emitter_update. It has no sprite. */
 void fireball_emitter_start(void)
 {
-	const struct fireball_emitter_list *list = record_at(fireball_emitter_lists_data, fireball_emitter_lists[current_object->sprite_frame]);
+	const struct fireball_emitter_list *list = fireball_emitter_lists[current_object->sprite_frame];
 
 	current_object->x_int = list->x;
 	current_object->x_fraction = 0u;
@@ -1931,7 +1929,7 @@ void fireball_emitter_start(void)
 	current_object->y_fraction = 0u;
 	current_object->floor_z_int = list->floor_z;
 	current_object->floor_z_fraction = 0u;
-	current_object->fireball_emitter.shot = (const void *)(list + 1);
+	current_object->fireball_emitter.shot = list->shots;
 	current_object->flags = 0u;
 	find_floor();
 	current_object->handler = fireball_emitter_update;
@@ -1953,7 +1951,7 @@ void fireball_emitter_update(void)
 		uint32_t slope_factor = 0, slope_speed = 0;
 
 		if ((current_object->floor_slope | current_object->floor_type) != 0u)
-			slope_factor = floor_slope_factors[current_object->floor_slope * 2];
+			slope_factor = floor_slopes[current_object->floor_slope].factor;
 		compute_camera_slope_speed(slope_factor);
 		slope_speed = game->camera_slope_speed >> 14;
 		current_object->x += (int32_t)(sine_table[game->camera_slope_direction] * slope_speed) >> 7;
@@ -1982,7 +1980,7 @@ void fireball_emitter_update(void)
 	fireball->speed_y = shot->speed_y * 0x100;
 	fireball->speed_x = 0;
 	fireball->speed_z = shot->speed_z * 0x100;
-	type = record_at(fireball_types_data, shot->type);
+	type = shot->type;
 	fireball->sprite_flags = type->sprite_flags;
 	fireball->sprite_palette = type->sprite_palette;
 	fireball->sprite_scale = type->sprite_scale;
@@ -1992,7 +1990,7 @@ void fireball_emitter_update(void)
 	fireball->sprite_offset_y = type->sprite_offset_y;
 	fireball->hitbox_centre_x = type->hitbox_centre_x;
 	fireball->hitbox_centre_y = type->hitbox_centre_y;
-	fireball->animation = record_at(blank_fireball_animation_data, type->animation);
+	fireball->animation = type->animation;
 	fireball->animation_frame = 0u;
 	fireball->animation_timer = 0;
 	fireball->animation_speed = 4;
@@ -2000,7 +1998,7 @@ void fireball_emitter_update(void)
 	create_child_shadow(current_object->hitbox_size_x == 0u ? 0x30u : 0x180u);
 	current_object = object_cursor;
 	current_object->fireball_emitter.shot = current_object->fireball_emitter.shot + 1;
-	if ((int16_t)current_object->fireball_emitter.shot->type < 0)
+	if (current_object->fireball_emitter.shot->type == NULL)
 	{
 		delete_current_object();
 		return;

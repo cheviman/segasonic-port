@@ -3,7 +3,7 @@
  *    Description: the stage view, the scroll and the camera: the view set-up and the tile sets around it, the scroll modes and the screen edges the players push, the camera's speeds, shake and path along the sections, the fades between stages, the start section of the demos and the unused scroll skip panel
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -96,14 +96,6 @@ static void set_scroll_mode_step(const struct scroll_mode_step *step)
 	game->scroll_mode_script = step + 1;
 }
 
-/* The stage's list in a table that starts with each stage's offset to it, from the table's start. */
-static const void *stage_list(const void *table)
-{
-	const uint16_t *offsets = table;
-
-	return record_at(table, offsets[game->stage]);
-}
-
 /* Turns the blending of every layer and of the sprites on or off. */
 static void set_every_layer_blending(bool blended)
 {
@@ -180,13 +172,13 @@ static void reset_layer_effects(void)
    loaded_tile_sets. */
 static void load_first_tile_sets(void)
 {
-	const uint32_t *tile_sets = stage_list(stage_initial_tile_sets_data);
-	uint32_t loaded = 0, i = 0;
+	const uint32_t *tile_sets = stage_initial_tile_sets[game->stage];
+	uint32_t i = 0;
 
 	for (i = 0; i < 4; i++)
 	{
-		loaded = (game->loaded_tile_sets & ~0xFFu) | (uint8_t)(game->loaded_tile_sets + tile_sets[i]);
-		game->loaded_tile_sets = (loaded << 8) | (loaded >> 24);
+		/* the first in the low byte, the others from the top byte down */
+		game->loaded_tile_sets += (tile_sets[i] & 0xFFu) << (32u - 8u * i) % 32u;
 		load_tile_set(tile_sets[i]);
 	}
 	game->wanted_tile_sets = game->loaded_tile_sets;
@@ -274,25 +266,25 @@ static void start_first_section(void)
 	const int16_t *directions_x = NULL, *directions_y = NULL;
 	const uint8_t *speeds = NULL;
 
-	speeds = stage_list(stage_section_speeds_data);
+	speeds = stage_section_speeds[game->stage];
 	game->scroll_speed = speeds[0];
 	game->section_speed_list = speeds + 1;
-	speeds = stage_list(stage_section_follow_speeds_data);
+	speeds = stage_section_follow_speeds[game->stage];
 	game->follow_base_speed = speeds[0];
 	game->follow_base_speed_list = speeds + 1;
-	ends = stage_list(stage_section_ends_data);
+	ends = stage_section_ends[game->stage];
 	game->section_end_list = ends + 1;
 	/* each list of limits starts with the section's start, which the first section leaves aside */
-	limits_x = stage_list(stage_section_limits_x_data);
+	limits_x = stage_section_limits_x[game->stage];
 	game->section_limit_x = limits_x[1];
 	game->section_limit_x_list = limits_x + 2;
-	limits_y = stage_list(stage_section_limits_y_data);
+	limits_y = stage_section_limits_y[game->stage];
 	game->section_limit_y = limits_y[1];
 	game->section_limit_y_list = limits_y + 2;
-	set_scroll_mode_step(stage_list(stage_scroll_modes_data));
+	set_scroll_mode_step(stage_scroll_modes[game->stage]);
 	game->scroll_ramp_speed = 1u;
-	directions_y = stage_list(stage_section_directions_y_data);
-	directions_x = stage_list(stage_section_directions_x_data);
+	directions_y = stage_section_directions_y[game->stage];
+	directions_x = stage_section_directions_x[game->stage];
 	game->section_direction_x = directions_x[0];
 	game->section_direction_y = directions_y[0];
 	game->section_direction_x_list = directions_x + 1;
@@ -307,7 +299,6 @@ static void reset_shake_and_tools(void)
 	game->camera_shake_length = 0u;
 	game->camera_shake_active = 0u;
 	game->camera_shake_frame = 0u;
-	game->camera_shake_frame_pad = 0u;
 	game->back_edge_frames = 0u;
 	game->nearby_floor_blocks_locked = 0u;
 	game->scroll_skip_open = 0u;
@@ -358,7 +349,7 @@ void update_stage_tile_layers(void)
 		return;
 	clamp_camera_pixels();
 	set_ground_layer_scroll_from_camera();
-	block = stage_list(stage_block_maps_data);
+	block = stage_block_maps[game->stage];
 	block += game->tile_block_row + game->tile_block_column;
 	game->wanted_tile_sets = 0u;
 	for (row = 0; row < 2; row++)
@@ -407,34 +398,20 @@ void reload_changed_tile_set(void)
 	load_tile_set(wanted_tile_set);
 }
 
-/* Loads tile set tile_set of the stage: every layer script of its list in stage_tile_sets (up to a
-   negative entry) through run_layer_script; then tile_sets_in_progress = wanted_tile_sets, which loaded_tile_sets takes
+/* Loads tile set tile_set of the stage: every layer script of its list in stage_tile_sets through run_layer_script; then tile_sets_in_progress = wanted_tile_sets, which loaded_tile_sets takes
    after the fourth slot (tile_set_slot 0 again). */
 void load_tile_set(uint32_t tile_set)
 {
-	const uint32_t *scripts = get_tile_set_list(tile_set);
+	const struct layer_script_list_entry *entry = NULL;
 
-	for (; (int32_t)*scripts >= 0; scripts++)
-		run_layer_script(data_link(*scripts));
+	for (entry = stage_tile_sets[game->stage][tile_set].scripts; entry->script != NULL; entry++)
+		run_layer_script(entry->script);
 	if (game->tile_set_slot >= 4)
 	{
 		game->loaded_tile_sets = game->wanted_tile_sets;
 		game->tile_set_slot = 0u;
 	}
 	game->tile_sets_in_progress = game->wanted_tile_sets;
-}
-
-/* The list of layer scripts of tile set tile_set: from the stage's table, which has offsets from blank_tile_set_lists for
-   stages 0-2, 17 and 18 and links for the others. */
-const uint32_t *get_tile_set_list(uint32_t tile_set)
-{
-	const void *table = data_link(stage_tile_sets[game->stage]);
-	const uint16_t *offsets = table;
-	const uint32_t *lists = table;
-
-	if (game->stage < 3u || game->stage > 16u)
-		return record_at(blank_tile_set_lists_data, offsets[tile_set]);
-	return data_link(lists[tile_set]);
 }
 
 /* place kept within 0 and last, as a signed number. */
@@ -533,7 +510,6 @@ static uint16_t follow_players_speed(void)
 {
 	struct object *players[3] = { NULL, NULL, NULL };
 	const int16_t *quadrant = NULL;
-	bool found = false;
 	int32_t leader_speed = 0;
 	uint32_t i = 0;
 
@@ -549,8 +525,7 @@ static uint16_t follow_players_speed(void)
 			game->players_in_play_bits |= 1u << i;
 	}
 	quadrant = set_screen_push_edges();
-	found = is_direction_in_quadrant(&quadrant);
-	if (!found)
+	if (!is_direction_in_quadrant(&quadrant))
 		return trailing_edge_speed();
 	find_pushing_players(players, quadrant);
 	if (game->players_pushing_edge == 0u || game->player_at_trailing_edge != 0u)
@@ -676,27 +651,27 @@ bool is_player_pushing_edge(struct object *object)
 	return false;
 }
 
+/* Whether object is past the slanted line of the top right edge that crosses column 0 at row offset. */
+static bool past_top_right_line(const struct object *object, int offset)
+{
+	return object->screen_y <= (object->screen_x >> 1) + offset || (int16_t)((object->screen_y - offset) * 2) <= object->screen_x;
+}
+
 /* Whether object is on or above the line screen_y = screen_x / 2 + 48; past the line 10 further in
    also sets player_past_leading_edge, which it clears first. The second test of each line is the same
    line and never passes on the screen. */
 bool is_player_at_top_right_edge(struct object *object)
 {
-	bool at_edge = false;
-	int pass = 0;
+	const bool further_in = past_top_right_line(object, 48 - 10);
 
-	game->player_past_leading_edge = 0u;
-	for (pass = 0; pass < 2; pass++)
-	{
-		const int offset = 48 - 10 * pass;
+	game->player_past_leading_edge = further_in ? 1u : 0u;
+	return further_in || past_top_right_line(object, 48);
+}
 
-		if (object->screen_y <= (object->screen_x >> 1) + offset || (int16_t)((object->screen_y - offset) * 2) <= object->screen_x)
-		{
-			at_edge = true;
-			if (pass == 1)
-				game->player_past_leading_edge = 1u;
-		}
-	}
-	return at_edge;
+/* Whether object is past the slanted line of the bottom right edge that crosses column 0 at row offset. */
+static bool past_bottom_right_line(const struct object *object, int offset)
+{
+	return object->screen_y >= offset - (object->screen_x >> 1) || (int16_t)((offset - object->screen_y) * 2) <= object->screen_x;
 }
 
 /* Whether object is on or below the line screen_y = 240 - screen_x / 2. It clears
@@ -704,44 +679,32 @@ bool is_player_at_top_right_edge(struct object *object)
    the line. */
 bool is_player_at_bottom_right_edge(struct object *object)
 {
-	bool at_edge = false;
-	int pass = 0;
+	const bool further_in = past_bottom_right_line(object, 240 - 10);
 
-	game->player_past_leading_edge = 0u;
-	for (pass = 0; pass < 2; pass++)
-	{
-		const int offset = 240 - 10 * pass;
+	game->player_past_leading_edge = further_in ? 1u : 0u;
+	return further_in || past_bottom_right_line(object, 240);
+}
 
-		if (object->screen_y >= offset - (object->screen_x >> 1) || (int16_t)((offset - object->screen_y) * 2) <= object->screen_x)
-		{
-			at_edge = true;
-			if (pass == 1)
-				game->player_past_leading_edge = 1u;
-		}
-	}
-	return at_edge;
+/* Whether object is past the slanted line of the top left edge that crosses column 0 at row offset. */
+static bool past_top_left_line(const struct object *object, int offset)
+{
+	return object->screen_y <= offset - (object->screen_x >> 1) || object->screen_x <= (int16_t)((offset - object->screen_y) * 2);
 }
 
 /* Whether object is on or above the line screen_y = 192 - screen_x / 2; past the line 10 further in
    also sets player_past_leading_edge, which it clears first. */
 bool is_player_at_top_left_edge(struct object *object)
 {
-	bool at_edge = false;
-	int pass = 0;
+	const bool further_in = past_top_left_line(object, 192 - 10);
 
-	game->player_past_leading_edge = 0u;
-	for (pass = 0; pass < 2; pass++)
-	{
-		const int offset = 192 - 10 * pass;
+	game->player_past_leading_edge = further_in ? 1u : 0u;
+	return further_in || past_top_left_line(object, 192);
+}
 
-		if (object->screen_y <= offset - (object->screen_x >> 1) || object->screen_x <= (int16_t)((offset - object->screen_y) * 2))
-		{
-			at_edge = true;
-			if (pass == 1)
-				game->player_past_leading_edge = 1u;
-		}
-	}
-	return at_edge;
+/* Whether object is past the slanted line of the bottom left edge that crosses column 0 at row offset. */
+static bool past_bottom_left_line(const struct object *object, int offset)
+{
+	return object->screen_y >= (object->screen_x >> 1) + offset || object->screen_x <= (int16_t)((object->screen_y - offset) * 2);
 }
 
 /* Whether object is on or below the line screen_y = screen_x / 2 + 96. It clears
@@ -749,22 +712,10 @@ bool is_player_at_top_left_edge(struct object *object)
    the line. */
 bool is_player_at_bottom_left_edge(struct object *object)
 {
-	bool at_edge = false;
-	int pass = 0;
+	const bool further_in = past_bottom_left_line(object, 96 - 10);
 
-	game->player_past_leading_edge = 0u;
-	for (pass = 0; pass < 2; pass++)
-	{
-		const int offset = 96 - 10 * pass;
-
-		if (object->screen_y >= (object->screen_x >> 1) + offset || object->screen_x <= (int16_t)((object->screen_y - offset) * 2))
-		{
-			at_edge = true;
-			if (pass == 1)
-				game->player_past_leading_edge = 1u;
-		}
-	}
-	return at_edge;
+	game->player_past_leading_edge = further_in ? 1u : 0u;
+	return further_in || past_bottom_left_line(object, 96);
 }
 
 /* Whether object's screen_x is at or right of push_edge_right; 10 past it also sets
@@ -1036,7 +987,7 @@ void update_background_scroll(void)
 	update_middle_layer_scroll();
 	update_far_layer_scroll();
 	update_front_layer_scroll();
-	range = stage_list(stage_fast_scroll_ranges_data);
+	range = stage_fast_scroll_ranges[game->stage];
 	section_start = game->section_end_list[-1];
 	while (*range != 0xFFFFu && *range <= section_start)
 		range++;
@@ -1142,8 +1093,7 @@ static void start_stage_03_last_climb(void)
 
 /* The scroll is over; only stage 3 goes on, by stage_03_end_step: the camera climbs straight up, sped up
    to run at 37 for 120 frames, then on a last screen it speeds up again, slows to a stop and the players
-   are sent off while the end pillar spawns. speed's high half is the caller's, which the changes of its
-   low half keep. */
+   are sent off while the end pillar spawns. */
 void update_scroll_at_end(uint32_t speed)
 {
 	game->scroll_ended = -1;
@@ -1162,7 +1112,7 @@ void update_scroll_at_end(uint32_t speed)
 		speed = scroll_speeding_up(speed);
 		if (game->scroll_mode == SCROLL_AT_SPEED)
 		{
-			speed = (speed & 0xFFFF0000u) | 37u;
+			speed = 37u;
 			game->scroll_speed = 37u;
 			game->stage_03_end_step++;
 		}
@@ -1170,7 +1120,7 @@ void update_scroll_at_end(uint32_t speed)
 		break;
 	case STAGE_03_END_CLIMBING:
 		game->stage_03_end_frames++;
-		speed = (speed & 0xFFFF0000u) | game->scroll_speed;
+		speed = game->scroll_speed;
 		game->stage_03_end_timer--;
 		if (game->stage_03_end_timer <= 0)
 			start_stage_03_last_climb();
@@ -1285,14 +1235,14 @@ void run_stage_05_switch(void)
 	case SWITCH_BUILD:
 		video_planes_show(VIDEO_OUTSIDE_PLANE_0 | VIDEO_OUTSIDE_PLANE_1);
 		video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_TEXT | VIDEO_PLANE_BITMAP);
-		run_layer_script(stage_00_coast_script_data);
-		run_layer_script(stage_00_horizon_script_data);
-		run_layer_script(blue_sky_script_data);
-		run_layer_script(aerial_city_script_data);
-		run_layer_script(stage_00_tower_top_page_1_script_data);
-		run_layer_script(stage_00_tower_top_page_3_script_data);
-		run_layer_script(stage_00_tower_top_page_0_script_data);
-		run_layer_script(stage_00_tower_top_page_2_script_data);
+		run_layer_script(stage_00_coast_script);
+		run_layer_script(stage_00_horizon_script);
+		run_layer_script(blue_sky_script);
+		run_layer_script(aerial_city_script);
+		run_layer_script(stage_00_tower_top_page_1_script);
+		run_layer_script(stage_00_tower_top_page_3_script);
+		run_layer_script(stage_00_tower_top_page_0_script);
+		run_layer_script(stage_00_tower_top_page_2_script);
 		game->far_layer_pages[0] = 0x707u;
 		game->far_layer_pages[1] = 0x707u;
 		game->camera_x = 0xF800000;
@@ -1467,8 +1417,8 @@ static void reveal_stage_00_exit_tower(void)
 		game->scroll_speed = 53u;
 		if (is_stage_00_exit_at_line(32))
 		{
-			run_layer_script(stage_00_exit_tower_wall_script_data);
-			run_layer_script(clear_tile_page_03_script_data);
+			run_layer_script(stage_00_exit_tower_wall_script);
+			run_layer_script(clear_tile_page_03_script);
 			game->stage_00_exit_step++;
 		}
 	}
@@ -1476,8 +1426,8 @@ static void reveal_stage_00_exit_tower(void)
 	{
 		game->ground_layer_pages[0] = 0x202u;
 		game->ground_layer_pages[1] = 0x202u;
-		run_layer_script(stage_00_exit_beam_script_data);
-		run_layer_script(stage_00_exit_beam_end_script_data);
+		run_layer_script(stage_00_exit_beam_script);
+		run_layer_script(stage_00_exit_beam_end_script);
 		game->mixer_text_blend &= ~MIXER_LAYER_BLENDED;
 		game->mixer_ground_layer_blend |= MIXER_LAYER_BLENDED;
 		game->mixer_middle_layer_blend |= MIXER_LAYER_BLENDED;
@@ -1539,9 +1489,9 @@ static void start_stage_00_exit_zoom(void)
 	video_plane_zoom_y(0u, 0x100u);
 	video_plane_zoom_x(1u, 0x100u);
 	video_plane_zoom_y(1u, 0x100u);
-	run_layer_script(stage_00_exit_zoom_page_0_script_data);
-	run_layer_script(stage_00_exit_zoom_page_1_script_data);
-	run_layer_script(stage_00_exit_zoom_page_2_script_data);
+	run_layer_script(stage_00_exit_zoom_page_0_script);
+	run_layer_script(stage_00_exit_zoom_page_1_script);
+	run_layer_script(stage_00_exit_zoom_page_2_script);
 	video_backdrop_colour(0x1356u);
 	game->ground_layer_pages[0] = 0x200u;
 	game->ground_layer_pages[1] = 0x202u;
@@ -1673,7 +1623,7 @@ void update_camera_with_shake(void)
 		game->camera_shake_phase++;
 	game->camera_shake_base_y = (uint32_t)game->camera_y_pixels << 16;
 	game->camera_shake_frame++;
-	wave = record_at(sine_table_data, game->camera_shake_wave + game->camera_shake_step);
+	wave = &sine_table[(game->camera_shake_wave + game->camera_shake_step) / 2u];
 	game->camera_shake_step += 10;
 	shaken_y = *wave * 32 + game->camera_shake_base_y;
 	if ((game->camera_shake_frame & 1u) != 0u)
@@ -1684,7 +1634,6 @@ void update_camera_with_shake(void)
 	{
 		game->camera_shake_active = 0u;
 		game->camera_shake_frame = 0u;
-		game->camera_shake_frame_pad = 0u;
 		game->camera_shake_step = 0u;
 		game->camera_shake_phase = 0u;
 	}
@@ -1874,7 +1823,7 @@ void run_scroll_skip_mode(void)
 		game->scroll_skip_exit_armed = 0u;
 		game->scroll_skip_call_armed = 0u;
 		game->scroll_skip_open = 1u;
-		draw_text_list(scroll_skip_panel_text_data);
+		draw_text_list(scroll_skip_panel_text);
 	}
 	scroll_skip_draw_values();
 	scroll_skip_next_point();
@@ -1936,7 +1885,7 @@ void scroll_skip_check_exit(void)
 	else if (game->scroll_skip_exit_armed != 0u)
 	{
 		game->scroll_skip_open = 0u;
-		draw_text_list(scroll_skip_blank_text_data);
+		draw_text_list(scroll_skip_blank_text);
 		game->scroll_skip_exit_armed = 0u;
 	}
 }
@@ -1968,32 +1917,31 @@ void move_camera_to_start_section(void)
 	const uint16_t *ends = NULL;
 	const uint8_t *speeds = NULL;
 
-	limits_x = (const int16_t *)stage_list(stage_section_limits_x_data) + section;
-	limits_y = (const int16_t *)stage_list(stage_section_limits_y_data) + section;
+	limits_x = stage_section_limits_x[game->stage] + section;
+	limits_y = stage_section_limits_y[game->stage] + section;
 	game->camera_x = place_from_origin(limits_x[0], game->camera_origin_x);
 	game->camera_y = place_from_origin(limits_y[0], game->camera_origin_y);
 	game->section_limit_x = limits_x[1];
 	game->section_limit_y = limits_y[1];
 	game->section_limit_x_list = limits_x + 2;
 	game->section_limit_y_list = limits_y + 2;
-	directions_x = (const int16_t *)stage_list(stage_section_directions_x_data) + section;
-	directions_y = (const int16_t *)stage_list(stage_section_directions_y_data) + section;
+	directions_x = stage_section_directions_x[game->stage] + section;
+	directions_y = stage_section_directions_y[game->stage] + section;
 	game->section_direction_x = directions_x[0];
 	game->section_direction_y = directions_y[0];
 	game->section_direction_x_list = directions_x + 1;
 	game->section_direction_y_list = directions_y + 1;
-	ends = (const uint16_t *)stage_list(stage_section_ends_data) + section;
+	ends = stage_section_ends[game->stage] + section;
 	game->scroll_position = ends[0];
 	game->section_end_list = ends + 1;
-	speeds = (const uint8_t *)stage_list(stage_section_speeds_data) + section;
+	speeds = stage_section_speeds[game->stage] + section;
 	game->scroll_speed = speeds[0];
 	game->section_speed_list = speeds + 1;
-	speeds = (const uint8_t *)stage_list(stage_section_follow_speeds_data) + section;
+	speeds = stage_section_follow_speeds[game->stage] + section;
 	game->follow_base_speed = speeds[0];
 	game->follow_base_speed_list = speeds + 1;
-	set_scroll_mode_step((const struct scroll_mode_step *)stage_list(stage_scroll_modes_data) + section);
+	set_scroll_mode_step(stage_scroll_modes[game->stage] + section);
 	game->scroll_ramp_speed = 1u;
-	game->scroll_ramp_speed_pad = 0u;
 	update_camera_view();
 }
 
@@ -2002,8 +1950,7 @@ void move_camera_to_start_section(void)
    (34,19) or (34,17); after the third, stage_start_section in hex at (24,15) (attribute 0x600). */
 void scroll_skip_draw_values(void)
 {
-	const uint16_t *offsets = data_link(scroll_skip_value_lists[game->scroll_skip_value_index]);
-	const uint16_t *values = stage_list(offsets);
+	const uint16_t *values = scroll_skip_value_lists[game->scroll_skip_value_index][game->stage].values;
 	video_text_place text_position = {0};
 
 	switch (game->scroll_skip_value_index)
@@ -2035,7 +1982,6 @@ void clear_bitmap_lower_half(void)
 	video_pages_fill(0x38u, 0x38u, 0u);
 	video_planes_show(VIDEO_PLANE_BITMAP);
 	game->bitmap_8bpp = 1u;
-	game->bitmap_8bpp_pad = 0u;
 	game->bitmap_window_left = 0;
 	game->bitmap_window_top = 0;
 	game->bitmap_window_right = 319;

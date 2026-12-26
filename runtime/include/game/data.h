@@ -3,7 +3,7 @@
  *    Description: the game's data, loaded from its assets pack
  *    Version:     0.2.0
  *    Created:     13-10-2026
- *    Modified:    25-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -28,12 +28,6 @@ extern "C" {
                                             sampled sounds */
 #define GAME_SYNTH_SIZE     0x80000      /* the synthesizer's patches as samples (tools/fm_samples.py's bank) */
 
-/* the program's data: its pieces one after another, as the pack has them. A link of the data to a place of it is that
-   place + GAME_DATA_LINK, a number nothing else in the data is */
-#define GAME_DATA_LINK      0x10000000u
-extern uint8_t *game_program;
-extern uint32_t game_program_size;
-
 /* The other regions: 23 MB taken from the heap the first time they are filled (game_data_regions), not in the
    executable's image, where a section that large and empty on disk looks to some antivirus heuristics like
    a packed program's (VirusTotal's MaxSecure, "susgen", on v1.3.1's executables). NULL until then */
@@ -45,6 +39,9 @@ extern uint8_t *game_synth;
 /* Those regions taken, once (zeroed); false when there is not the memory for them */
 int game_data_regions(void);
 
+/* The piece of the sound's data of that name; without it, the start of them all */
+const uint8_t *game_sound_named(const char *name);
+
 typedef enum
 {
 	GAME_DATA_LOADED,
@@ -54,26 +51,15 @@ typedef enum
 
 game_data_result game_data_load(const char *path);
 
+/* The end at a pack whose pieces are not what the game's tables say: a damaged one that reads whole */
+void game_data_refuse(void);
+
 /* The pack from a file already open at its start (Android's: in the APK, with no path of its own); the
    caller closes it */
 game_data_result game_data_read(FILE *input);
 
-/* a table of the program's data by its name (symbols.txt's), NULL when the pack has none; what the places that link to
-   others hold, and what function each that holds one names: the loader's (tables.c) */
-typedef struct
-{
-	uint32_t place;
-	const char *name;
-} game_data_name;
-
-typedef struct
-{
-	uint32_t place, target;
-} game_data_link;
-
-const void *game_data_named(const char *name);
-const game_data_link *game_data_links(uint32_t *count);
-const game_data_name *game_data_functions(uint32_t *count);
+/* The data the game's play reads as the last pack had it, in a number: the program's tables and the sound's */
+uint64_t game_data_hash(void);
 
 /* The first 256 KB of the sound's data again up to the first bank of samples, where some of its links lead */
 void game_data_mirror(void);

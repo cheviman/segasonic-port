@@ -3,7 +3,7 @@
  *    Description: the sound layer: what the sound program plays, with no chip in it
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -53,11 +53,7 @@ void sampled_note_off(uint8_t voice);
    number of a voice whose sample reached its end, which the program then frees */
 int sampled_stream(void);
 
-/* The synthesizer's notes: 12 voices, numbered 8-19 after the eight sampled ones. synth_modulation_by_code alone names
-   its voice by the byte the original has for it (80 81 82, 84 85 86, 88 89 8A, 8C 8D 8E): the program's walk over
-   CC 1 reads that byte, and by chance any other, where it walks the voices wrong, so a layer turns it into its voice
-   and drops one of no voice ((code & 3) == 3).
-   'patch' is a number of the program's table of patches (the four operators' settings, how they connect, and the four
+/* The synthesizer's notes: 12 voices, numbered 8-19 after the eight sampled ones.    'patch' is a number of the program's table of patches (the four operators' settings, how they connect, and the four
    operators' levels, each either fixed or one the attenuation is added to). 'pitch' is a frequency: (the low 11 bits)
    * 2^(the octave, in the 3 above them) * 8053975 / 144 / 2^21 Hz. 'attenuation' (0-7F, 0 the loudest) is in steps of
    0.75 dB. 'sides_and_depth': bit 7 the left, bit 6 the right, bits 4-5 how deep the tremolo and bits 0-2 how deep the
@@ -66,7 +62,7 @@ int sampled_stream(void);
 void synth_note_on(uint8_t voice, uint16_t pitch, uint8_t patch, uint8_t attenuation, uint8_t sides_and_depth);
 void synth_retune(uint8_t voice, uint16_t pitch);
 void synth_level(uint8_t voice, uint8_t patch, uint8_t attenuation);
-void synth_modulation_by_code(uint8_t code, uint8_t sides_and_depth);
+void synth_modulation(uint8_t voice, uint8_t sides_and_depth);
 void synth_note_off(uint8_t voice);
 void synth_pedal_off(uint8_t voice);    /* the note off of a voice the sustain pedal held: the same to the ear */
 

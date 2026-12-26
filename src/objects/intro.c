@@ -3,7 +3,7 @@
  *    Description: the scenes that start a game: stage 6's opening (the rushing ground, the giant machine head) and stage 7's how to play (the panel, the hands on the button and the trackball, the metal wall that rises and breaks)
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -144,7 +144,7 @@ void metal_wall_broken(void)
 }
 
 /* Draws the metal wall: its sprite by frame_index (metal_wall_sprites) just behind its floor point (under
-   everything once broken); the left half, shadow and floor cracks from metal_wall_part_tables (mirrored
+   everything once broken); the left half, shadow and floor cracks from metal_wall_parts (mirrored
    offsets when flipped); and while dust_timer counts down, every other frame, four dust puffs, two at its
    base and two above them. */
 void metal_wall_draw(void)
@@ -156,16 +156,15 @@ void metal_wall_draw(void)
 		queue_sprite_at_depth((uint16_t)(current_object->screen_y - 20u));
 
 	/* the floor cracks, the shadow and the left half, each the child of the one before */
-	const uint32_t flip_offset = object_cursor->flipped << 4;
+	const uint32_t first_offset = object_cursor->flipped * 8u;
 	for (int part = 2; part >= 0; part--)
 	{
 		current_object = current_object->child;
 		const int32_t frame_index = object_cursor->metal_wall.frame_index;
-		const struct metal_wall_part_offset *offset = record_at(data_link(metal_wall_part_tables[part + 3]), (uint8_t)(frame_index * 2u) + flip_offset);
+		const struct metal_wall_part_offset *offset = &metal_wall_parts->offsets[part][first_offset + (frame_index & 0x7F)];
 		current_object->screen_x = object_cursor->screen_x + offset->dx;
 		current_object->screen_y = object_cursor->screen_y + offset->dy;
-		const uint16_t *sprites = data_link(metal_wall_part_tables[part]);
-		current_object->sprite_frame = sprites[(uint8_t)frame_index];
+		current_object->sprite_frame = metal_wall_parts->sprites[part][(uint8_t)frame_index];
 		if (part == 1)
 			queue_sprite_in_bucket(254);
 		else if (part == 0)
@@ -208,10 +207,10 @@ void how_to_play_button_hand_start(void)
 	current_object->sprite_offset_y = 0;
 	current_object->flags = 0u;
 	current_object->handler = how_to_play_button_hand_update;
-	current_object->part_list = how_to_play_button_hand_parts_data;
-	current_object->animation = how_to_play_button_hand_animation_data;
+	current_object->part_list = how_to_play_button_hand_parts;
+	current_object->part_animation = how_to_play_button_hand_animation;
 	current_object->animation_frame = 0u;
-	current_object->how_to_play_button_hand.next_press = how_to_play_button_presses_data;
+	current_object->how_to_play_button_hand.next_press = how_to_play_button_presses;
 	current_object->screen_x = 66;
 	current_object->screen_y = 181;
 }
@@ -262,7 +261,7 @@ void how_to_play_trackball_hand_start(void)
 	current_object->screen_x = 251;
 	current_object->screen_y = 179;
 	current_object->how_to_play_trackball_hand.rest_x = current_object->screen_x;
-	current_object->animation = how_to_play_trackball_animation_data;
+	current_object->animation = how_to_play_trackball_animation;
 	current_object->animation_frame = 0u;
 	current_object->animation_speed = 4;
 	current_object->animation_timer = 0;
@@ -396,7 +395,7 @@ void opening_ground_start(void)
 	current_object->x = 0xA00000;
 	current_object->y = 0xB80000;
 	current_object->animation_frame = 0u;
-	current_object->animation = opening_ground_animation_data;
+	current_object->animation = opening_ground_animation;
 	current_object->animation_timer = 0;
 	current_object->animation_speed = 1;
 }
@@ -452,7 +451,7 @@ static void opening_machine_set_up_head(void)
 	current_object->x = 0xA00000;
 	current_object->y = 0xF80000;
 	current_object->animation_frame = 0u;
-	current_object->animation = opening_machine_leap_animation_data;
+	current_object->part_animation = opening_machine_leap_animation;
 	current_object->animation_timer = 0;
 	current_object->animation_speed = 2;
 	game->opening_machine_object = current_object;
@@ -500,7 +499,7 @@ static void opening_machine_set_up_fly_away(void)
 	current_object->flags = 0u;
 	current_object->y = -0x600000;
 	current_object->animation_frame = 0u;
-	current_object->animation = opening_machine_fly_away_animation_data;
+	current_object->part_animation = opening_machine_fly_away_animation;
 	current_object->animation_timer = 0;
 	current_object->animation_speed = 2;
 	current_object->child = NULL;
@@ -575,7 +574,7 @@ void opening_machine_leap_in(void)
 			game->stage_06_shake = 0x800u;
 			game->stage_06_shake_sign = 0;
 			current_object->animation_frame = 0u;
-			current_object->animation = opening_machine_landed_animation_data;
+			current_object->part_animation = opening_machine_landed_animation;
 			current_object->animation_timer = 0;
 			current_object->animation_speed = 2;
 			play_sound(SOUND_BLAST);

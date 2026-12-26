@@ -3,7 +3,7 @@
  *    Description: choosing a character: the PLAYER SELECT chooser at a new game and the chooser of a player joining
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -546,7 +546,7 @@ void CONSOLE_ORIGINAL(join_character_chooser_update)(void)
 		join_character_chooser_take_character();
 		return;
 	}
-	text = record_at(countdown_second_texts_data, current_object->join_character_chooser.countdown / 60 * 3);
+	text = countdown_second_texts[current_object->join_character_chooser.countdown / 60];
 	queue_string_at(current_object->screen_x - 37, current_object->screen_y - 19, 0x8AD0, 0x140, text);
 	queue_string_at(current_object->screen_x + 9, current_object->screen_y - 19, 0x8AD0, 0x140, text);
 	if (game->joining_closed != 0)

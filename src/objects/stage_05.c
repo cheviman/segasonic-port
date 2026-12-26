@@ -3,7 +3,7 @@
  *    Description: stage 5's objects: the exit door, the floor patch, the bubbles, the spiked press, the cage
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -100,7 +100,7 @@ void bubble_start(void)
 	current_object->flags = 0u;
 	current_object->handler = bubble_update;
 	current_object->animation_frame = 0u;
-	current_object->animation = bubble_animation_data;
+	current_object->animation = bubble_animation;
 	current_object->animation_timer = 0;
 	current_object->animation_speed = 4;
 	project_object();
@@ -305,7 +305,7 @@ void cage_start(void)
 		bar->hitbox_offset_x = -16;
 		bar->hitbox_offset_y = -12;
 		bar->hitbox_height = 224u;
-		bar->animation = cage_bar_animation_data;
+		bar->animation = cage_bar_animation;
 		bar->animation_frame = 0u;
 		bar->animation_timer = -1;
 		bar->health = 5;
@@ -327,6 +327,9 @@ void cage_bar_start(void)
 	current_object->handler = cage_bar_update;
 	cage_bar_update();
 }
+
+/* The broken bar's step of cage_bar_animation */
+#define CAGE_BAR_BROKEN 2u
 
 /* A broken bar's animation_frame is 0xFF. */
 static bool cage_bar_is_broken(const struct object *bar)
@@ -363,7 +366,7 @@ void cage_bar_update(void)
 	{
 		if (current_object->animation_timer-- < 1)
 		{
-			current_object->sprite_frame = ((const struct cage_bar_animation *)(const void *)current_object->animation)->broken_frame;
+			current_object->sprite_frame = current_object->animation->frames[CAGE_BAR_BROKEN];
 			current_object->projected_x++;
 		}
 	}

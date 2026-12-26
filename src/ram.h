@@ -3,7 +3,7 @@
  *    Description: the game's variables, data tables and structures
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -13,796 +13,411 @@
 
 
 /* the tables of the game's data (table.c) */
-extern const void *attract_sequence_data;
-#define attract_sequence ((const uint8_t *)attract_sequence_data)
-extern const void *mixer_defaults_data;
-#define mixer_defaults (*(const uint16_t *)mixer_defaults_data)
-extern const void *mixer_default_ground_layer_data;
-#define mixer_default_ground_layer (*(const uint16_t *)mixer_default_ground_layer_data)
-extern const void *mixer_default_far_layer_data;
-#define mixer_default_far_layer (*(const uint16_t *)mixer_default_far_layer_data)
-extern const void *stage_events_data;
-#define stage_events ((const uint16_t *)stage_events_data)
-extern const void *stage_link_points_data;
-#define stage_link_points ((const uint16_t *)stage_link_points_data)
-extern const void *stage_order_data;
-#define stage_order (*(const uint16_t *)stage_order_data)
-extern const void *stage_select_cleared_values_data;
-#define stage_select_cleared_values ((const uint16_t *)stage_select_cleared_values_data)
-extern const void *stage_start_sounds_data;
-#define stage_start_sounds ((const uint8_t *)stage_start_sounds_data)
-extern const void *stage_layer_blending_data;
-#define stage_layer_blending ((const uint16_t *)stage_layer_blending_data)
-extern const void *stage_name_banners_data;
-#define stage_name_banners ((const uint16_t *)stage_name_banners_data)
-extern const void *cleared_banner_x_data;
-#define cleared_banner_x (*(const uint16_t *)cleared_banner_x_data)
-extern const void *cleared_banner_y_data;
-#define cleared_banner_y (*(const uint16_t *)cleared_banner_y_data)
-extern const void *slow_floor_run_steps_data;
-#define slow_floor_run_steps ((const uint8_t *)slow_floor_run_steps_data)
-extern const void *hud_name_positions_3p_data;
-#define hud_name_positions_3p ((const uint16_t *)hud_name_positions_3p_data)
-extern const void *hud_name_positions_2p_data;
-#define hud_name_positions_2p ((const uint16_t *)hud_name_positions_2p_data)
-extern const void *sink_depth_limits_data;
-#define sink_depth_limits ((const int16_t *)sink_depth_limits_data)
-extern const void *spike_panel_frame_sequence_data;
-#define spike_panel_frame_sequence ((const uint8_t *)spike_panel_frame_sequence_data)
-extern const void *spike_panel_step_durations_data;
-#define spike_panel_step_durations ((const uint16_t *)spike_panel_step_durations_data)
-extern const void *spike_panel_head_sprites_data;
-#define spike_panel_head_sprites ((const uint16_t *)spike_panel_head_sprites_data)
-extern const void *spike_panel_part_1_sprite_flags_data;
-#define spike_panel_part_1_sprite_flags ((const uint16_t *)spike_panel_part_1_sprite_flags_data)
-extern const void *spike_panel_part_1_sprites_data;
-#define spike_panel_part_1_sprites ((const uint16_t *)spike_panel_part_1_sprites_data)
-extern const void *spike_panel_part_2_sprites_data;
-#define spike_panel_part_2_sprites ((const uint16_t *)spike_panel_part_2_sprites_data)
-extern const void *electric_pole_rise_frames_data;
-#define electric_pole_rise_frames ((const uint8_t *)electric_pole_rise_frames_data)
-extern const void *electric_pole_sprites_data;
-#define electric_pole_sprites ((const uint16_t *)electric_pole_sprites_data)
-extern const void *electric_pole_front_spark_sprites_data;
-#define electric_pole_front_spark_sprites ((const uint16_t *)electric_pole_front_spark_sprites_data)
-extern const void *electric_pole_side_spark_sprites_data;
-#define electric_pole_side_spark_sprites ((const uint16_t *)electric_pole_side_spark_sprites_data)
-extern const void *electric_pole_side_spark_offsets_x_data;
-#define electric_pole_side_spark_offsets_x ((const int16_t *)electric_pole_side_spark_offsets_x_data)
-extern const void *metal_wall_part_tables_data;
-#define metal_wall_part_tables ((const uint32_t *)metal_wall_part_tables_data)
-extern const void *metal_wall_sprites_data;
-#define metal_wall_sprites ((const uint16_t *)metal_wall_sprites_data)
-extern const void *metal_wall_dust_sprites_data;
-#define metal_wall_dust_sprites ((const uint16_t *)metal_wall_dust_sprites_data)
-extern const void *metal_wall_damage_frames_data;
-#define metal_wall_damage_frames ((const uint8_t *)metal_wall_damage_frames_data)
-extern const void *flame_machine_capsule_sprites_data;
-#define flame_machine_capsule_sprites ((const uint16_t *)flame_machine_capsule_sprites_data)
-extern const void *flame_machine_hit_palettes_data;
-#define flame_machine_hit_palettes ((const uint16_t *)flame_machine_hit_palettes_data)
-extern const void *flame_machine_rod_sprites_data;
-#define flame_machine_rod_sprites ((const uint16_t *)flame_machine_rod_sprites_data)
-extern const void *flame_machine_back_wall_frames_data;
-#define flame_machine_back_wall_frames ((const uint8_t *)flame_machine_back_wall_frames_data)
-extern const void *flame_machine_arm_sprites_data;
-#define flame_machine_arm_sprites ((const uint16_t *)flame_machine_arm_sprites_data)
-extern const void *flame_machine_arm_part_sprites_data;
-#define flame_machine_arm_part_sprites ((const uint16_t *)flame_machine_arm_part_sprites_data)
-extern const void *flame_machine_arm_frames_data;
-#define flame_machine_arm_frames ((const uint8_t *)flame_machine_arm_frames_data)
-extern const void *flame_machine_cannon_hit_palettes_data;
-#define flame_machine_cannon_hit_palettes ((const uint16_t *)flame_machine_cannon_hit_palettes_data)
-extern const void *flame_machine_flame_frames_data;
-#define flame_machine_flame_frames ((const uint8_t *)flame_machine_flame_frames_data)
-extern const void *flame_machine_flame_sprites_data;
-#define flame_machine_flame_sprites ((const uint16_t *)flame_machine_flame_sprites_data)
-extern const void *flame_machine_flame_shadow_sprites_data;
-#define flame_machine_flame_shadow_sprites ((const uint16_t *)flame_machine_flame_shadow_sprites_data)
-extern const void *flame_machine_flame_directions_data;
-#define flame_machine_flame_directions ((const uint16_t *)flame_machine_flame_directions_data)
-extern const void *spiked_disc_sprites_data;
-#define spiked_disc_sprites ((const uint16_t *)spiked_disc_sprites_data)
-extern const void *treadmill_belt_sprites_data;
-#define treadmill_belt_sprites ((const uint16_t *)treadmill_belt_sprites_data)
-extern const void *treadmill_lift_forces_data;
-#define treadmill_lift_forces ((const uint32_t *)treadmill_lift_forces_data)
-extern const void *treadmill_roller_sprites_data;
-#define treadmill_roller_sprites ((const uint16_t *)treadmill_roller_sprites_data)
-extern const void *treadmill_roller_part_sprites_data;
-#define treadmill_roller_part_sprites ((const uint16_t *)treadmill_roller_part_sprites_data)
-extern const void *flame_jet_nozzle_sprites_data;
-#define flame_jet_nozzle_sprites ((const uint16_t *)flame_jet_nozzle_sprites_data)
-extern const void *flame_jet_flame_sprites_data;
-#define flame_jet_flame_sprites ((const uint16_t *)flame_jet_flame_sprites_data)
-extern const void *push_crate_break_sprites_data;
-#define push_crate_break_sprites ((const uint16_t *)push_crate_break_sprites_data)
-extern const void *push_crate_push_angles_data;
-#define push_crate_push_angles ((const uint32_t *)push_crate_push_angles_data)
-extern const void *ice_launcher_sprites_data;
-#define ice_launcher_sprites ((const uint16_t *)ice_launcher_sprites_data)
-extern const void *ice_launcher_frame_durations_data;
-#define ice_launcher_frame_durations ((const uint16_t *)ice_launcher_frame_durations_data)
-extern const void *ice_cube_speeds_data;
-#define ice_cube_speeds ((const uint16_t *)ice_cube_speeds_data)
-extern const void *ice_launcher_frames_data;
-#define ice_launcher_frames ((const uint8_t *)ice_launcher_frames_data)
-extern const void *wall_pad_frames_data;
-#define wall_pad_frames ((const uint8_t *)wall_pad_frames_data)
-extern const void *wall_pad_sprites_data;
-#define wall_pad_sprites ((const uint16_t *)wall_pad_sprites_data)
-extern const void *wall_pad_frame_durations_data;
-#define wall_pad_frame_durations ((const uint16_t *)wall_pad_frame_durations_data)
-extern const void *whirlwind_sprites_data;
-#define whirlwind_sprites ((const uint16_t *)whirlwind_sprites_data)
-extern const void *whirlwind_vanish_sprites_data;
-#define whirlwind_vanish_sprites ((const uint16_t *)whirlwind_vanish_sprites_data)
-extern const void *centipede_head_frames_data;
-#define centipede_head_frames ((const uint16_t *)centipede_head_frames_data)
-extern const void *sand_puff_frames_data;
-#define sand_puff_frames ((const uint16_t *)sand_puff_frames_data)
-extern const void *centipede_tail_frames_data;
-#define centipede_tail_frames ((const uint16_t *)centipede_tail_frames_data)
-extern const void *crawler_head_frames_data;
-#define crawler_head_frames ((const uint16_t *)crawler_head_frames_data)
-extern const void *crawler_tail_frames_data;
-#define crawler_tail_frames ((const uint16_t *)crawler_tail_frames_data)
-extern const void *crawler_segment_frames_data;
-#define crawler_segment_frames ((const uint16_t *)crawler_segment_frames_data)
-extern const void *eggman_booth_frames_data;
-#define eggman_booth_frames ((const uint16_t *)eggman_booth_frames_data)
-extern const void *eggman_booth_frame_durations_data;
-#define eggman_booth_frame_durations ((const uint8_t *)eggman_booth_frame_durations_data)
-extern const void *eggman_booth_steps_data;
-#define eggman_booth_steps ((const uint8_t *)eggman_booth_steps_data)
-extern const void *wall_piece_frames_data;
-#define wall_piece_frames ((const uint16_t *)wall_piece_frames_data)
-extern const void *shaking_block_frames_data;
-#define shaking_block_frames ((const uint16_t *)shaking_block_frames_data)
-extern const void *sand_rock_crumble_frames_data;
-#define sand_rock_crumble_frames ((const uint16_t *)sand_rock_crumble_frames_data)
-extern const void *snow_mound_burst_frames_data;
-#define snow_mound_burst_frames ((const uint16_t *)snow_mound_burst_frames_data)
-extern const void *rock_wall_break_frames_data;
-#define rock_wall_break_frames ((const uint16_t *)rock_wall_break_frames_data)
-extern const void *rock_wall_sparkle_frames_data;
-#define rock_wall_sparkle_frames ((const uint16_t *)rock_wall_sparkle_frames_data)
-extern const void *rock_wall_glint_steps_data;
-#define rock_wall_glint_steps ((const uint8_t *)rock_wall_glint_steps_data)
-extern const void *rock_wall_glint_frames_data;
-#define rock_wall_glint_frames ((const uint16_t *)rock_wall_glint_frames_data)
-extern const void *eggman_teleport_steps_data;
-#define eggman_teleport_steps ((const uint8_t *)eggman_teleport_steps_data)
-extern const void *eggman_teleport_frames_data;
-#define eggman_teleport_frames ((const uint16_t *)eggman_teleport_frames_data)
-extern const void *eggman_teleport_durations_data;
-#define eggman_teleport_durations ((const uint16_t *)eggman_teleport_durations_data)
-extern const void *sand_arch_spray_frames_data;
-#define sand_arch_spray_frames ((const uint16_t *)sand_arch_spray_frames_data)
-extern const void *fence_arc_flags_data;
-#define fence_arc_flags ((const uint16_t *)fence_arc_flags_data)
-extern const void *fence_arc_frames_data;
-#define fence_arc_frames ((const uint16_t *)fence_arc_frames_data)
-extern const void *mine_bubble_frames_data;
-#define mine_bubble_frames ((const uint16_t *)mine_bubble_frames_data)
-extern const void *mine_bubble_frames_middle_data;
-#define mine_bubble_frames_middle ((const uint16_t *)mine_bubble_frames_middle_data)
-extern const void *mine_sink_steps_data;
-#define mine_sink_steps ((const uint8_t *)mine_sink_steps_data)
-extern const void *mine_frames_data;
-#define mine_frames ((const uint16_t *)mine_frames_data)
-extern const void *underwater_explosion_frames_data;
-#define underwater_explosion_frames ((const uint16_t *)underwater_explosion_frames_data)
-extern const void *underwater_explosion_durations_data;
-#define underwater_explosion_durations ((const uint8_t *)underwater_explosion_durations_data)
-extern const void *mine_flash_steps_data;
-#define mine_flash_steps ((const uint8_t *)mine_flash_steps_data)
-extern const void *mine_flash_palettes_data;
-#define mine_flash_palettes ((const uint16_t *)mine_flash_palettes_data)
-extern const void *mine_splash_frames_data;
-#define mine_splash_frames ((const uint16_t *)mine_splash_frames_data)
-extern const void *mine_splash_spray_frames_data;
-#define mine_splash_spray_frames ((const uint16_t *)mine_splash_spray_frames_data)
-extern const void *eggman_talk_steps_data;
-#define eggman_talk_steps ((const uint8_t *)eggman_talk_steps_data)
-extern const void *eggman_press_durations_data;
-#define eggman_press_durations ((const uint16_t *)eggman_press_durations_data)
-extern const void *eggman_talk_frames_data;
-#define eggman_talk_frames ((const uint16_t *)eggman_talk_frames_data)
-extern const void *eggman_press_frames_data;
-#define eggman_press_frames ((const uint16_t *)eggman_press_frames_data)
-extern const void *eggman_run_frames_data;
-#define eggman_run_frames ((const uint16_t *)eggman_run_frames_data)
-extern const void *eggman_scene_texts_data;
-#define eggman_scene_texts ((const uint8_t *)eggman_scene_texts_data)
-extern const void *eggman_scene_text_durations_data;
-#define eggman_scene_text_durations ((const uint16_t *)eggman_scene_text_durations_data)
-extern const void *eggman_scene_sounds_data;
-#define eggman_scene_sounds ((const uint16_t *)eggman_scene_sounds_data)
-extern const void *button_box_steps_data;
-#define button_box_steps ((const uint8_t *)button_box_steps_data)
-extern const void *button_box_durations_data;
-#define button_box_durations ((const uint16_t *)button_box_durations_data)
-extern const void *button_box_frames_data;
-#define button_box_frames ((const uint16_t *)button_box_frames_data)
-extern const void *lid_trap_close_steps_data;
-#define lid_trap_close_steps ((const uint8_t *)lid_trap_close_steps_data)
-extern const void *lid_trap_lid_frames_data;
-#define lid_trap_lid_frames ((const uint16_t *)lid_trap_lid_frames_data)
-extern const void *turtle_swim_frames_data;
-#define turtle_swim_frames ((const uint16_t *)turtle_swim_frames_data)
-extern const void *turtle_head_steps_data;
-#define turtle_head_steps ((const uint8_t *)turtle_head_steps_data)
-extern const void *turtle_head_frames_data;
-#define turtle_head_frames ((const uint16_t *)turtle_head_frames_data)
-extern const void *turtle_swim_speeds_data;
-#define turtle_swim_speeds ((const uint16_t *)turtle_swim_speeds_data)
-extern const void *eel_head_frames_data;
-#define eel_head_frames ((const uint16_t *)eel_head_frames_data)
-extern const void *eel_head_retract_frames_data;
-#define eel_head_retract_frames ((const uint16_t *)eel_head_retract_frames_data)
-extern const void *eel_head_extend_frames_data;
-#define eel_head_extend_frames ((const uint16_t *)eel_head_extend_frames_data)
-extern const void *eel_part_frames_data;
-#define eel_part_frames ((const uint16_t *)eel_part_frames_data)
-extern const void *eel_part_steps_data;
-#define eel_part_steps ((const uint8_t *)eel_part_steps_data)
-extern const void *eel_inner_part_frames_data;
-#define eel_inner_part_frames ((const uint16_t *)eel_inner_part_frames_data)
-extern const void *breakable_panel_break_frames_data;
-#define breakable_panel_break_frames ((const uint16_t *)breakable_panel_break_frames_data)
-extern const void *breakable_panel_glow_steps_data;
-#define breakable_panel_glow_steps ((const uint8_t *)breakable_panel_glow_steps_data)
-extern const void *breakable_panel_glow_palettes_data;
-#define breakable_panel_glow_palettes ((const uint16_t *)breakable_panel_glow_palettes_data)
-extern const void *white_puff_frames_data;
-#define white_puff_frames ((const uint16_t *)white_puff_frames_data)
-extern const void *checker_pad_frames_data;
-#define checker_pad_frames ((const uint16_t *)checker_pad_frames_data)
-extern const void *static_triangle_frames_data;
-#define static_triangle_frames ((const uint16_t *)static_triangle_frames_data)
-extern const void *eel_den_collapse_frames_data;
-#define eel_den_collapse_frames ((const uint16_t *)eel_den_collapse_frames_data)
-extern const void *stage_block_map_widths_data;
-#define stage_block_map_widths ((const uint8_t *)stage_block_map_widths_data)
-extern const void *stage_block_maps_data;
-#define stage_block_maps ((const uint16_t *)stage_block_maps_data)
-extern const void *stage_section_directions_x_data;
-#define stage_section_directions_x ((const uint16_t *)stage_section_directions_x_data)
-extern const void *stage_section_directions_y_data;
-#define stage_section_directions_y ((const uint16_t *)stage_section_directions_y_data)
-extern const void *stage_section_limits_x_data;
-#define stage_section_limits_x ((const uint16_t *)stage_section_limits_x_data)
-extern const void *stage_section_limits_y_data;
-#define stage_section_limits_y ((const uint16_t *)stage_section_limits_y_data)
-extern const void *stage_section_ends_data;
-#define stage_section_ends ((const uint16_t *)stage_section_ends_data)
-extern const void *stage_scroll_ends_data;
-#define stage_scroll_ends ((const uint16_t *)stage_scroll_ends_data)
-extern const void *stage_initial_tile_sets_data;
-#define stage_initial_tile_sets ((const uint16_t *)stage_initial_tile_sets_data)
-extern const void *stage_camera_origins_x_data;
-#define stage_camera_origins_x ((const int16_t *)stage_camera_origins_x_data)
-extern const void *stage_camera_origins_y_data;
-#define stage_camera_origins_y ((const int16_t *)stage_camera_origins_y_data)
-extern const void *stage_view_offsets_x_data;
-#define stage_view_offsets_x ((const uint16_t *)stage_view_offsets_x_data)
-extern const void *stage_view_offsets_y_data;
-#define stage_view_offsets_y ((const uint16_t *)stage_view_offsets_y_data)
-extern const void *stage_scroll_modes_data;
-#define stage_scroll_modes ((const uint16_t *)stage_scroll_modes_data)
-extern const void *stage_fast_scroll_ranges_data;
-#define stage_fast_scroll_ranges ((const uint16_t *)stage_fast_scroll_ranges_data)
-extern const void *stage_section_speeds_data;
-#define stage_section_speeds ((const uint16_t *)stage_section_speeds_data)
-extern const void *stage_section_follow_speeds_data;
-#define stage_section_follow_speeds ((const uint16_t *)stage_section_follow_speeds_data)
-extern const void *stage_tile_sets_data;
-#define stage_tile_sets ((const uint32_t *)stage_tile_sets_data)
-extern const void *scroll_skip_value_lists_data;
-#define scroll_skip_value_lists ((const uint32_t *)scroll_skip_value_lists_data)
-extern const void *scroll_skip_last_points_data;
-#define scroll_skip_last_points ((const uint16_t *)scroll_skip_last_points_data)
-extern const void *stage_palette_sets_data;
-#define stage_palette_sets ((const uint32_t *)stage_palette_sets_data)
-extern const void *stage_tile_bank_bits_data;
-#define stage_tile_bank_bits (*(const uint8_t *)stage_tile_bank_bits_data)
-extern const void *stage_layer_priorities_data;
-#define stage_layer_priorities (*(const uint8_t *)stage_layer_priorities_data)
-extern const void *stage_layer_disables_data;
-#define stage_layer_disables ((const uint8_t *)stage_layer_disables_data)
-extern const void *stage_rowscroll_settings_data;
-#define stage_rowscroll_settings ((const uint16_t *)stage_rowscroll_settings_data)
-extern const void *stage_far_layer_widths_data;
-#define stage_far_layer_widths ((const uint8_t *)stage_far_layer_widths_data)
-extern const void *stage_far_layer_block_maps_data;
-#define stage_far_layer_block_maps ((const uint32_t *)stage_far_layer_block_maps_data)
-extern const void *ending_road_frames_data;
-#define ending_road_frames ((const uint16_t *)ending_road_frames_data)
-extern const void *stage_template_spawns_data;
-#define stage_template_spawns ((const uint16_t *)stage_template_spawns_data)
-extern const void *stage_object_templates_data;
-#define stage_object_templates (*(const uint16_t *)stage_object_templates_data)
-extern const void *stage_spawns_by_handler_data;
-#define stage_spawns_by_handler ((const uint16_t *)stage_spawns_by_handler_data)
-extern const void *spiked_roller_kinds_data;
-#define spiked_roller_kinds ((const uint16_t *)spiked_roller_kinds_data)
-extern const void *spiked_roller_layouts_data;
-#define spiked_roller_layouts (*(const uint8_t *)spiked_roller_layouts_data)
-extern const void *spiked_roller_part_frames_data;
-#define spiked_roller_part_frames (*(const uint8_t *)spiked_roller_part_frames_data)
-extern const void *catapult_launch_delays_data;
-#define catapult_launch_delays ((const uint16_t *)catapult_launch_delays_data)
-extern const void *spiked_roller_frames_data;
-#define spiked_roller_frames ((const uint16_t *)spiked_roller_frames_data)
-extern const void *spiked_roller_animation_speeds_data;
-#define spiked_roller_animation_speeds ((const uint8_t *)spiked_roller_animation_speeds_data)
-extern const void *spiked_roller_events_data;
-#define spiked_roller_events ((const uint16_t *)spiked_roller_events_data)
-extern const void *roller_wall_fragment_count_data;
-#define roller_wall_fragment_count (*(const uint16_t *)roller_wall_fragment_count_data)
-extern const void *spiked_roller_rumble_delays_data;
-#define spiked_roller_rumble_delays ((const uint8_t *)spiked_roller_rumble_delays_data)
-extern const void *fireball_emitter_lists_data;
-#define fireball_emitter_lists ((const uint16_t *)fireball_emitter_lists_data)
-extern const void *fireball_types_data;
-#define fireball_types (*(const uint16_t *)fireball_types_data)
-extern const void *door_fragments_data;
-#define door_fragments (*(const uint16_t *)door_fragments_data)
-extern const void *object_steps_data;
-#define object_steps ((const uint16_t *)object_steps_data)
-extern const void *floor_sign_sprites_data;
-#define floor_sign_sprites ((const uint16_t *)floor_sign_sprites_data)
-extern const void *bubble_heights_data;
-#define bubble_heights ((const uint16_t *)bubble_heights_data)
-extern const void *pacer_end_positions_data;
-#define pacer_end_positions ((const uint16_t *)pacer_end_positions_data)
-extern const void *machine_fireball_count_data;
-#define machine_fireball_count (*(const uint16_t *)machine_fireball_count_data)
-extern const void *fire_vent_blast_palettes_data;
-#define fire_vent_blast_palettes ((const uint16_t *)fire_vent_blast_palettes_data)
-extern const void *scenery_sprite_kinds_data;
-#define scenery_sprite_kinds ((const uint16_t *)scenery_sprite_kinds_data)
-extern const void *eggman_speech_scripts_data;
-#define eggman_speech_scripts ((const uint16_t *)eggman_speech_scripts_data)
-extern const void *ram_target_debris_count_data;
-#define ram_target_debris_count (*(const uint16_t *)ram_target_debris_count_data)
-extern const void *group_leader_hold_records_data;
-#define group_leader_hold_records ((const uint16_t *)group_leader_hold_records_data)
-extern const void *burning_boulder_roll_rates_data;
-#define burning_boulder_roll_rates ((const uint8_t *)burning_boulder_roll_rates_data)
-extern const void *scene_carrier_records_data;
-#define scene_carrier_records ((const uint16_t *)scene_carrier_records_data)
-extern const void *fire_trench_flame_heights_data;
-#define fire_trench_flame_heights ((const uint16_t *)fire_trench_flame_heights_data)
-extern const void *ember_emitter_end_positions_data;
-#define ember_emitter_end_positions ((const uint16_t *)ember_emitter_end_positions_data)
-extern const void *lava_steam_puff_count_data;
-#define lava_steam_puff_count (*(const uint16_t *)lava_steam_puff_count_data)
-extern const void *icicle_dropper_records_data;
-#define icicle_dropper_records ((const uint16_t *)icicle_dropper_records_data)
-extern const void *ice_floor_floors_data;
-#define ice_floor_floors ((const uint32_t *)ice_floor_floors_data)
-extern const void *sand_stream_frames_data;
-#define sand_stream_frames ((const uint16_t *)sand_stream_frames_data)
-extern const void *tornado_column_top_frames_data;
-#define tornado_column_top_frames ((const uint16_t *)tornado_column_top_frames_data)
-extern const void *tornado_records_data;
-#define tornado_records ((const uint16_t *)tornado_records_data)
-extern const void *fire_front_paths_data;
-#define fire_front_paths ((const uint16_t *)fire_front_paths_data)
-extern const void *biting_head_paths_data;
-#define biting_head_paths ((const uint16_t *)biting_head_paths_data)
-extern const void *biting_head_frames_data;
-#define biting_head_frames (*(const uint16_t *)biting_head_frames_data)
-extern const void *biting_head_move_frames_data;
-#define biting_head_move_frames (*(const uint16_t *)biting_head_move_frames_data)
-extern const void *biting_head_bite_steps_data;
-#define biting_head_bite_steps (*(const uint16_t *)biting_head_bite_steps_data)
-extern const void *biting_head_bounce_data;
-#define biting_head_bounce ((const int8_t *)biting_head_bounce_data)
-extern const void *brick_wall_bricks_data;
-#define brick_wall_bricks (*(const uint16_t *)brick_wall_bricks_data)
-extern const void *brick_wall_dust_data;
-#define brick_wall_dust (*(const uint16_t *)brick_wall_dust_data)
-extern const void *rising_saw_paths_data;
-#define rising_saw_paths ((const uint16_t *)rising_saw_paths_data)
-extern const void *grate_step_debris_data;
-#define grate_step_debris (*(const uint16_t *)grate_step_debris_data)
-extern const void *geyser_row_patterns_data;
-#define geyser_row_patterns ((const uint16_t *)geyser_row_patterns_data)
-extern const void *geyser_fronts_data;
-#define geyser_fronts ((const uint16_t *)geyser_fronts_data)
-extern const void *river_raft_spawners_data;
-#define river_raft_spawners ((const uint16_t *)river_raft_spawners_data)
-extern const void *river_raft_fall_palettes_data;
-#define river_raft_fall_palettes ((const uint16_t *)river_raft_fall_palettes_data)
-extern const void *direction_to_player_offsets_data;
-#define direction_to_player_offsets ((const uint16_t *)direction_to_player_offsets_data)
-extern const void *explosion_frames_data;
-#define explosion_frames ((const uint16_t *)explosion_frames_data)
-extern const void *debris_frames_data;
-#define debris_frames ((const uint16_t *)debris_frames_data)
-extern const void *text_frames_data;
-#define text_frames ((const uint16_t *)text_frames_data)
-extern const void *ranking_letter_sprites_data;
-#define ranking_letter_sprites ((const uint16_t *)ranking_letter_sprites_data)
-extern const void *ranking_entry_x_data;
-#define ranking_entry_x ((const uint16_t *)ranking_entry_x_data)
-extern const void *ranking_entry_buttons_data;
-#define ranking_entry_buttons ((const uint8_t *)ranking_entry_buttons_data)
-extern const void *default_ranking_data;
-#define default_ranking (*(const uint8_t *)default_ranking_data)
-extern const void *ranking_portrait_frames_data;
-#define ranking_portrait_frames ((const uint32_t *)ranking_portrait_frames_data)
-extern const void *ranking_portrait_palettes_data;
-#define ranking_portrait_palettes ((const uint16_t *)ranking_portrait_palettes_data)
-extern const void *ranking_name_sprites_data;
-#define ranking_name_sprites ((const uint16_t *)ranking_name_sprites_data)
-extern const void *ranking_stage_sprites_data;
-#define ranking_stage_sprites ((const uint16_t *)ranking_stage_sprites_data)
-extern const void *chooser_idle_steps_data;
-#define chooser_idle_steps ((const uint8_t *)chooser_idle_steps_data)
-extern const void *chooser_portrait_frames_data;
-#define chooser_portrait_frames ((const uint16_t *)chooser_portrait_frames_data)
-extern const void *chooser_portrait_palettes_data;
-#define chooser_portrait_palettes ((const uint16_t *)chooser_portrait_palettes_data)
-extern const void *chooser_x_by_player_data;
-#define chooser_x_by_player ((const uint16_t *)chooser_x_by_player_data)
-extern const void *chooser_button_bits_data;
-#define chooser_button_bits ((const uint8_t *)chooser_button_bits_data)
-extern const void *chooser_player_labels_data;
-#define chooser_player_labels ((const uint16_t *)chooser_player_labels_data)
-extern const void *character_name_sprites_data;
-#define character_name_sprites ((const uint16_t *)character_name_sprites_data)
-extern const void *join_chooser_portraits_data;
-#define join_chooser_portraits ((const uint16_t *)join_chooser_portraits_data)
-extern const void *join_chooser_palettes_data;
-#define join_chooser_palettes ((const uint16_t *)join_chooser_palettes_data)
-extern const void *player_select_title_palettes_data;
-#define player_select_title_palettes ((const uint16_t *)player_select_title_palettes_data)
-extern const void *wall_spawns_data;
-#define wall_spawns ((const uint16_t *)wall_spawns_data)
-extern const void *object_group_spawns_data;
-#define object_group_spawns ((const uint16_t *)object_group_spawns_data)
-extern const void *bridge_spawns_data;
-#define bridge_spawns ((const uint16_t *)bridge_spawns_data)
-extern const void *bridge_plank_records_data;
-extern const void *rope_plank_animation_data;
-#define rope_plank_animation (*(const uint32_t *)rope_plank_animation_data)
-extern const void *rope_plank_animation_odd_data;
-#define rope_plank_animation_odd (*(const uint32_t *)rope_plank_animation_odd_data)
-extern const void *rope_plank_hitbox_size_data;
-#define rope_plank_hitbox_size (*(const uint16_t *)rope_plank_hitbox_size_data)
-extern const void *rope_plank_rope_0_dx_data;
-#define rope_plank_rope_0_dx (*(const int16_t *)rope_plank_rope_0_dx_data)
-extern const void *rope_bridge_rope_1_dy_data;
-#define rope_bridge_rope_1_dy (*(const int16_t *)rope_bridge_rope_1_dy_data)
-extern const void *rope_bridge_rope_2_dx_data;
-#define rope_bridge_rope_2_dx (*(const int16_t *)rope_bridge_rope_2_dx_data)
-extern const void *rope_bridge_rope_2_dy_data;
-#define rope_bridge_rope_2_dy (*(const int16_t *)rope_bridge_rope_2_dy_data)
-extern const void *wide_rope_bridge_rope_offsets_data;
-#define wide_rope_bridge_rope_offsets (*(const int16_t *)wide_rope_bridge_rope_offsets_data)
-extern const void *stage_00_rock_count_data;
-#define stage_00_rock_count (*(const uint16_t *)stage_00_rock_count_data)
-extern const void *stage_00_geyser_column_sprites_data;
-#define stage_00_geyser_column_sprites ((const uint16_t *)stage_00_geyser_column_sprites_data)
-extern const void *falling_rock_count_data;
-#define falling_rock_count (*(const uint16_t *)falling_rock_count_data)
-extern const void *event_1a_first_scroll_mode_data;
-#define event_1a_first_scroll_mode (*(const uint16_t *)event_1a_first_scroll_mode_data)
-extern const void *event_1a_first_scroll_speed_data;
-#define event_1a_first_scroll_speed (*(const uint16_t *)event_1a_first_scroll_speed_data)
-extern const void *escape_countdown_digits_data;
-#define escape_countdown_digits ((const uint16_t *)escape_countdown_digits_data)
-extern const void *map_number_badge_sprites_data;
-#define map_number_badge_sprites ((const uint16_t *)map_number_badge_sprites_data)
-extern const void *stage_map_markers_data;
-#define stage_map_markers ((const uint8_t *)stage_map_markers_data)
-extern const void *stage_map_trails_data;
-#define stage_map_trails ((const uint32_t *)stage_map_trails_data)
-extern const void *map_eggman_gesture_frames_data;
-#define map_eggman_gesture_frames (*(const int8_t *)map_eggman_gesture_frames_data)
-extern const void *stage_map_icons_data;
-#define stage_map_icons ((const uint16_t *)stage_map_icons_data)
-extern const void *next_stage_map_icons_data;
-#define next_stage_map_icons ((const uint16_t *)next_stage_map_icons_data)
-extern const void *stage_map_sounds_1_data;
-#define stage_map_sounds_1 ((const uint8_t *)stage_map_sounds_1_data)
-extern const void *stage_map_sounds_2_data;
-#define stage_map_sounds_2 ((const uint8_t *)stage_map_sounds_2_data)
-extern const void *stage_map_sounds_3_data;
-#define stage_map_sounds_3 ((const uint8_t *)stage_map_sounds_3_data)
-extern const void *title_sonic_rise_heights_data;
-#define title_sonic_rise_heights ((const uint8_t *)title_sonic_rise_heights_data)
-extern const void *title_ray_frames_data;
-#define title_ray_frames ((const uint16_t *)title_ray_frames_data)
-extern const void *title_mighty_frames_data;
-#define title_mighty_frames ((const uint16_t *)title_mighty_frames_data)
-extern const void *stage_ring_bonus_percents_data;
-#define stage_ring_bonus_percents ((const uint8_t *)stage_ring_bonus_percents_data)
-extern const void *stage_ring_counts_data;
-#define stage_ring_counts ((const uint8_t *)stage_ring_counts_data)
-extern const void *ring_tally_blink_palettes_data;
-#define ring_tally_blink_palettes ((const uint16_t *)ring_tally_blink_palettes_data)
-extern const void *percent_digit_sprites_data;
-#define percent_digit_sprites ((const uint16_t *)percent_digit_sprites_data)
-extern const void *ring_tally_character_sounds_data;
-#define ring_tally_character_sounds ((const uint8_t *)ring_tally_character_sounds_data)
-extern const void *ring_tally_backdrop_palettes_data;
-#define ring_tally_backdrop_palettes ((const uint16_t *)ring_tally_backdrop_palettes_data)
-extern const void *ring_tally_digits_data;
-#define ring_tally_digits ((const uint16_t *)ring_tally_digits_data)
-extern const void *ring_tally_portraits_data;
-#define ring_tally_portraits ((const uint32_t *)ring_tally_portraits_data)
-extern const void *angle_octants_data;
-#define angle_octants ((const uint16_t *)angle_octants_data)
-extern const void *video_setting_defaults_data;
-extern const void *attract_sound_mask_data;
-#define attract_sound_mask ((const uint32_t *)attract_sound_mask_data)
-extern const void *eeprom_defaults_data;
-#define eeprom_defaults (*(const uint8_t *)eeprom_defaults_data)
-extern const void *ram_test_patterns_data;
-#define ram_test_patterns ((const uint32_t *)ram_test_patterns_data)
-extern const void *rom_checksums_data;
-#define rom_checksums (*(const uint16_t *)rom_checksums_data)
-extern const void *rom_checksum_ic8_data;
-#define rom_checksum_ic8 (*(const uint16_t *)rom_checksum_ic8_data)
-extern const void *common_start_prompt_texts_data;
-#define common_start_prompt_texts (*(const uint16_t *)common_start_prompt_texts_data)
-extern const void *start_prompt_texts_data;
-#define start_prompt_texts (*(const uint16_t *)start_prompt_texts_data)
-extern const void *common_start_prompt_position_data;
-#define common_start_prompt_position (*(const uint16_t *)common_start_prompt_position_data)
-extern const void *start_prompt_positions_3p_data;
-#define start_prompt_positions_3p ((const uint16_t *)start_prompt_positions_3p_data)
-extern const void *start_prompt_position_p2_data;
-#define start_prompt_position_p2 (*(const uint16_t *)start_prompt_position_p2_data)
-extern const void *start_prompt_position_p3_data;
-#define start_prompt_position_p3 (*(const uint16_t *)start_prompt_position_p3_data)
-extern const void *start_prompt_positions_2p_data;
-#define start_prompt_positions_2p ((const uint16_t *)start_prompt_positions_2p_data)
-extern const void *common_credit_position_data;
-#define common_credit_position (*(const uint16_t *)common_credit_position_data)
-extern const void *credit_positions_3p_data;
-#define credit_positions_3p ((const uint16_t *)credit_positions_3p_data)
-extern const void *credit_position_p2_data;
-#define credit_position_p2 (*(const uint16_t *)credit_position_p2_data)
-extern const void *credit_position_p3_data;
-#define credit_position_p3 (*(const uint16_t *)credit_position_p3_data)
-extern const void *credit_positions_2p_data;
-#define credit_positions_2p ((const uint16_t *)credit_positions_2p_data)
-extern const void *stage_spawns_by_type_data;
-#define stage_spawns_by_type ((const uint32_t *)stage_spawns_by_type_data)
-extern const void *sine_table_data;
-#define sine_table ((const int16_t *)sine_table_data)
-extern const void *cosine_table_data;
-#define cosine_table ((const int16_t *)cosine_table_data)
-extern const void *sine_of_300_data;
-#define sine_of_300 (*(const int16_t *)sine_of_300_data)
-extern const void *cosine_of_300_data;
-#define cosine_of_300 (*(const int16_t *)cosine_of_300_data)
-extern const void *angle_ratios_data;
-#define angle_ratios (*(const uint8_t *)angle_ratios_data)
-#define angle_ratio_table ((const uint8_t *)angle_ratios_data)
-extern const void *fraction_slash_top_rows_data;
-#define fraction_slash_top_rows (*(const uint32_t *)fraction_slash_top_rows_data)
-extern const void *fraction_slash_bottom_rows_data;
-#define fraction_slash_bottom_rows (*(const uint32_t *)fraction_slash_bottom_rows_data)
-extern const void *stage_floor_blocks_data;
-#define stage_floor_blocks ((const uint16_t *)stage_floor_blocks_data)
-extern const void *floor_slope_factors_data;
-#define floor_slope_factors ((const uint32_t *)floor_slope_factors_data)
-extern const void *floor_slope_direction_tables_data;
-#define floor_slope_direction_tables ((const uint16_t *)floor_slope_direction_tables_data)
-extern const void *stage_floor_block_bounds_data;
-#define stage_floor_block_bounds ((const uint16_t *)stage_floor_block_bounds_data)
-extern const void *sonic_bounce_records_data;
-#define sonic_bounce_records ((const uint16_t *)sonic_bounce_records_data)
-extern const void *ray_bounce_records_data;
-#define ray_bounce_records (*(const uint16_t *)ray_bounce_records_data)
-extern const void *mighty_bounce_records_data;
-#define mighty_bounce_records (*(const uint16_t *)mighty_bounce_records_data)
-extern const void *sonic_stuck_struggle_animations_data;
-#define sonic_stuck_struggle_animations (*(const uint32_t *)sonic_stuck_struggle_animations_data)
-extern const void *ray_stuck_struggle_animations_data;
-#define ray_stuck_struggle_animations (*(const uint32_t *)ray_stuck_struggle_animations_data)
-extern const void *mighty_stuck_struggle_animations_data;
-#define mighty_stuck_struggle_animations (*(const uint32_t *)mighty_stuck_struggle_animations_data)
-extern const void *ledge_recover_headings_data;
-#define ledge_recover_headings ((const uint16_t *)ledge_recover_headings_data)
-extern const void *screen_edge_scroll_carry_flags_data;
-#define screen_edge_scroll_carry_flags ((const int8_t *)screen_edge_scroll_carry_flags_data)
-extern const void *player_palette_lists_data;
-#define player_palette_lists ((const uint32_t *)player_palette_lists_data)
-extern const void *floor_block_side_codes_data;
-#define floor_block_side_codes ((const uint8_t *)floor_block_side_codes_data)
-extern const void *heading_speed_factors_data;
-#define heading_speed_factors ((const uint16_t *)heading_speed_factors_data)
-extern const void *max_health_by_setting_data;
-#define max_health_by_setting ((const uint16_t *)max_health_by_setting_data)
-extern const void *hud_stage_rings_positions_data;
-#define hud_stage_rings_positions ((const uint16_t *)hud_stage_rings_positions_data)
-extern const void *platform_run_facings_data;
-#define platform_run_facings ((const uint8_t *)platform_run_facings_data)
-extern const void *fall_sprite_priorities_data;
-#define fall_sprite_priorities (*(const int8_t *)fall_sprite_priorities_data)
-extern const void *hop_speeds_by_speed_data;
-#define hop_speeds_by_speed ((const int16_t *)hop_speeds_by_speed_data)
-extern const void *hud_prompt_positions_3p_data;
-#define hud_prompt_positions_3p ((const uint16_t *)hud_prompt_positions_3p_data)
-extern const void *hud_prompt_positions_2p_data;
-#define hud_prompt_positions_2p ((const uint16_t *)hud_prompt_positions_2p_data)
-extern const void *hud_text_positions_3p_data;
-#define hud_text_positions_3p ((const uint16_t *)hud_text_positions_3p_data)
-extern const void *hud_text_positions_2p_data;
-#define hud_text_positions_2p ((const uint16_t *)hud_text_positions_2p_data)
-extern const void *opening_scene_player_positions_data;
-#define opening_scene_player_positions (*(const uint16_t *)opening_scene_player_positions_data)
-extern const void *player_state_stops_move_data;
-#define player_state_stops_move ((const uint8_t *)player_state_stops_move_data)
-extern const void *stage_player_entries_data;
-#define stage_player_entries ((const uint16_t *)stage_player_entries_data)
-extern const void *hud_continue_positions_3p_data;
-#define hud_continue_positions_3p ((const uint16_t *)hud_continue_positions_3p_data)
-extern const void *hud_continue_positions_2p_data;
-#define hud_continue_positions_2p ((const uint16_t *)hud_continue_positions_2p_data)
-extern const void *hud_game_over_positions_3p_data;
-#define hud_game_over_positions_3p ((const uint16_t *)hud_game_over_positions_3p_data)
-extern const void *hud_game_over_positions_2p_data;
-#define hud_game_over_positions_2p ((const uint16_t *)hud_game_over_positions_2p_data)
-extern const void *hud_ring_count_positions_3p_data;
-#define hud_ring_count_positions_3p ((const uint16_t *)hud_ring_count_positions_3p_data)
-extern const void *hud_ring_count_positions_2p_data;
-#define hud_ring_count_positions_2p ((const uint16_t *)hud_ring_count_positions_2p_data)
-extern const void *stage_goals_data;
-#define stage_goals ((const uint16_t *)stage_goals_data)
-extern const void *stage_goal_exit_paths_data;
-#define stage_goal_exit_paths ((const uint8_t *)stage_goal_exit_paths_data)
-extern const void *tumble_effect_y_offsets_data;
-#define tumble_effect_y_offsets ((const uint16_t *)tumble_effect_y_offsets_data)
-extern const void *tumble_effect_depth_offsets_data;
-#define tumble_effect_depth_offsets ((const int16_t *)tumble_effect_depth_offsets_data)
-extern const void *sonic_trap_struggle_animations_data;
-#define sonic_trap_struggle_animations (*(const uint32_t *)sonic_trap_struggle_animations_data)
-extern const void *ray_trap_struggle_animations_data;
-#define ray_trap_struggle_animations (*(const uint32_t *)ray_trap_struggle_animations_data)
-extern const void *mighty_trap_struggle_animations_data;
-#define mighty_trap_struggle_animations (*(const uint32_t *)mighty_trap_struggle_animations_data)
-extern const void *stage_restart_points_data;
-#define stage_restart_points ((const uint16_t *)stage_restart_points_data)
-extern const void *player_path_offsets_data;
-#define player_path_offsets ((const uint16_t *)player_path_offsets_data)
-extern const void *sound_commands_data;
-#define sound_commands (*(const uint16_t *)sound_commands_data)
-extern const void *bookkeeping_defaults_data;
-#define bookkeeping_defaults (*(const uint16_t *)bookkeeping_defaults_data)
-extern const void *starting_health_by_vitality_data;
-#define starting_health_by_vitality ((const uint8_t *)starting_health_by_vitality_data)
-extern const void *test_menu_cursor_positions_data;
-#define test_menu_cursor_positions (*(const uint8_t *)test_menu_cursor_positions_data)
-extern const void *game_assignments_cursor_positions_data;
-#define game_assignments_cursor_positions (*(const uint8_t *)game_assignments_cursor_positions_data)
-extern const void *coin_assignments_cursor_positions_data;
-#define coin_assignments_cursor_positions (*(const uint8_t *)coin_assignments_cursor_positions_data)
-extern const void *coin_manual_cursor_positions_data;
-#define coin_manual_cursor_positions (*(const uint8_t *)coin_manual_cursor_positions_data)
-extern const void *bookkeeping_cursor_positions_data;
-#define bookkeeping_cursor_positions (*(const uint8_t *)bookkeeping_cursor_positions_data)
-extern const void *backup_clear_cursor_positions_data;
-#define backup_clear_cursor_positions (*(const uint8_t *)backup_clear_cursor_positions_data)
-extern const void *test_cursor_arrow_data;
-#define test_cursor_arrow (*(const uint8_t *)test_cursor_arrow_data)
-extern const void *test_cursor_space_data;
-#define test_cursor_space (*(const uint8_t *)test_cursor_space_data)
-extern const void *crt_test_border_lines_data;
-#define crt_test_border_lines (*(const uint16_t *)crt_test_border_lines_data)
-extern const void *cabinet_type_texts_data;
-#define cabinet_type_texts ((const uint32_t *)cabinet_type_texts_data)
-extern const void *vitality_setting_numbers_data;
-#define vitality_setting_numbers ((const uint16_t *)vitality_setting_numbers_data)
-extern const void *credits_to_start_texts_data;
-#define credits_to_start_texts ((const uint32_t *)credits_to_start_texts_data)
-extern const void *coins_per_credit_texts_data;
-#define coins_per_credit_texts ((const uint32_t *)coins_per_credit_texts_data)
-extern const void *bonus_adder_texts_data;
-#define bonus_adder_texts ((const uint32_t *)bonus_adder_texts_data)
-extern const void *coin_setting_texts_data;
-#define coin_setting_texts ((const uint32_t *)coin_setting_texts_data)
-extern const void *coin_setting_texts_individual_data;
-#define coin_setting_texts_individual ((const uint32_t *)coin_setting_texts_individual_data)
-extern const void *individual_coin_setting_numbers_data;
-#define individual_coin_setting_numbers ((const uint8_t *)individual_coin_setting_numbers_data)
-extern const void *chute_1_credit_cell_positions_data;
-#define chute_1_credit_cell_positions (*(const uint8_t *)chute_1_credit_cell_positions_data)
-extern const void *chute_2_credit_cell_positions_data;
-#define chute_2_credit_cell_positions (*(const uint8_t *)chute_2_credit_cell_positions_data)
-extern const void *input_test_bits_3p_data;
-#define input_test_bits_3p (*(const uint8_t *)input_test_bits_3p_data)
-extern const void *input_test_bits_2p_data;
-#define input_test_bits_2p (*(const uint8_t *)input_test_bits_2p_data)
-extern const void *input_test_bits_no_start_3p_data;
-#define input_test_bits_no_start_3p (*(const uint8_t *)input_test_bits_no_start_3p_data)
-extern const void *input_test_bits_no_start_2p_data;
-#define input_test_bits_no_start_2p (*(const uint8_t *)input_test_bits_no_start_2p_data)
-extern const void *input_test_on_texts_3p_data;
-#define input_test_on_texts_3p (*(const uint32_t *)input_test_on_texts_3p_data)
-extern const void *input_test_on_texts_2p_data;
-#define input_test_on_texts_2p (*(const uint32_t *)input_test_on_texts_2p_data)
-extern const void *input_test_on_texts_no_start_3p_data;
-#define input_test_on_texts_no_start_3p (*(const uint32_t *)input_test_on_texts_no_start_3p_data)
-extern const void *input_test_on_texts_no_start_2p_data;
-#define input_test_on_texts_no_start_2p (*(const uint32_t *)input_test_on_texts_no_start_2p_data)
-extern const void *input_test_off_texts_3p_data;
-#define input_test_off_texts_3p (*(const uint32_t *)input_test_off_texts_3p_data)
-extern const void *input_test_off_texts_2p_data;
-#define input_test_off_texts_2p (*(const uint32_t *)input_test_off_texts_2p_data)
-extern const void *input_test_off_texts_no_start_3p_data;
-#define input_test_off_texts_no_start_3p (*(const uint32_t *)input_test_off_texts_no_start_3p_data)
-extern const void *input_test_off_texts_no_start_2p_data;
-#define input_test_off_texts_no_start_2p (*(const uint32_t *)input_test_off_texts_no_start_2p_data)
-extern const void *input_test_cursor_top_limits_data;
-#define input_test_cursor_top_limits (*(const int16_t *)input_test_cursor_top_limits_data)
-extern const void *input_test_cursor_bottom_limits_data;
-#define input_test_cursor_bottom_limits (*(const int16_t *)input_test_cursor_bottom_limits_data)
-extern const void *memory_test_good_offsets_data;
-#define memory_test_good_offsets (*(const uint16_t *)memory_test_good_offsets_data)
-extern const void *memory_test_bad_offsets_data;
-#define memory_test_bad_offsets (*(const uint16_t *)memory_test_bad_offsets_data)
-extern const void *small_large_texts_data;
-#define small_large_texts ((const uint32_t *)small_large_texts_data)
+extern const uint8_t *attract_sequence;
+extern const struct video_mixing_table *mixer_defaults;
+extern const struct stage_event *const *stage_events;
+extern const struct stage_link_point *const *stage_link_points;
+extern const uint16_t *stage_order;
+extern const uint16_t *stage_select_cleared_values;
+extern const uint8_t *stage_start_sounds;
+extern const struct layer_blend_list *const *stage_layer_blending;
+extern const struct stage_name_banner *const *stage_name_banners;
+extern const uint16_t *cleared_banner_x;
+extern const uint16_t *cleared_banner_y;
+extern const uint8_t *slow_floor_run_steps;
+extern const uint16_t *hud_name_positions_3p;
+extern const uint16_t *hud_name_positions_2p;
+extern const int16_t *sink_depth_limits;
+extern const uint8_t *spike_panel_frame_sequence;
+extern const uint16_t *spike_panel_step_durations;
+extern const uint16_t *spike_panel_head_sprites;
+extern const uint16_t *spike_panel_part_1_sprite_flags;
+extern const uint16_t *spike_panel_part_1_sprites;
+extern const uint16_t *spike_panel_part_2_sprites;
+extern const uint8_t *electric_pole_rise_frames;
+extern const uint16_t *electric_pole_sprites;
+extern const uint16_t *electric_pole_front_spark_sprites;
+extern const uint16_t *electric_pole_side_spark_sprites;
+extern const int16_t *electric_pole_side_spark_offsets_x;
+extern const struct metal_wall_parts *metal_wall_parts;
+extern const uint16_t *metal_wall_sprites;
+extern const uint16_t *metal_wall_dust_sprites;
+extern const uint8_t *metal_wall_damage_frames;
+extern const uint16_t *flame_machine_capsule_sprites;
+extern const uint16_t *flame_machine_hit_palettes;
+extern const uint16_t *flame_machine_rod_sprites;
+extern const uint8_t *flame_machine_back_wall_frames;
+extern const uint16_t *flame_machine_arm_sprites;
+extern const uint16_t *flame_machine_arm_part_sprites;
+extern const uint8_t *flame_machine_arm_frames;
+extern const uint16_t *flame_machine_cannon_hit_palettes;
+extern const uint8_t *flame_machine_flame_frames;
+extern const uint16_t *flame_machine_flame_sprites;
+extern const uint16_t *flame_machine_flame_shadow_sprites;
+extern const uint16_t *flame_machine_flame_directions;
+extern const uint16_t *spiked_disc_sprites;
+extern const uint16_t *treadmill_belt_sprites;
+extern const uint32_t *treadmill_lift_forces;
+extern const uint16_t *treadmill_roller_sprites;
+extern const uint16_t *treadmill_roller_part_sprites;
+extern const uint16_t *flame_jet_nozzle_sprites;
+extern const uint16_t *flame_jet_flame_sprites;
+extern const uint16_t *push_crate_break_sprites;
+extern const uint32_t *push_crate_push_angles;
+extern const uint16_t *ice_launcher_sprites;
+extern const uint16_t *ice_launcher_frame_durations;
+extern const uint16_t *ice_cube_speeds;
+extern const uint8_t *ice_launcher_frames;
+extern const uint8_t *wall_pad_frames;
+extern const uint16_t *wall_pad_sprites;
+extern const uint16_t *wall_pad_frame_durations;
+extern const uint16_t *whirlwind_sprites;
+extern const uint16_t *whirlwind_vanish_sprites;
+extern const uint16_t *centipede_head_frames;
+extern const uint16_t *sand_puff_frames;
+extern const uint16_t *centipede_tail_frames;
+extern const uint16_t *crawler_head_frames;
+extern const uint16_t *crawler_tail_frames;
+extern const uint16_t *crawler_segment_frames;
+extern const uint16_t *eggman_booth_frames;
+extern const uint8_t *eggman_booth_frame_durations;
+extern const uint8_t *eggman_booth_steps;
+extern const uint16_t *wall_piece_frames;
+extern const uint16_t (*shaking_block_frames)[3];
+extern const uint16_t *sand_rock_crumble_frames;
+extern const uint16_t *snow_mound_burst_frames;
+extern const uint16_t *rock_wall_break_frames;
+extern const uint16_t *rock_wall_sparkle_frames;
+extern const uint8_t *rock_wall_glint_steps;
+extern const uint16_t *rock_wall_glint_frames;
+extern const uint8_t *eggman_teleport_steps;
+extern const uint16_t *eggman_teleport_frames;
+extern const uint16_t *eggman_teleport_durations;
+extern const uint16_t *sand_arch_spray_frames;
+extern const uint16_t *fence_arc_flags;
+extern const uint16_t *fence_arc_frames;
+extern const uint16_t *mine_bubble_frames;
+extern const uint16_t *mine_bubble_frames_middle;
+extern const uint8_t *mine_sink_steps;
+extern const uint16_t *mine_frames;
+extern const uint16_t *underwater_explosion_frames;
+extern const uint8_t *underwater_explosion_durations;
+extern const uint8_t *mine_flash_steps;
+extern const uint16_t *mine_flash_palettes;
+extern const uint16_t *mine_splash_frames;
+extern const uint16_t *mine_splash_spray_frames;
+extern const uint8_t *eggman_talk_steps;
+extern const uint16_t *eggman_press_durations;
+extern const uint16_t *eggman_talk_frames;
+extern const uint16_t *eggman_press_frames;
+extern const uint16_t *eggman_run_frames;
+extern const uint8_t *eggman_scene_texts;
+extern const uint16_t *eggman_scene_text_durations;
+extern const uint16_t *eggman_scene_sounds;
+extern const uint8_t *button_box_steps;
+extern const uint16_t *button_box_durations;
+extern const uint16_t *button_box_frames;
+extern const uint8_t *lid_trap_close_steps;
+extern const uint16_t *lid_trap_lid_frames;
+extern const uint16_t *turtle_swim_frames;
+extern const uint8_t *turtle_head_steps;
+extern const uint16_t *turtle_head_frames;
+extern const uint16_t *turtle_swim_speeds;
+extern const uint16_t *eel_head_frames;
+extern const uint16_t *eel_head_retract_frames;
+extern const uint16_t *eel_head_extend_frames;
+extern const uint16_t *eel_part_frames;
+extern const uint8_t *eel_part_steps;
+extern const uint16_t *eel_inner_part_frames;
+extern const uint16_t *breakable_panel_break_frames;
+extern const uint8_t *breakable_panel_glow_steps;
+extern const uint16_t *breakable_panel_glow_palettes;
+extern const uint16_t *white_puff_frames;
+extern const uint16_t *checker_pad_frames;
+extern const uint16_t *static_triangle_frames;
+extern const uint16_t *eel_den_collapse_frames;
+extern const uint8_t *stage_block_map_widths;
+extern const uint8_t *const *stage_block_maps;
+extern const int16_t *const *stage_section_directions_x;
+extern const int16_t *const *stage_section_directions_y;
+extern const int16_t *const *stage_section_limits_x;
+extern const int16_t *const *stage_section_limits_y;
+extern const uint16_t *const *stage_section_ends;
+extern const uint16_t *stage_scroll_ends;
+extern const uint32_t *const *stage_initial_tile_sets;
+extern const int16_t *stage_camera_origins_x;
+extern const int16_t *stage_camera_origins_y;
+extern const uint16_t *stage_view_offsets_x;
+extern const uint16_t *stage_view_offsets_y;
+extern const struct scroll_mode_step *const *stage_scroll_modes;
+extern const uint16_t *const *stage_fast_scroll_ranges;
+extern const uint8_t *const *stage_section_speeds;
+extern const uint8_t *const *stage_section_follow_speeds;
+extern const struct stage_tile_set *const *stage_tile_sets;
+extern const struct scroll_skip_values *const *scroll_skip_value_lists;
+extern const uint16_t *scroll_skip_last_points;
+extern const struct palette_load_list *const *stage_palette_sets;
+extern const uint8_t *stage_tile_bank_bits;
+extern const uint8_t (*stage_layer_priorities)[4];
+extern const uint8_t *stage_layer_disables;
+extern const uint16_t *stage_rowscroll_settings;
+extern const uint8_t *stage_far_layer_widths;
+extern const uint8_t *const *stage_far_layer_block_maps;
+extern const uint16_t *ending_road_frames;
+extern const struct ring_row *const *stage_template_spawns;
+extern const struct stage_object_template *stage_object_templates;
+extern const struct handler_spawn_record *const *stage_spawns_by_handler;
+extern const struct spiked_roller_kind *const *spiked_roller_kinds;
+extern const uint8_t *spiked_roller_part_frames;
+extern const uint16_t *catapult_launch_delays;
+extern const uint16_t *spiked_roller_frames;
+extern const uint8_t *spiked_roller_animation_speeds;
+extern const struct spiked_roller_event *const *spiked_roller_events;
+extern const uint16_t *roller_wall_fragment_count;
+extern const uint8_t *spiked_roller_rumble_delays;
+extern const struct fireball_emitter_list *const *fireball_emitter_lists;
+extern const struct door_fragment *door_fragments;
+extern const struct back_zone_record *object_steps;
+extern const uint16_t *floor_sign_sprites;
+extern const uint16_t *bubble_heights;
+extern const uint16_t *pacer_end_positions;
+extern const struct machine_fireball_list *machine_fireballs;
+extern const uint16_t *fire_vent_blast_palettes;
+extern const struct scenery_kind_record *const *scenery_sprite_kinds;
+extern const struct eggman_speech_step *const *eggman_speech_scripts;
+extern const uint16_t *ram_target_debris_count;
+extern const struct group_leader_hold_record *const *group_leader_hold_records;
+extern const uint8_t *burning_boulder_roll_rates;
+extern const struct scene_carrier_record *const *scene_carrier_records;
+extern const uint16_t *fire_trench_flame_heights;
+extern const uint16_t *ember_emitter_end_positions;
+extern const uint16_t *lava_steam_puff_count;
+extern const struct icicle_dropper_record *const *icicle_dropper_records;
+extern const struct ice_floor *ice_floors;
+extern const uint16_t *sand_stream_frames;
+extern const uint16_t *tornado_column_top_frames;
+extern const struct tornado_start_record *const *tornado_records;
+extern const struct fire_front_path_start *const *fire_front_paths;
+extern const struct biting_head_path_start *const *biting_head_paths;
+extern const uint16_t *biting_head_frames;
+extern const uint16_t *biting_head_move_frames;
+extern const uint16_t *biting_head_bite_steps;
+extern const int8_t *biting_head_bounce;
+extern const uint16_t *brick_wall_bricks;
+extern const uint16_t *brick_wall_dust;
+extern const struct rising_saw_path_start *const *rising_saw_paths;
+extern const struct grate_step_debris_list *grate_step_debris;
+extern const uint8_t *const *geyser_row_patterns;
+extern const struct geyser_front_record *const *geyser_fronts;
+extern const struct river_raft_spawner_record *const *river_raft_spawners;
+extern const uint16_t *river_raft_fall_palettes;
+extern const uint16_t *direction_to_player_offsets;
+extern const uint16_t *explosion_frames;
+extern const uint16_t *debris_frames;
+extern const uint16_t *text_frames;
+extern const uint16_t *ranking_letter_sprites;
+extern const uint16_t *ranking_entry_x;
+extern const uint8_t *ranking_entry_buttons;
+extern const struct default_ranking_record *default_ranking;
+extern const uint16_t *const *ranking_portrait_frames;
+extern const uint16_t *ranking_portrait_palettes;
+extern const uint16_t *ranking_name_sprites;
+extern const uint16_t *ranking_stage_sprites;
+extern const uint8_t *chooser_idle_steps;
+extern const uint16_t *chooser_portrait_frames;
+extern const uint16_t *chooser_portrait_palettes;
+extern const uint16_t *chooser_x_by_player;
+extern const uint8_t *chooser_button_bits;
+extern const uint16_t *chooser_player_labels;
+extern const uint16_t *character_name_sprites;
+extern const uint16_t *join_chooser_portraits;
+extern const uint16_t *join_chooser_palettes;
+extern const uint16_t *player_select_title_palettes;
+extern const struct wall_spawn *const *wall_spawns;
+extern const struct group_spawn_record *const *object_group_spawns;
+extern const struct group_spawn_record *const *bridge_spawns;
+extern const struct bridge_plank_record *bridge_plank_records;
+extern const struct rope_bridge_rope_offset *rope_bridge_rope_offsets;
+extern const struct rope_bridge_rope_offset *wide_rope_bridge_rope_offsets;
+extern const uint16_t *stage_00_rock_count;
+extern const uint16_t *stage_00_geyser_column_sprites;
+extern const uint16_t *falling_rock_count;
+extern const uint16_t *event_1a_first_scroll_mode;
+extern const uint16_t *event_1a_first_scroll_speed;
+extern const uint16_t *escape_countdown_digits;
+extern const uint8_t *stage_map_markers;
+extern const struct map_trail *const *stage_map_trails;
+extern const int8_t *map_eggman_gesture_frames;
+extern const uint16_t *stage_map_icons;
+extern const uint16_t *next_stage_map_icons;
+extern const uint8_t *stage_map_sounds_1;
+extern const uint8_t *stage_map_sounds_2;
+extern const uint8_t *stage_map_sounds_3;
+extern const uint8_t *title_sonic_rise_heights;
+extern const uint16_t *title_ray_frames;
+extern const uint16_t *title_mighty_frames;
+extern const uint8_t *stage_ring_bonus_percents;
+extern const uint8_t *stage_ring_counts;
+extern const uint16_t *ring_tally_blink_palettes;
+extern const uint16_t *percent_digit_sprites;
+extern const uint8_t *ring_tally_character_sounds;
+extern const uint16_t *ring_tally_backdrop_palettes;
+extern const uint16_t *ring_tally_digits;
+extern const struct ring_tally_portrait *const *ring_tally_portraits;
+extern const uint16_t *angle_octants;
+extern const struct video_registers_table *video_setting_defaults;
+extern const uint32_t *attract_sound_mask;
+extern const uint16_t *eeprom_defaults;
+extern const uint16_t *const *ram_test_patterns;
+extern const uint16_t *rom_checksums;
+extern const uint16_t *rom_checksum_ic8;
+extern const uint8_t *const *common_start_prompt_texts;
+extern const uint8_t *const *start_prompt_texts;
+extern const uint16_t *common_start_prompt_position;
+extern const uint16_t *start_prompt_positions_3p;
+extern const uint16_t *start_prompt_position_p2;
+extern const uint16_t *start_prompt_position_p3;
+extern const uint16_t *start_prompt_positions_2p;
+extern const uint16_t *common_credit_position;
+extern const uint16_t *credit_positions_3p;
+extern const uint16_t *credit_position_p2;
+extern const uint16_t *credit_position_p3;
+extern const uint16_t *credit_positions_2p;
+extern const struct type_spawn_record *const *stage_spawns_by_type;
+extern const int16_t *sine_table;
+extern const int16_t *cosine_table;
+extern const int16_t *sine_of_300;
+extern const int16_t *cosine_of_300;
+extern const uint8_t *angle_ratios;
+extern const uint32_t *fraction_slash_top_rows;
+extern const uint32_t *fraction_slash_bottom_rows;
+extern const struct floor_block_list *const *stage_floor_blocks;
+extern const struct floor_outline_list *const *stage_floor_block_bounds;
+extern const struct player_bounce_record *sonic_bounce_records;
+extern const struct player_bounce_record *ray_bounce_records;
+extern const struct player_bounce_record *mighty_bounce_records;
+extern const struct frame_animation *const *sonic_stuck_struggle_animations;
+extern const struct frame_animation *const *ray_stuck_struggle_animations;
+extern const struct frame_animation *const *mighty_stuck_struggle_animations;
+extern const uint16_t *ledge_recover_headings;
+extern const int8_t (*screen_edge_scroll_carry_flags)[4];
+extern const struct player_palette_list *const (*player_palette_lists)[3];
+extern const uint8_t *floor_block_side_codes;
+extern const uint16_t *heading_speed_factors;
+extern const struct health_setting *max_health_by_setting;
+extern const uint16_t *hud_stage_rings_positions;
+extern const uint8_t *platform_run_facings;
+extern const int8_t (*fall_sprite_priorities)[4];
+extern const int16_t *hop_speeds_by_speed;
+extern const uint16_t *hud_prompt_positions_3p;
+extern const uint16_t *hud_prompt_positions_2p;
+extern const uint16_t *hud_text_positions_3p;
+extern const uint16_t *hud_text_positions_2p;
+extern const uint8_t *player_state_stops_move;
+extern const uint16_t *stage_player_entries;
+extern const uint16_t *hud_continue_positions_3p;
+extern const uint16_t *hud_continue_positions_2p;
+extern const uint16_t *hud_game_over_positions_3p;
+extern const uint16_t *hud_game_over_positions_2p;
+extern const uint16_t *hud_ring_count_positions_3p;
+extern const uint16_t *hud_ring_count_positions_2p;
+extern const struct stage_goal *const *stage_goals;
+extern const uint16_t *tumble_effect_y_offsets;
+extern const int16_t *tumble_effect_depth_offsets;
+extern const struct frame_animation *const *sonic_trap_struggle_animations;
+extern const struct frame_animation *const *ray_trap_struggle_animations;
+extern const struct frame_animation *const *mighty_trap_struggle_animations;
+extern const struct stage_restart_list *const *stage_restart_points;
+extern const struct player_path_step *const *player_paths;
+extern const struct sound_command_bytes *sound_commands;
+extern const uint16_t *bookkeeping_defaults;
+extern const uint8_t *starting_health_by_vitality;
+extern const struct text_cell_position *test_menu_cursor_positions;
+extern const struct text_cell_position *game_assignments_cursor_positions;
+extern const struct text_cell_position *coin_assignments_cursor_positions;
+extern const struct text_cell_position *coin_manual_cursor_positions;
+extern const struct text_cell_position *bookkeeping_cursor_positions;
+extern const struct text_cell_position *backup_clear_cursor_positions;
+extern const uint8_t *test_cursor_arrow;
+extern const uint8_t *test_cursor_space;
+extern const struct crt_test_line *crt_test_border_lines;
+extern const uint8_t *const *cabinet_type_texts;
+extern const uint16_t *vitality_setting_numbers;
+extern const uint8_t *const *credits_to_start_texts;
+extern const uint8_t *const *coins_per_credit_texts;
+extern const uint8_t *const *bonus_adder_texts;
+extern const uint8_t *const *coin_setting_texts;
+extern const uint8_t *const *coin_setting_texts_individual;
+extern const uint8_t *individual_coin_setting_numbers;
+extern const struct text_cell_position *chute_1_credit_cell_positions;
+extern const struct text_cell_position *chute_2_credit_cell_positions;
+extern const uint8_t *input_test_bits_3p;
+extern const uint8_t *input_test_bits_2p;
+extern const uint8_t *input_test_bits_no_start_3p;
+extern const uint8_t *input_test_bits_no_start_2p;
+extern const uint8_t *const *input_test_on_texts_3p;
+extern const uint8_t *const *input_test_on_texts_2p;
+extern const uint8_t *const *input_test_on_texts_no_start_3p;
+extern const uint8_t *const *input_test_on_texts_no_start_2p;
+extern const uint8_t *const *input_test_off_texts_3p;
+extern const uint8_t *const *input_test_off_texts_2p;
+extern const uint8_t *const *input_test_off_texts_no_start_3p;
+extern const uint8_t *const *input_test_off_texts_no_start_2p;
+extern const int16_t *input_test_cursor_top_limits;
+extern const int16_t *input_test_cursor_bottom_limits;
+extern const uint8_t *const *memory_test_good_texts;
+extern const uint8_t *const *memory_test_bad_texts;
+extern const uint8_t *const *small_large_texts;
 
 /* more of them */
-extern const void *ground_layer_picture_palette_data;
-extern const void *title_copyright_text_data;
-extern const void *map_marker_blink_sprites_data;
-extern const void *geyser_row_delays_data;
-extern const void *wall_editor_far_label_data;
-extern const void *wall_editor_near_label_data;
-extern const void *title_sky_cycle_palettes_data;
-extern const void *stage_04_cycle_palettes_data;
-extern const void *stage_09_cycle_palettes_data;
-extern const void *stage_06_cycle_palettes_0_data;
-extern const void *stage_06_cycle_palettes_1_data;
-extern const void *stage_0a_cycle_palettes_1_data;
-extern const void *stage_0a_cycle_palettes_0_data;
-extern const void *stage_0c_cycle_palettes_data;
-extern const void *stage_0d_0e_cycle_palettes_data;
-extern const void *stage_0f_cycle_palettes_0_data;
-extern const void *stage_0f_cycle_palettes_1_data;
-extern const void *stage_10_cycle_palettes_0_data;
-extern const void *stage_10_cycle_palettes_1_data;
-extern const void *ending_eggman_cycle_palettes_data;
-extern const void *blank_tile_set_lists_data;
-extern const void *object_types_data;
-extern const void *bookkeeping_chute_3_erase_text_data;
-extern const void *bookkeeping_text_data;
-extern const void *chute_1_coin_text_data;
-extern const void *chute_1_coins_text_data;
-extern const void *chute_2_coin_text_data;
-extern const void *chute_2_coins_text_data;
-extern const void *coin_assignments_common_text_data;
-extern const void *coin_assignments_text_data;
-extern const void *coin_chute_2_label_erase_text_data;
-extern const void *coin_chute_labels_text_data;
-extern const void *coin_chute_type_common_text_data;
-extern const void *coin_chute_type_individual_text_data;
-extern const void *coin_credit_rows_erase_text_data;
-extern const void *coin_manual_page_common_text_data;
-extern const void *coin_manual_page_text_data;
-extern const void *coin_setting_erase_text_data;
-extern const void *coin_setting_number_erase_text_data;
-extern const void *coin_setting_number_manual_text_data;
-extern const void *coin_setting_text_1_data;
-extern const void *coin_setting_text_1_individual_data;
-extern const void *coin_setting_text_manual_data;
-extern const void *coin_setting_text_manual_individual_data;
-extern const void *credits_label_text_data;
-extern const void *fraction_digit_font_data;
-extern const void *free_play_text_data;
-extern const void *two_credits_one_play_text_data;
-extern const void *sprite_frame_records_data;
+extern const struct palette_row *ground_layer_picture_palette;
+extern const uint8_t *title_copyright_text;
+extern const struct map_marker_blink *map_marker_blink_sprites;
+extern const uint16_t *geyser_row_delays;
+extern const uint8_t *wall_editor_far_label;
+extern const uint8_t *wall_editor_near_label;
+extern const struct palette_row *title_sky_cycle_palettes;
+extern const struct palette_row *stage_04_cycle_palettes;
+extern const struct palette_row *stage_09_cycle_palettes;
+extern const struct palette_row *stage_06_cycle_palettes_0;
+extern const struct palette_row *stage_06_cycle_palettes_1;
+extern const struct palette_row *stage_0a_cycle_palettes_1;
+extern const struct palette_row *stage_0a_cycle_palettes_0;
+extern const struct palette_row *stage_0c_cycle_palettes;
+extern const struct palette_row *stage_0d_0e_cycle_palettes;
+extern const struct palette_row *stage_0f_cycle_palettes_0;
+extern const struct palette_row *stage_0f_cycle_palettes_1;
+extern const struct palette_row *stage_10_cycle_palettes_0;
+extern const struct palette_row *stage_10_cycle_palettes_1;
+extern const struct palette_row *ending_eggman_cycle_palettes;
+extern const struct object_type_record *object_types;
+extern const uint8_t *bookkeeping_chute_3_erase_text;
+extern const uint8_t *bookkeeping_text;
+extern const uint8_t *chute_1_coin_text;
+extern const uint8_t *chute_1_coins_text;
+extern const uint8_t *chute_2_coin_text;
+extern const uint8_t *chute_2_coins_text;
+extern const uint8_t *coin_assignments_common_text;
+extern const uint8_t *coin_assignments_text;
+extern const uint8_t *coin_chute_2_label_erase_text;
+extern const uint8_t *coin_chute_labels_text;
+extern const uint8_t *coin_chute_type_common_text;
+extern const uint8_t *coin_chute_type_individual_text;
+extern const uint8_t *coin_credit_rows_erase_text;
+extern const uint8_t *coin_manual_page_common_text;
+extern const uint8_t *coin_manual_page_text;
+extern const uint8_t *coin_setting_erase_text;
+extern const uint8_t *coin_setting_number_erase_text;
+extern const uint8_t *coin_setting_number_manual_text;
+extern const uint8_t *coin_setting_text_1;
+extern const uint8_t *coin_setting_text_1_individual;
+extern const uint8_t *coin_setting_text_manual;
+extern const uint8_t *coin_setting_text_manual_individual;
+extern const uint8_t *credits_label_text;
+extern const uint8_t *fraction_digit_font;
+extern const uint8_t *free_play_text;
+extern const uint8_t *two_credits_one_play_text;
+extern const struct sprite_frame_record *sprite_frame_records;
 
 /* numbers the code uses, by name */
 #define FRAMES_PER_SECOND 0x3Cu
@@ -817,7 +432,6 @@ extern const void *sprite_frame_records_data;
 #define FRAMES_PER_DAY 0x4E9FA0u
 
 /* the game's structures */
-#pragma pack(push, 1)
 struct sprite_part
 {
 	uint16_t frame;
@@ -831,13 +445,11 @@ struct sprite_part_list
 	uint16_t count;
 	struct sprite_part parts[16];
 };
-#pragma pack(pop)
 #include "state_objects.h"
-#pragma pack(push, 1)
 struct object_type_record
 {
 	uint32_t part_count;
-	uint32_t handler;
+	handler_function handler;
 };
 
 struct type_spawn_record
@@ -851,23 +463,24 @@ struct type_spawn_record
 	uint16_t spawn_arg_2;
 };
 
+struct object_start
+{
+	handler_function handler;
+};
+
 struct handler_spawn_record
 {
 	uint16_t position;
 	uint16_t x;
 	uint16_t y;
 	uint16_t handler_arg;
-	uint32_t handler;
+	handler_function handler;
 };
 
 struct object_start_list
 {
 	uint16_t count;
-};
-
-struct machine_fireball_spawns
-{
-	uint16_t count;
+	const struct object_start *starts;
 };
 
 struct machine_fireball_spawn
@@ -877,13 +490,19 @@ struct machine_fireball_spawn
 	int16_t target_x;
 	int16_t target_y;
 	int16_t z;
-	uint32_t next_handler;
+	handler_function next_handler;
+};
+
+struct machine_fireball_list
+{
+	uint16_t count;
+	const struct machine_fireball_spawn *spawns;
 };
 
 struct ring_row
 {
 	uint16_t position;
-	uint16_t template_offset;
+	uint16_t ring_template;    /* its number in stage_object_templates */
 	int16_t ring_count;
 	uint16_t x;
 	uint16_t y;
@@ -891,13 +510,43 @@ struct ring_row
 	int8_t dy;
 };
 
-struct group_spawn_record
+/* An object's sprite: a frame and its palette or, for flags of a sprite of several parts, its part list */
+struct record_sprite
 {
-	uint16_t position;
-	uint8_t kind;
+	uint16_t flags;
+	uint16_t frame;
+	uint16_t palette;
+	const struct sprite_part_list *part_list;
+};
+
+struct stage_object_record
+{
+	struct record_sprite sprite;
+	handler_function handler;
+	const struct frame_animation *animation;
+	uint16_t hitbox_size_x;
+	uint16_t hitbox_size_y;
+	int8_t sprite_offset_x;
+	int8_t sprite_offset_y;
+	int16_t depth_offset;
+};
+
+struct bridge_plank_record
+{
+	struct record_sprite sprite;
+	handler_function handler;
+	const struct frame_animation *animation;
+	const struct frame_animation *odd_member_animation;
+	uint16_t hitbox_size_x;
+	uint16_t hitbox_size_y;
+	int16_t depth_offset;
+};
+
+/* A row of a group's members, or of a bridge's planks */
+struct group_row_spawn
+{
 	uint8_t leader;
 	uint8_t takes_slot;
-	uint8_t pad_05[0x1];
 	uint32_t floor_block;
 	uint16_t member_count;
 	uint16_t step_x;
@@ -905,7 +554,62 @@ struct group_spawn_record
 	uint16_t direction;
 	uint16_t member_x;
 	uint16_t member_y;
-	uint16_t member_template;
+	const struct stage_object_record *member;    /* a group's */
+	uint16_t plank;                              /* a bridge's: a number in bridge_plank_records */
+};
+
+struct leader_spawn
+{
+	uint8_t leader;
+	int16_t x;
+	int16_t y;
+	int16_t z;
+	uint16_t direction;
+	const struct chase_step_at_scroll *path;
+	const struct group_slot_trigger_record *triggers;    /* GROUP_SPAWN_SLOT_TRIGGER's, in place of a path */
+};
+
+struct ice_leader_spawn
+{
+	uint8_t leader;
+	uint16_t end_position;
+	int16_t reference_x;
+	int16_t x;
+	int16_t y;
+	int16_t z;
+};
+
+enum group_spawn_kind
+{
+	GROUP_SPAWN_ROW = 0,
+	GROUP_SPAWN_LEADER = 1,
+	GROUP_SPAWN_ROW_STEPPED = 2,
+	GROUP_SPAWN_SLOT_TRIGGER = 3,
+	GROUP_SPAWN_ICE_LEADER = 4,
+	GROUP_SPAWN_SAND_LEADER = 5,
+	GROUP_SPAWN_ROW_SILENT = 6,
+	GROUP_SPAWN_WATERFALL = 7,
+	GROUP_SPAWN_LEADER_TOO = 8
+};
+
+/* bridge_spawns' (any other: a group leader) */
+enum bridge_spawn_kind
+{
+	BRIDGE_SPAWN_FREE_BRIDGE = 0,
+	BRIDGE_SPAWN_BRIDGE_0 = 2,
+	BRIDGE_SPAWN_BRIDGE_1 = 3
+};
+
+struct group_spawn_record
+{
+	uint16_t position;
+	uint8_t kind;    /* enum group_spawn_kind or bridge_spawn_kind: which of these it is */
+	union
+	{
+		struct group_row_spawn row;
+		struct leader_spawn leader;
+		struct ice_leader_spawn ice_leader;
+	};
 };
 
 struct sprite_buffer_swap
@@ -914,26 +618,11 @@ struct sprite_buffer_swap
 	uint16_t list_jump;
 };
 
-struct sine_and_cosine
-{
-	uint16_t sine;
-	uint8_t pad_02[0x1FE];
-	uint16_t cosine;
-};
 
-struct floor_attribute_record
+struct climb_wall
 {
-	union
-	{
-		int16_t push_x;
-		struct { LOW_HIGH(uint8_t axis, uint8_t axis_unused) };
-	};
-	int16_t push_y;
-	union
-	{
-		int16_t x_per_rise;
-		struct { LOW_HIGH(uint8_t ride, uint8_t ride_unused) };
-	};
+	uint16_t axis;             /* 0: the wall goes along y */
+	int16_t x_per_rise;
 	int16_t height;
 	int16_t top_z;
 	uint16_t along_min;
@@ -941,40 +630,54 @@ struct floor_attribute_record
 	uint16_t rise;
 };
 
+struct floor_push
+{
+	int16_t x;
+	int16_t y;
+};
+
+struct slippery_floor
+{
+	struct floor_push push;
+	uint16_t ride;    /* 1: it carries the player */
+};
+
 struct floor_block_type
 {
-	LOW_HIGH(uint8_t floor_type, uint8_t floor_type_unused)
-	uint16_t floor_attribute;
+	uint16_t floor_type;
+	uint16_t floor_attribute;    /* a climb wall, a pushing, slippery or liquid floor: its number in their table */
+};
+
+/* the corners of a floor block on the map, by the side each is furthest to */
+enum
+{
+	OUTLINE_LEFT,
+	OUTLINE_RIGHT,
+	OUTLINE_TOP,
+	OUTLINE_BOTTOM,
+};
+
+struct floor_outline_corner
+{
+	int16_t x;
+	int16_t y;
+};
+
+struct floor_outline
+{
+	struct floor_outline_corner corners[4];    /* OUTLINE_LEFT and on */
 };
 
 struct floor_outline_list
 {
 	uint16_t count;
-};
-
-struct floor_outline
-{
-	int16_t left_x;
-	int16_t left_y;
-	int16_t right_x;
-	int16_t right_y;
-	int16_t top_x;
-	int16_t top_y;
-	int16_t bottom_x;
-	int16_t bottom_y;
-};
-
-struct floor_outline_corner
-{
-	uint16_t x;
-	uint16_t y;
+	const struct floor_outline *outlines;
 };
 
 struct stage_event
 {
 	uint16_t position;
 	uint8_t next_game_mode;
-	uint8_t pad_03[0x1];
 };
 
 struct stage_link_point
@@ -983,35 +686,53 @@ struct stage_link_point
 	uint16_t to_block;
 };
 
-struct layer_blend_list
-{
-	uint8_t count;
-};
 
 struct layer_blend_record
 {
 	uint8_t blend_mask;
 	uint8_t layer_bit;
-	uint16_t layer_number;
+	uint16_t layer;    /* from the text plane's */
 	uint16_t blend_factor;
+};
+
+struct layer_blend_list
+{
+	uint8_t count;
+	const struct layer_blend_record *records;
 };
 
 struct stage_palette
 {
-	uint32_t source;
-	uint32_t palette_colour_count;
+	const uint16_t *colours;
+	uint32_t colour_count;
+};
+
+struct layer_script_list_entry
+{
+	const uint8_t *script;
+};
+
+struct stage_tile_set
+{
+	const struct layer_script_list_entry *scripts;    /* up to one with none */
 };
 
 struct stage_name_banner
 {
 	uint16_t screen_x;
 	uint16_t screen_y;
+	const struct frame_animation *animation;
 };
 
 struct scroll_mode_step
 {
 	uint16_t mode;
 	uint16_t duration;
+};
+
+struct scroll_skip_values
+{
+	const uint16_t *values;    /* a value for each section of the stage */
 };
 
 struct messages_mode_entry
@@ -1036,7 +757,7 @@ struct stage_06_lightning_strike
 	int16_t strike_time;
 	uint16_t screen_x;
 	uint16_t screen_y;
-	uint32_t animation;
+	const struct frame_animation *animation;
 };
 
 struct event_1a_scroll_step
@@ -1048,7 +769,7 @@ struct event_1a_scroll_step
 
 struct stage_03_floor_block_kind
 {
-	uint16_t shape;
+	const struct stage_03_floor_block_shape *shape;
 	uint16_t fall_flag;
 };
 
@@ -1057,14 +778,9 @@ struct stage_03_floor_block_shape
 	int8_t sprite_offset_x;
 	int8_t sprite_offset_y;
 	uint16_t depth_offset;
+	const struct frame_animation *animation;
 };
 
-struct stage_03_floor_block_animation
-{
-	int16_t last_frame;
-	uint16_t first_frame;
-	uint8_t pad_04[0x4];
-};
 
 struct rock_debris_piece
 {
@@ -1073,31 +789,7 @@ struct rock_debris_piece
 	uint16_t offset_y;
 	uint16_t speed_x;
 	uint16_t speed_y;
-	uint16_t animation_offset;
-};
-
-struct spiked_roller_kind
-{
-	uint8_t part_count;
-	uint16_t layout;
-	uint16_t first_state;
-	uint16_t back_zone;
-};
-
-struct spiked_roller_chase_step
-{
-	uint16_t position;
-	int16_t screen_threshold;
-	int16_t catch_up_factor;
-	int16_t base_speed;
-	uint16_t wait;
-};
-
-struct spiked_roller_layout
-{
-	int8_t step_x;
-	int8_t step_y;
-	uint8_t pad_02[0xE];
+	const struct frame_animation *animation;
 };
 
 struct spiked_roller_part
@@ -1109,6 +801,31 @@ struct spiked_roller_part
 	uint32_t flags;
 	int8_t hitbox_offset_x;
 	int8_t hitbox_offset_y;
+};
+
+struct spiked_roller_layout
+{
+	int8_t step_x;
+	int8_t step_y;
+	struct spiked_roller_part part;    /* every part's */
+};
+
+struct spiked_roller_kind
+{
+	uint8_t part_count;
+	const struct spiked_roller_layout *layout;
+	uint16_t first_state;
+	uint16_t back_zone;
+	const struct spiked_roller_chase_step *path;
+};
+
+struct spiked_roller_chase_step
+{
+	uint16_t position;
+	int16_t screen_threshold;
+	int16_t catch_up_factor;
+	int16_t base_speed;
+	uint16_t wait;
 };
 
 struct spiked_roller_event
@@ -1124,13 +841,11 @@ struct door_roller_spawn
 	int16_t x;
 	int16_t y;
 	uint8_t first_frame;
-	uint8_t pad_05[0x1];
 };
 
 struct door_fragment
 {
-	uint8_t pad_00[0x8];
-	uint16_t animation;
+	const struct frame_animation *animation;
 };
 
 struct fireball_emitter_list
@@ -1138,6 +853,7 @@ struct fireball_emitter_list
 	int16_t x;
 	int16_t y;
 	int16_t floor_z;
+	const struct fireball_shot *shots;
 };
 
 struct fireball_type
@@ -1151,7 +867,7 @@ struct fireball_type
 	int8_t sprite_offset_y;
 	int8_t hitbox_centre_x;
 	int8_t hitbox_centre_y;
-	uint16_t animation;
+	const struct frame_animation *animation;
 };
 
 struct machine_fire_script_step
@@ -1163,12 +879,6 @@ struct machine_fire_script_step
 	uint16_t wait;
 };
 
-struct cage_bar_animation
-{
-	int16_t last_frame;
-	uint8_t pad_02[0x4];
-	uint16_t broken_frame;
-};
 
 struct fire_vent_spawn
 {
@@ -1186,7 +896,7 @@ struct icicle_dropper_record
 	int16_t z;
 	uint16_t direction;
 	uint16_t flags;
-	uint16_t script;
+	const struct icicle_dropper_step *path;
 };
 
 struct icicle_dropper_step
@@ -1202,8 +912,8 @@ struct icicle_dropper_step
 struct sink_swirl_effect
 {
 	int16_t depth_offset;
-	uint32_t streak_animation;
-	uint32_t puff_animation;
+	const struct frame_animation *streak_animation;
+	const struct frame_animation *puff_animation;
 };
 
 struct object_start_place
@@ -1221,11 +931,26 @@ struct river_raft_entry
 	uint32_t floor_block;
 };
 
+struct ice_floor
+{
+	uint32_t floor_block;
+};
+
+struct river_raft_spawner_record
+{
+	int16_t x;
+	int16_t y;
+	int16_t floor_z;
+	uint16_t end_position;
+	const struct river_raft_entry *rafts;
+};
+
 struct geyser_front_record
 {
 	int16_t start_z;
 	int16_t top_height;
-	uint16_t geyser_list;
+	const struct listed_geyser *geysers;
+	const struct chase_step_with_limit *path;
 };
 
 struct chase_step_at_scroll
@@ -1259,7 +984,7 @@ struct geyser_line_start
 	int16_t x;
 	int16_t y;
 	int16_t z;
-	uint16_t script;
+	const struct geyser_line_step *path;
 };
 
 struct geyser_line_step
@@ -1274,6 +999,12 @@ struct propeller_machine_animation_step
 {
 	uint16_t parts_6_9_frame;
 	uint16_t part_4_frame;
+};
+
+struct propeller_machine_animation
+{
+	int16_t last_frame;
+	struct propeller_machine_animation_step steps[];
 };
 
 struct rope_bridge_rope_offset
@@ -1374,11 +1105,22 @@ struct hud_step_list
 	uint16_t steps[];
 };
 
+/* a speech script step's command */
+enum
+{
+	SPEECH_END = 0,
+	SPEECH_BOOTH = 1,
+	SPEECH_MESSAGE = 2,
+	SPEECH_SOUND = 3,
+	SPEECH_END_TOO = 4,
+	SPEECH_WAIT = 7
+};
+
 struct eggman_speech_step
 {
 	int16_t delay;
 	uint16_t command;
-	uint16_t arguments[];
+	uint16_t arguments[4];    /* as many as the command takes */
 };
 
 struct how_to_play_button_press
@@ -1428,11 +1170,9 @@ struct ending_timed_palette
 
 struct scenery_kind_record
 {
-	uint16_t sprite_flags;
-	uint16_t sprite_frame;
-	uint16_t sprite_palette;
+	struct record_sprite sprite;
 	int16_t depth_offset;
-	uint32_t handler;
+	handler_function handler;
 };
 
 struct group_leader_hold_record
@@ -1448,8 +1188,9 @@ struct tornado_start_record
 {
 	uint16_t x;
 	uint16_t y;
-	uint16_t hazard_list_offset;
-	uint16_t whirlwind_list_offset;
+	const struct tornado_hazard *hazards;
+	const uint16_t *whirlwinds;
+	const struct tornado_path_step *path;
 };
 
 struct tornado_path_step
@@ -1470,21 +1211,16 @@ struct default_ranking_record
 	uint8_t first_letter;
 	uint8_t second_letter;
 	uint8_t third_letter;
-	uint8_t letters_pad;
+	uint8_t letters_end;
 };
 
-struct wall_kind_offsets
+struct wall_kind
 {
 	int8_t hitbox_offset_x;
 	int8_t hitbox_offset_y;
 	int8_t sprite_offset_x;
 	int8_t sprite_offset_y;
 	uint8_t direction;
-	uint8_t pad_05[0x1];
-};
-
-struct wall_kind_parts
-{
 	uint16_t size_x;
 	uint16_t size_y;
 	uint16_t palette;
@@ -1538,14 +1274,13 @@ struct screen_sign_kind
 {
 	uint16_t sprite_frame;
 	uint16_t duration;
-	uint16_t palette_list_offset;
+	const struct sprite_palette_cycle *palette_list;
 };
 
 struct ram_target_damage_step
 {
 	int8_t hits;
-	uint8_t pad_01[0x1];
-	uint16_t animation;
+	const struct frame_animation *animation;
 };
 
 struct falling_rock
@@ -1555,7 +1290,7 @@ struct falling_rock
 	uint16_t z;
 	int16_t speed_x;
 	int16_t speed_y;
-	uint32_t animation;
+	const struct frame_animation *animation;
 };
 
 struct line_direction_step
@@ -1590,41 +1325,16 @@ struct floor_block
 	uint8_t travel_direction;
 };
 
+struct floor_block_list
+{
+	uint16_t count;
+	const struct floor_block *blocks;
+};
+
 struct bridge_load
 {
 	uint8_t count;
-	union
-	{
-		uint8_t pad_01[0x4F];
-		uint8_t entries[0x4F];    /* the planks of its loads */
-	};
-};
-
-struct stage_object_record
-{
-	uint16_t sprite_flags;
-	uint16_t sprite_frame;
-	uint16_t sprite_palette;
-	uint32_t handler;
-	uint32_t animation;
-	uint16_t hitbox_size_x;
-	uint16_t hitbox_size_y;
-	int8_t sprite_offset_x;
-	int8_t sprite_offset_y;
-	int16_t depth_offset;
-};
-
-struct bridge_plank_record
-{
-	uint16_t sprite_flags;
-	uint16_t sprite_frame;
-	uint16_t sprite_palette;
-	uint32_t handler;
-	uint32_t animation;
-	uint32_t odd_member_animation;
-	uint16_t hitbox_size_x;
-	uint16_t hitbox_size_y;
-	int16_t depth_offset;
+	uint8_t entries[0x4F];    /* the planks of its loads */
 };
 
 struct stage_object_template
@@ -1638,8 +1348,8 @@ struct stage_object_template
 	int8_t animation_timer;
 	uint8_t animation_frame;
 	uint8_t kind;
-	uint32_t animation;
-	uint32_t handler;
+	const struct frame_animation *animation;
+	handler_function handler;
 	int8_t sprite_offset_x;
 	int8_t sprite_offset_y;
 	uint16_t hitbox_height;
@@ -1649,6 +1359,17 @@ struct frame_animation
 {
 	int16_t last_frame;
 	uint16_t frames[];
+};
+
+struct part_list_step
+{
+	const struct sprite_part_list *list;
+};
+
+struct part_list_animation
+{
+	int16_t last_frame;
+	const struct part_list_step *steps;    /* a list of parts each */
 };
 
 struct animation_step
@@ -1663,20 +1384,26 @@ struct sign_kind
 	int16_t z;
 	uint16_t sprite_frame;
 	uint16_t duration;
-	uint16_t palette_list_offset;
-	uint32_t handler;
+	const struct sprite_palette_cycle *palette_list;
+	handler_function handler;
 };
 
 struct back_zone_record
 {
 	uint16_t limit;
-	uint32_t handler;
+	handler_function handler;
 };
 
 struct metal_wall_part_offset
 {
 	int8_t dx;
 	int8_t dy;
+};
+
+struct metal_wall_parts
+{
+	const uint16_t *sprites[3];
+	const struct metal_wall_part_offset *offsets[3];    /* eight frames', then the eight of the wall flipped */
 };
 
 struct wall_spawn
@@ -1693,18 +1420,17 @@ struct wall_spawn
 
 struct object_pair_template
 {
-	uint32_t handler;
-	uint32_t animation;
+	handler_function handler;
+	const struct frame_animation *animation;
 	int8_t sprite_offset_x;
 	int8_t sprite_offset_y;
 	uint8_t launch_kind;
-	uint8_t pad_0B[0x1];
 	uint16_t base_hitbox_size_x;
 	uint16_t base_hitbox_size_y;
 	int8_t base_hitbox_offset_x;
 	int8_t base_hitbox_offset_y;
-	uint32_t base_handler;
-	uint32_t base_animation;
+	handler_function base_handler;
+	const struct frame_animation *base_animation;
 };
 
 struct fireball_shot
@@ -1714,13 +1440,20 @@ struct fireball_shot
 	int16_t dy;
 	int16_t speed_y;
 	int16_t speed_z;
-	uint16_t type;
+	const struct fireball_type *type;    /* none ends the list */
 };
 
 struct tornado_hazard
 {
 	uint16_t position;
 	int16_t coordinate;
+};
+
+struct attract_demo
+{
+	uint16_t stage_number;
+	uint16_t start_section;
+	const int8_t *inputs;    /* 7 a frame: the buttons, then the trackballs' movements */
 };
 
 struct sinkhole_growth
@@ -1742,7 +1475,19 @@ struct grate_debris_piece
 	int16_t dy;
 	int16_t speed_x;
 	int16_t speed_z;
-	uint16_t animation;
+	const struct frame_animation *animation;
+};
+
+struct grate_step_debris_list
+{
+	int16_t count;
+	const struct grate_debris_piece *pieces;
+};
+
+struct health_setting
+{
+	int16_t max_health;
+	int16_t unused;    /* 0 in all */
 };
 
 struct opening_scene_position
@@ -1750,26 +1495,6 @@ struct opening_scene_position
 	int16_t screen_x;
 	int16_t projected_y;
 	uint16_t zoom;
-};
-
-struct leader_spawn
-{
-	uint8_t leader;
-	int16_t x;
-	int16_t y;
-	int16_t z;
-	uint16_t direction;
-	uint16_t path;
-};
-
-struct ice_leader_spawn
-{
-	uint8_t leader;
-	uint16_t end_position;
-	int16_t reference_x;
-	int16_t x;
-	int16_t y;
-	int16_t z;
 };
 
 struct credit_block
@@ -1792,11 +1517,16 @@ struct flagged_step
 	uint16_t frame;
 };
 
+struct attack_jump_animation
+{
+	struct flagged_step first;    /* shown once, before the others */
+	const struct frame_animation *rest;
+};
+
 struct player_palette_list
 {
 	uint16_t last_index;
 	uint16_t normal_palette;
-	uint8_t pad_04[0x4];
 };
 
 struct edge_voice_scroll_range
@@ -1811,12 +1541,6 @@ struct screen_edge_push
 	uint16_t push_direction;
 };
 
-struct slope_speed_pair
-{
-	uint16_t speed_factor;
-	uint16_t direction;
-};
-
 struct floor_type_player_state
 {
 	uint8_t state;
@@ -1825,12 +1549,15 @@ struct floor_type_player_state
 struct teeter_record
 {
 	uint16_t first_frame;
+	const struct frame_animation *teeter;
+	const struct frame_animation *fall;
 };
 
-struct teeter_animation_offsets
+struct teeter_sides
 {
-	uint16_t offsets[0x2];
+	const struct teeter_record *sides[2];    /* facing the edge, and away from it */
 };
+
 
 struct shocked_palette_row
 {
@@ -1839,26 +1566,26 @@ struct shocked_palette_row
 
 struct edge_hang_animations
 {
-	uint8_t pad_00[0x16];
-	uint8_t climb_back_animation[0x6];    /* animations, at these places */
-	uint8_t drop_animation[0x6];
-	uint8_t slip_effect_animation[0x14];
+	const struct frame_animation *hang;
+	const struct frame_animation *climb_back;
+	const struct frame_animation *slip_effect;
 	uint16_t hold_frame;
 	uint16_t let_go_frame;
-	uint16_t slip_piece_frame;
+	uint16_t slip_piece_frame;                  /* Mighty's */
+	const struct frame_animation *slip_pieces;    /* Ray's */
 };
 
 struct player_bounce_record
 {
 	uint16_t direction;
 	uint16_t sprite_flags;
-	uint16_t animation_offset;
+	const struct frame_animation *animation;
 };
 
 struct knocked_out_entry
 {
 	uint16_t sprite_flags;
-	uint16_t animation_offset;
+	const struct frame_animation *animation;
 };
 
 struct restart_point
@@ -1877,20 +1604,22 @@ struct stage_start_point
 	uint16_t y;
 };
 
+struct stage_restart_list
+{
+	struct stage_start_point start;    /* where a game starts the stage */
+	const struct restart_point *points;
+};
+
 struct stage_goal
 {
 	uint16_t position;
 	uint16_t direction;
 	uint16_t line;
 	uint8_t exit_path;
-	uint8_t pad_07[0x5];
-};
-
-struct stage_goal_line_range
-{
 	uint16_t line_min;
 	uint16_t line_max;
 };
+
 
 struct player_path_step
 {
@@ -1906,25 +1635,19 @@ struct hud_portrait_sprite
 	uint16_t palette;
 };
 
-struct hud_palette_cycle
+struct slope_speed_pair
 {
-	uint16_t last_index;
+	uint16_t speed_factor;
+	uint16_t direction;
 };
 
 struct floor_slope
 {
 	uint16_t flags;
-	int32_t factor;
-	uint16_t direction_table;
+	int32_t factor;                                 /* how much it rises a unit */
+	const struct slope_speed_pair *directions;    /* a pair for each of the 16 directions */
 };
 
-struct flagged_animation_start
-{
-	uint16_t last_step;
-	uint16_t first_flags;
-	uint16_t first_frame;
-	uint16_t second_flags;
-};
 
 struct debris_path_step
 {
@@ -1952,6 +1675,12 @@ struct screen_point
 {
 	int16_t x;
 	int16_t y;
+};
+
+struct map_trail
+{
+	uint16_t segment_frames;
+	const struct screen_point *points;    /* up to a negative x */
 };
 
 struct map_marker_layout
@@ -1988,7 +1717,7 @@ struct ranking_record
 	uint8_t first_initial;
 	uint8_t second_initial;
 	uint8_t third_initial;
-	uint8_t initials_pad;
+	uint8_t initials_end;
 };
 
 struct ranking_row_number
@@ -1997,18 +1726,18 @@ struct ranking_row_number
 	uint8_t units_code;
 };
 
-struct ring_tally_portrait
-{
-	uint16_t sprite_palette;
-	uint16_t sprite_frame;
-	uint16_t no_bonus_frame;
-	uint16_t bonus_frame;
-};
 
 struct ring_tally_result_faces
 {
 	uint16_t no_bonus_frame;
 	uint16_t bonus_frame;
+};
+
+struct ring_tally_portrait
+{
+	uint16_t sprite_palette;
+	uint16_t sprite_frame;
+	struct ring_tally_result_faces result;
 };
 
 struct geyser_rise_step
@@ -2021,7 +1750,6 @@ struct palette_cycle
 {
 	uint8_t delay;
 	int8_t frame_count;
-	uint8_t pad_02[0x1];
 	int8_t frame;
 	int8_t timer;
 };
@@ -2053,10 +1781,10 @@ struct picture_colour_slot
 	uint8_t colour;
 };
 
-/* What video/shapes.c keeps at bitmap_draw_buffer, one use at a time (the flood fill's queue runs past the
-   buffer: kept bug), and video/bitmap.c while it unpacks a picture */
-union bitmap_draw_area
+/* What drawing on the bitmap keeps, one use at a time: video/shapes.c, and video/bitmap.c while it unpacks a picture */
+union bitmap_work
 {
+	uint8_t recent_literals[16];             /* unpack_lz_bytes: the last ones, in a ring */
 	struct picture_colour_slot colours[16];
 	struct polygon_span spans[0x320];
 	uint16_t points[0x980];
@@ -2075,12 +1803,6 @@ struct saved_bitmap_rect
 	uint32_t rows;
 };
 
-struct demo_header
-{
-	uint16_t stage_number;
-	uint16_t start_section;
-	uint8_t pad_04[0xC];
-};
 
 /* 16 colours of the program's data, what the copy queue takes; as bytes: the title's are at an odd address */
 struct palette_row
@@ -2102,93 +1824,34 @@ struct string_record
 	uint16_t y;
 	uint16_t palette;
 	uint16_t scale;
-	uint8_t string[];
+	const uint8_t *string;
 };
 
-struct placed_text
-{
-	uint16_t position;
-	uint8_t string[];
-};
 
-struct tilemap_skip
+/* How load_palette_list copies an entry's source */
+enum palette_copy_mode
 {
-	int8_t cells;
-};
-
-struct tilemap_long_skip
-{
-	int16_t cells;
-};
-
-struct layer_script_address
-{
-	uint16_t cell;
-};
-
-struct layer_script_cell_run
-{
-	uint8_t count;
-	uint16_t cell;
-};
-
-struct layer_script_byte_cells
-{
-	uint8_t count;
-	uint8_t high_byte;
-};
-
-struct layer_script_word_cells
-{
-	uint8_t count;
-};
-
-struct layer_script_page_clear
-{
-	uint16_t cell;
-	uint8_t pages;
-};
-
-/* What follows a layer script's command. */
-union layer_script_data
-{
-	struct layer_script_address address;
-	struct layer_script_cell_run run;
-	struct layer_script_byte_cells bytes;
-	struct layer_script_word_cells words;
-	struct layer_script_page_clear clear;
-	struct tilemap_skip skip;
-	struct tilemap_long_skip long_skip;
-};
-
-struct palette_load_list
-{
-	uint16_t entry_count;
+	PALETTE_WITH_PEN_0      = 0,
+	PALETTE_BLOCK           = 2,
+	PALETTE_REPEAT          = 4,
+	PALETTE_WITH_PEN_0_AS_6 = 6    /* no list has it */
 };
 
 struct palette_list_entry
 {
-	uint32_t source;
+	const uint16_t *source;       /* the colours; PALETTE_REPEAT: how many times each palette goes */
+	uint32_t count;               /* of them */
 	uint16_t palette_offset;
 	uint16_t copy_mode;
+	const uint16_t *palettes;    /* PALETTE_REPEAT */
 };
 
-struct palette_pens_1_15
+struct palette_load_list
 {
-	uint32_t pens_1_2;
-	uint32_t pens_3_4;
-	uint32_t pens_5_6;
-	uint32_t pens_7_8;
-	uint32_t pens_9_10;
-	uint32_t pens_11_12;
-	uint32_t pens_13_14;
-	uint16_t pen_15;
+	uint16_t count;
+	const struct palette_list_entry *entries;
 };
 
-struct palette_repeat_source
-{
-	uint32_t palettes;
-};
 
 struct chase_step_with_limit
 {
@@ -2227,12 +1890,14 @@ struct fire_front_path_start
 	int16_t y;
 	int16_t floor_z;
 	uint16_t direction;
+	const struct chase_step_with_limit *path;
 };
 
 struct biting_head_path_start
 {
 	int16_t x;
 	int16_t y;
+	const struct biting_head_path_entry *path;
 };
 
 struct rising_saw_path_start
@@ -2240,6 +1905,7 @@ struct rising_saw_path_start
 	int16_t x;
 	int16_t y;
 	int16_t z;
+	const struct chase_step_with_limit *path;
 };
 
 struct brick_wall_brick
@@ -2249,12 +1915,13 @@ struct brick_wall_brick
 	uint16_t offset_y;
 	uint16_t speed_x;
 	uint16_t speed_y;
-	uint16_t look;
+	const struct brick_look *look;
 };
 
 struct brick_look
 {
 	uint16_t palette;
+	const struct frame_animation *animation;
 };
 
 struct brick_dust_puff
@@ -2269,26 +1936,20 @@ struct biting_head_bite_step
 {
 	uint16_t jaw_frame;
 	uint8_t hold;
-	uint8_t pad_03[0x1];
-};
-
-struct grate_step_debris_list
-{
-	int16_t count;
 };
 
 struct burning_boulder_record
 {
 	int16_t x;
 	int16_t start_delay;
-	uint32_t path;
+	const struct chase_step_with_limit *path;    /* none: the boulder that follows */
 };
 
 struct burning_boulder_flame_offset
 {
 	int16_t dx;
 	int16_t dy;
-	uint16_t animation;
+	const struct frame_animation *animation;
 };
 
 struct falling_ember_speed
@@ -2321,7 +1982,6 @@ struct group_slot_trigger_record
 	uint16_t delay;
 };
 
-#pragma pack(pop)
 
 /* what the state keeps, and no data has */
 struct palette_set_cycle
@@ -2352,303 +2012,62 @@ struct vblank_copy
 	uint16_t halfwords;
 };
 
-_Static_assert(sizeof(struct object_type_record) == 0x8, "struct object_type_record has the size of the data's records");
-_Static_assert(sizeof(struct type_spawn_record) == 0xE, "struct type_spawn_record has the size of the data's records");
-_Static_assert(sizeof(struct handler_spawn_record) == 0xC, "struct handler_spawn_record has the size of the data's records");
-_Static_assert(sizeof(struct object_start_list) == 0x2, "struct object_start_list has the size of the data's records");
-_Static_assert(sizeof(struct machine_fireball_spawns) == 0x2, "struct machine_fireball_spawns has the size of the data's records");
-_Static_assert(sizeof(struct machine_fireball_spawn) == 0xE, "struct machine_fireball_spawn has the size of the data's records");
-_Static_assert(sizeof(struct ring_row) == 0xC, "struct ring_row has the size of the data's records");
-_Static_assert(sizeof(struct group_spawn_record) == 0x18, "struct group_spawn_record has the size of the data's records");
-_Static_assert(sizeof(struct sprite_buffer_swap) == 0x4, "struct sprite_buffer_swap has the size of the data's records");
-_Static_assert(sizeof(struct sine_and_cosine) == 0x202, "struct sine_and_cosine has the size of the data's records");
-_Static_assert(sizeof(struct floor_attribute_record) == 0x10, "struct floor_attribute_record has the size of the data's records");
-_Static_assert(sizeof(struct floor_block_type) == 0x4, "struct floor_block_type has the size of the data's records");
-_Static_assert(sizeof(struct floor_outline_list) == 0x2, "struct floor_outline_list has the size of the data's records");
-_Static_assert(sizeof(struct floor_outline) == 0x10, "struct floor_outline has the size of the data's records");
-_Static_assert(sizeof(struct floor_outline_corner) == 0x4, "struct floor_outline_corner has the size of the data's records");
-_Static_assert(sizeof(struct stage_event) == 0x4, "struct stage_event has the size of the data's records");
-_Static_assert(sizeof(struct stage_link_point) == 0x4, "struct stage_link_point has the size of the data's records");
-_Static_assert(sizeof(struct layer_blend_list) == 0x1, "struct layer_blend_list has the size of the data's records");
-_Static_assert(sizeof(struct layer_blend_record) == 0x6, "struct layer_blend_record has the size of the data's records");
-_Static_assert(sizeof(struct stage_palette) == 0x8, "struct stage_palette has the size of the data's records");
-_Static_assert(sizeof(struct stage_name_banner) == 0x4, "struct stage_name_banner has the size of the data's records");
-_Static_assert(sizeof(struct scroll_mode_step) == 0x4, "struct scroll_mode_step has the size of the data's records");
-_Static_assert(sizeof(struct messages_mode_entry) == 0xA, "struct event_0f_message has the size of the data's records");
-_Static_assert(sizeof(struct message_box_kind) == 0x8, "struct message_box_kind has the size of the data's records");
-_Static_assert(sizeof(struct stage_06_lightning_strike) == 0xA, "struct stage_06_lightning_strike has the size of the data's records");
-_Static_assert(sizeof(struct event_1a_scroll_step) == 0x6, "struct event_1a_scroll_step has the size of the data's records");
-_Static_assert(sizeof(struct stage_03_floor_block_kind) == 0x4, "struct stage_03_floor_block_kind has the size of the data's records");
-_Static_assert(sizeof(struct stage_03_floor_block_shape) == 0x4, "struct stage_03_floor_block_shape has the size of the data's records");
-_Static_assert(sizeof(struct stage_03_floor_block_animation) == 0x8, "struct stage_03_floor_block_animation has the size of the data's records");
-_Static_assert(sizeof(struct rock_debris_piece) == 0xC, "struct rock_debris_piece has the size of the data's records");
-_Static_assert(sizeof(struct spiked_roller_kind) == 0x7, "struct spiked_roller_kind has the size of the data's records");
-_Static_assert(sizeof(struct spiked_roller_chase_step) == 0xA, "struct spiked_roller_chase_step has the size of the data's records");
-_Static_assert(sizeof(struct spiked_roller_layout) == 0x10, "struct spiked_roller_layout has the size of the data's records");
-_Static_assert(sizeof(struct spiked_roller_part) == 0xE, "struct spiked_roller_part has the size of the data's records");
-_Static_assert(sizeof(struct spiked_roller_event) == 0x8, "struct spiked_roller_event has the size of the data's records");
-_Static_assert(sizeof(struct door_roller_spawn) == 0x6, "struct door_roller_spawn has the size of the data's records");
-_Static_assert(sizeof(struct door_fragment) == 0xA, "struct door_fragment has the size of the data's records");
-_Static_assert(sizeof(struct fireball_emitter_list) == 0x6, "struct fireball_emitter_list has the size of the data's records");
-_Static_assert(sizeof(struct fireball_type) == 0x10, "struct fireball_type has the size of the data's records");
-_Static_assert(sizeof(struct machine_fire_script_step) == 0xA, "struct machine_fire_script_step has the size of the data's records");
-_Static_assert(sizeof(struct cage_bar_animation) == 0x8, "struct cage_bar_animation has the size of the data's records");
-_Static_assert(sizeof(struct fire_vent_spawn) == 0xA, "struct fire_vent_spawn has the size of the data's records");
-_Static_assert(sizeof(struct icicle_dropper_record) == 0xC, "struct icicle_dropper_record has the size of the data's records");
-_Static_assert(sizeof(struct icicle_dropper_step) == 0xC, "struct icicle_dropper_step has the size of the data's records");
-_Static_assert(sizeof(struct sink_swirl_effect) == 0xA, "struct sink_swirl_effect has the size of the data's records");
-_Static_assert(sizeof(struct object_start_place) == 0x8, "struct object_start_place has the size of the data's records");
-_Static_assert(sizeof(struct river_raft_entry) == 0x8, "struct river_raft_entry has the size of the data's records");
-_Static_assert(sizeof(struct geyser_front_record) == 0x6, "struct geyser_front_record has the size of the data's records");
-_Static_assert(sizeof(struct chase_step_at_scroll) == 0xA, "struct chase_step_at_scroll has the size of the data's records");
-_Static_assert(sizeof(struct listed_geyser) == 0xA, "struct listed_geyser has the size of the data's records");
-_Static_assert(sizeof(struct stone_block_position) == 0x8, "struct stone_block_position has the size of the data's records");
-_Static_assert(sizeof(struct geyser_line_start) == 0x8, "struct geyser_line_start has the size of the data's records");
-_Static_assert(sizeof(struct geyser_line_step) == 0x8, "struct geyser_line_step has the size of the data's records");
-_Static_assert(sizeof(struct propeller_machine_animation_step) == 0x4, "struct propeller_machine_animation_step has the size of the data's records");
-_Static_assert(sizeof(struct rope_bridge_rope_offset) == 0x4, "struct rope_bridge_rope_offset has the size of the data's records");
-_Static_assert(sizeof(struct spike_panel_screen_offset) == 0x4, "struct spike_panel_screen_offset has the size of the data's records");
-_Static_assert(sizeof(struct spike_panel_part_offset) == 0x6, "struct spike_panel_part_offset has the size of the data's records");
-_Static_assert(sizeof(struct flame_machine_offset) == 0x4, "struct flame_machine_offset has the size of the data's records");
-_Static_assert(sizeof(struct flame_machine_arm_sway) == 0x2, "struct flame_machine_arm_sway has the size of the data's records");
-_Static_assert(sizeof(struct spiked_disc_hold_offset) == 0x4, "struct spiked_disc_hold_offset has the size of the data's records");
-_Static_assert(sizeof(struct hitbox_size_pair) == 0x4, "struct hitbox_size_pair has the size of the data's records");
-_Static_assert(sizeof(struct hitbox_offset_pair) == 0x2, "struct hitbox_offset_pair has the size of the data's records");
-_Static_assert(sizeof(struct crawler_walk_row) == 0x6, "struct crawler_walk_row has the size of the data's records");
-_Static_assert(sizeof(struct hitbox_size_and_offset) == 0x6, "struct hitbox_size_and_offset has the size of the data's records");
-_Static_assert(sizeof(struct crawler_piece_offset) == 0x4, "struct crawler_piece_offset has the size of the data's records");
-_Static_assert(sizeof(struct fence_offset) == 0x4, "struct fence_offset has the size of the data's records");
-_Static_assert(sizeof(struct fence_post_box) == 0x4, "struct fence_post_box has the size of the data's records");
-_Static_assert(sizeof(struct fence_post_box_offset) == 0x2, "struct fence_post_box_offset has the size of the data's records");
-_Static_assert(sizeof(struct sprite_palette_cycle) == 0x2, "struct sprite_palette_cycle has the size of the data's records");
-_Static_assert(sizeof(struct hud_step_list) == 0x2, "struct hud_step_list has the size of the data's records");
-_Static_assert(sizeof(struct eggman_speech_step) == 0x4, "struct eggman_speech_step has the size of the data's records");
-_Static_assert(sizeof(struct how_to_play_button_press) == 0x4, "struct how_to_play_button_press has the size of the data's records");
-_Static_assert(sizeof(struct coin_setting_value) == 0x4, "struct coin_setting_value has the size of the data's records");
-_Static_assert(sizeof(struct ending_tower_frame) == 0x6, "struct ending_tower_frame has the size of the data's records");
-_Static_assert(sizeof(struct ending_explosion_frame) == 0x4, "struct ending_explosion_frame has the size of the data's records");
-_Static_assert(sizeof(struct ending_music_cue) == 0x4, "struct ending_music_cue has the size of the data's records");
-_Static_assert(sizeof(struct ending_timed_frame) == 0x4, "struct ending_timed_frame has the size of the data's records");
-_Static_assert(sizeof(struct ending_timed_palette) == 0x4, "struct ending_timed_palette has the size of the data's records");
-_Static_assert(sizeof(struct scenery_kind_record) == 0xC, "struct scenery_kind_record has the size of the data's records");
-_Static_assert(sizeof(struct group_leader_hold_record) == 0x8, "struct group_leader_hold_record has the size of the data's records");
-_Static_assert(sizeof(struct tornado_start_record) == 0x8, "struct tornado_start_record has the size of the data's records");
-_Static_assert(sizeof(struct tornado_path_step) == 0xE, "struct tornado_path_step has the size of the data's records");
-_Static_assert(sizeof(struct default_ranking_record) == 0x8, "struct default_ranking_record has the size of the data's records");
-_Static_assert(sizeof(struct wall_kind_offsets) == 0x6, "struct wall_kind_offsets has the size of the data's records");
-_Static_assert(sizeof(struct wall_kind_parts) == 0xE, "struct wall_kind_parts has the size of the data's records");
-_Static_assert(sizeof(struct timed_spawn) == 0x4, "struct timed_spawn has the size of the data's records");
-_Static_assert(sizeof(struct crt_test_color_bar_row) == 0x5, "struct crt_test_color_bar_row has the size of the data's records");
-_Static_assert(sizeof(struct sound_command_bytes) == 0x2, "struct sound_command_bytes has the size of the data's records");
-_Static_assert(sizeof(struct chooser_voice_row) == 0x4, "struct chooser_voice_row has the size of the data's records");
-_Static_assert(sizeof(struct map_icon_position) == 0x4, "struct map_icon_position has the size of the data's records");
-_Static_assert(sizeof(struct crt_test_line) == 0x8, "struct crt_test_line has the size of the data's records");
-_Static_assert(sizeof(struct screen_sign_kind) == 0x6, "struct screen_sign_kind has the size of the data's records");
-_Static_assert(sizeof(struct ram_target_damage_step) == 0x4, "struct ram_target_damage_step has the size of the data's records");
-_Static_assert(sizeof(struct falling_rock) == 0xE, "struct falling_rock has the size of the data's records");
-_Static_assert(sizeof(struct line_direction_step) == 0x4, "struct line_direction_step has the size of the data's records");
-_Static_assert(sizeof(struct flood_fill_record) == 0x1A, "struct flood_fill_record has the size of the game's blocks");
-_Static_assert(sizeof(struct floor_block) == 0x16, "struct floor_block has the size of the data's records");
-_Static_assert(sizeof(struct bridge_load) == 0x50, "struct bridge_load has the size of the game's blocks");
-_Static_assert(sizeof(struct stage_object_record) == 0x16, "struct stage_object_record has the size of the data's records");
-_Static_assert(sizeof(struct bridge_plank_record) == 0x18, "struct stage_object_record_2 has the size of the data's records");
-_Static_assert(sizeof(struct stage_object_template) == 0x1A, "struct stage_object_template has the size of the data's records");
-_Static_assert(sizeof(struct sprite_part_list) == 0x82, "struct sprite_part_list has the size of the game's blocks");
-_Static_assert(sizeof(struct sprite_part) == 0x8, "struct sprite_part has the size of the game's blocks");
-_Static_assert(sizeof(struct frame_animation) == 0x2, "struct frame_animation has the size of the data's records");
-_Static_assert(sizeof(struct animation_step) == 0x4, "struct animation_step has the size of the data's records");
-_Static_assert(sizeof(struct sign_kind) == 0xC, "struct sign_kind has the size of the data's records");
-_Static_assert(sizeof(struct back_zone_record) == 0x6, "struct back_zone_record has the size of the data's records");
-_Static_assert(sizeof(struct metal_wall_part_offset) == 0x2, "struct metal_wall_part_offset has the size of the data's records");
-_Static_assert(sizeof(struct wall_spawn) == 0xE, "struct wall_spawn has the size of the data's records");
-_Static_assert(sizeof(struct object_pair_template) == 0x1A, "struct object_pair_template has the size of the data's records");
-_Static_assert(sizeof(struct fireball_shot) == 0xC, "struct fireball_shot has the size of the data's records");
-_Static_assert(sizeof(struct tornado_hazard) == 0x4, "struct tornado_hazard has the size of the data's records");
-_Static_assert(sizeof(struct sinkhole_growth) == 0x4, "struct sinkhole_growth has the size of the data's records");
-_Static_assert(sizeof(struct centipede_path_point) == 0x4, "struct centipede_path_point has the size of the game's blocks");
-_Static_assert(sizeof(struct grate_debris_piece) == 0xA, "struct grate_debris_piece has the size of the data's records");
-_Static_assert(sizeof(struct opening_scene_position) == 0x6, "struct opening_scene_position has the size of the data's records");
-_Static_assert(sizeof(struct leader_spawn) == 0xB, "struct leader_spawn has the size of the data's records");
-_Static_assert(sizeof(struct ice_leader_spawn) == 0xB, "struct ice_leader_spawn has the size of the data's records");
-_Static_assert(sizeof(struct credit_block) == 0x4, "struct credit_block has the size of the game's blocks");
-_Static_assert(sizeof(struct trackball_motion) == 0x4, "struct trackball_motion has the size of the game's blocks");
-_Static_assert(sizeof(struct flagged_step) == 0x4, "struct flagged_step has the size of the data's records");
-_Static_assert(sizeof(struct player_palette_list) == 0x8, "struct player_palette_list has the size of the data's records");
-_Static_assert(sizeof(struct edge_voice_scroll_range) == 0x4, "struct edge_voice_scroll_range has the size of the data's records");
-_Static_assert(sizeof(struct screen_edge_push) == 0x4, "struct screen_edge_push has the size of the data's records");
-_Static_assert(sizeof(struct slope_speed_pair) == 0x4, "struct slope_speed_pair has the size of the data's records");
-_Static_assert(sizeof(struct floor_type_player_state) == 0x1, "struct floor_type_player_state has the size of the data's records");
-_Static_assert(sizeof(struct teeter_record) == 0x2, "struct teeter_record has the size of the data's records");
-_Static_assert(sizeof(struct teeter_animation_offsets) == 0x4, "struct teeter_animation_offsets has the size of the data's records");
-_Static_assert(sizeof(struct shocked_palette_row) == 0x10, "struct shocked_palette_row has the size of the data's records");
-_Static_assert(sizeof(struct edge_hang_animations) == 0x3C, "struct edge_hang_animations has the size of the data's records");
-_Static_assert(sizeof(struct player_bounce_record) == 0x6, "struct player_bounce_record has the size of the data's records");
-_Static_assert(sizeof(struct knocked_out_entry) == 0x4, "struct knocked_out_entry has the size of the data's records");
-_Static_assert(sizeof(struct restart_point) == 0x8, "struct restart_point has the size of the data's records");
-_Static_assert(sizeof(struct stage_start_point) == 0x6, "struct stage_start_point has the size of the data's records");
-_Static_assert(sizeof(struct stage_goal) == 0xC, "struct stage_goal has the size of the data's records");
-_Static_assert(sizeof(struct stage_goal_line_range) == 0x4, "struct stage_goal_line_range has the size of the data's records");
-_Static_assert(sizeof(struct player_path_step) == 0x8, "struct player_path_step has the size of the data's records");
-_Static_assert(sizeof(struct hud_portrait_sprite) == 0x4, "struct hud_portrait_sprite has the size of the data's records");
-_Static_assert(sizeof(struct hud_palette_cycle) == 0x2, "struct hud_palette_cycle has the size of the data's records");
-_Static_assert(sizeof(struct floor_slope) == 0x8, "struct floor_slope has the size of the data's records");
-_Static_assert(sizeof(struct flagged_animation_start) == 0x8, "struct flagged_animation_start has the size of the data's records");
-_Static_assert(sizeof(struct debris_path_step) == 0x8, "struct debris_path_step has the size of the data's records");
-_Static_assert(sizeof(struct dust_cloud_frame) == 0x4, "struct dust_cloud_frame has the size of the data's records");
-_Static_assert(sizeof(struct credit_part) == 0x8, "struct credit_part has the size of the data's records");
-_Static_assert(sizeof(struct screen_point) == 0x4, "struct screen_point has the size of the data's records");
-_Static_assert(sizeof(struct map_marker_layout) == 0xC, "struct map_marker_layout has the size of the data's records");
-_Static_assert(sizeof(struct map_marker_blink) == 0xA, "struct map_marker_blink has the size of the data's records");
-_Static_assert(sizeof(struct wipe_window) == 0x6, "struct wipe_window has the size of the data's records");
-_Static_assert(sizeof(struct ranking_record) == 0x8, "struct ranking_record has the size of the game's blocks");
-_Static_assert(sizeof(struct ranking_row_number) == 0x2, "struct ranking_row_number has the size of the data's records");
-_Static_assert(sizeof(struct ring_tally_portrait) == 0x8, "struct ring_tally_portrait has the size of the data's records");
-_Static_assert(sizeof(struct ring_tally_result_faces) == 0x4, "struct ring_tally_result_faces has the size of the data's records");
-_Static_assert(sizeof(struct geyser_rise_step) == 0x4, "struct geyser_rise_step has the size of the data's records");
-_Static_assert(sizeof(struct palette_cycle) == 0x5, "struct palette_cycle has the size of the game's blocks");
-_Static_assert(sizeof(struct coin_counter) == 0x4, "struct coin_counter has the size of the game's blocks");
-_Static_assert(sizeof(struct text_cell_position) == 0x2, "struct text_cell_position has the size of the data's records");
-_Static_assert(sizeof(struct polygon_span) == 0x6, "struct polygon_span has the size of the game's blocks");
-_Static_assert(sizeof(struct quad_vertex) == 0x4, "struct quad_vertex has the size of the game's blocks");
-_Static_assert(sizeof(struct picture_colour_slot) == 0x3, "struct picture_colour_slot has the size of the game's blocks");
-_Static_assert(sizeof(struct saved_bitmap_rect) == 0x8, "struct saved_bitmap_rect has the size of the game's blocks");
-_Static_assert(sizeof(struct demo_header) == 0x10, "struct demo_header has the size of the data's records");
-_Static_assert(sizeof(struct sprite_frame_record) == 0x8, "struct sprite_frame_record has the size of the data's records");
-_Static_assert(sizeof(struct string_record) == 0x8, "struct string_record has the size of the data's records");
-_Static_assert(sizeof(struct placed_text) == 0x2, "struct placed_text has the size of the data's records");
-_Static_assert(sizeof(struct tilemap_skip) == 0x1, "struct tilemap_skip has the size of the data's records");
-_Static_assert(sizeof(struct tilemap_long_skip) == 0x2, "struct tilemap_long_skip has the size of the data's records");
-_Static_assert(sizeof(struct layer_script_address) == 0x2, "struct layer_script_address has the size of the data's records");
-_Static_assert(sizeof(struct layer_script_cell_run) == 0x3, "struct layer_script_cell_run has the size of the data's records");
-_Static_assert(sizeof(struct layer_script_byte_cells) == 0x2, "struct layer_script_byte_cells has the size of the data's records");
-_Static_assert(sizeof(struct layer_script_word_cells) == 0x1, "struct layer_script_word_cells has the size of the data's records");
-_Static_assert(sizeof(struct layer_script_page_clear) == 0x3, "struct layer_script_page_clear has the size of the data's records");
-_Static_assert(sizeof(struct palette_load_list) == 0x2, "struct palette_load_list has the size of the data's records");
-_Static_assert(sizeof(struct palette_list_entry) == 0x8, "struct palette_list_entry has the size of the data's records");
-_Static_assert(sizeof(struct palette_pens_1_15) == 0x1E, "struct palette_pens_1_15 has the size of the data's records");
-_Static_assert(sizeof(struct palette_repeat_source) == 0x4, "struct palette_repeat_source has the size of the data's records");
-_Static_assert(sizeof(struct chase_step_with_limit) == 0xC, "struct chase_step_with_limit has the size of the data's records");
-_Static_assert(sizeof(struct biting_head_path_entry) == 0xE, "struct biting_head_path_entry has the size of the data's records");
-_Static_assert(sizeof(struct bridge_fire_script_entry) == 0xC, "struct bridge_fire_script_entry has the size of the data's records");
-_Static_assert(sizeof(struct fire_front_path_start) == 0x8, "struct fire_front_path_start has the size of the data's records");
-_Static_assert(sizeof(struct biting_head_path_start) == 0x4, "struct biting_head_path_start has the size of the data's records");
-_Static_assert(sizeof(struct rising_saw_path_start) == 0x6, "struct rising_saw_path_start has the size of the data's records");
-_Static_assert(sizeof(struct brick_wall_brick) == 0xC, "struct brick_wall_brick has the size of the data's records");
-_Static_assert(sizeof(struct brick_look) == 0x2, "struct brick_look has the size of the data's records");
-_Static_assert(sizeof(struct brick_dust_puff) == 0x8, "struct brick_dust_puff has the size of the data's records");
-_Static_assert(sizeof(struct biting_head_bite_step) == 0x4, "struct biting_head_bite_step has the size of the data's records");
-_Static_assert(sizeof(struct grate_step_debris_list) == 0x2, "struct grate_step_debris_list has the size of the data's records");
-_Static_assert(sizeof(struct burning_boulder_record) == 0x8, "struct burning_boulder_record has the size of the data's records");
-_Static_assert(sizeof(struct burning_boulder_flame_offset) == 0x6, "struct burning_boulder_flame_offset has the size of the data's records");
-_Static_assert(sizeof(struct falling_ember_speed) == 0x4, "struct falling_ember_speed has the size of the data's records");
-_Static_assert(sizeof(struct scene_carrier_record) == 0x14, "struct scene_carrier_record has the size of the data's records");
-_Static_assert(sizeof(struct lava_steam_puff_offset) == 0x4, "struct lava_steam_puff_offset has the size of the data's records");
-_Static_assert(sizeof(struct group_slot_trigger_record) == 0x6, "struct group_slot_trigger_record has the size of the data's records");
 
-/* the same records, where a script or a text is read byte by byte */
-#define PLACED_TEXT_IN(bytes) ((const struct placed_text *)(bytes))
-#define TILEMAP_SKIP_IN(bytes) ((const struct tilemap_skip *)(bytes))
-#define TILEMAP_LONG_SKIP_IN(bytes) ((const struct tilemap_long_skip *)(bytes))
-#define LAYER_SCRIPT_DATA(bytes) ((const union layer_script_data *)(bytes))
-#define LAYER_SCRIPT_CELLS_IN(bytes) ((const uint16_t *)(bytes))
 
 /* the program ROM's tables of records, by name: name[i].field */
-extern const void *spike_panel_head_offsets_data;
-#define spike_panel_head_offsets ((const struct spike_panel_screen_offset *)(spike_panel_head_offsets_data))
-extern const void *spike_panel_part_1_offsets_data;
-#define spike_panel_part_1_offsets ((const struct spike_panel_part_offset *)(spike_panel_part_1_offsets_data))
-extern const void *spike_panel_part_2_offsets_data;
-#define spike_panel_part_2_offsets ((const struct spike_panel_screen_offset *)(spike_panel_part_2_offsets_data))
-extern const void *flame_machine_back_wall_offsets_data;
-#define flame_machine_back_wall_offsets ((const struct flame_machine_offset *)(flame_machine_back_wall_offsets_data))
-extern const void *flame_machine_arm_sway_offsets_data;
-#define flame_machine_arm_sway_offsets ((const struct flame_machine_arm_sway *)(flame_machine_arm_sway_offsets_data))
-extern const void *flame_machine_flame_offsets_data;
-#define flame_machine_flame_offsets ((const struct flame_machine_offset *)(flame_machine_flame_offsets_data))
-extern const void *spiked_disc_hold_offsets_data;
-#define spiked_disc_hold_offsets ((const struct spiked_disc_hold_offset *)(spiked_disc_hold_offsets_data))
-extern const void *ice_launcher_hitbox_sizes_data;
-#define ice_launcher_hitbox_sizes ((const struct hitbox_size_pair *)(ice_launcher_hitbox_sizes_data))
-extern const void *ice_launcher_hitbox_offsets_data;
-#define ice_launcher_hitbox_offsets ((const struct hitbox_offset_pair *)(ice_launcher_hitbox_offsets_data))
-extern const void *crawler_walk_steps_data;
-#define crawler_walk_steps ((const struct crawler_walk_row *)(crawler_walk_steps_data))
-extern const void *crawler_collision_boxes_data;
-#define crawler_collision_boxes ((const struct hitbox_size_and_offset *)(crawler_collision_boxes_data))
-extern const void *crawler_segment_offsets_data;
-#define crawler_segment_offsets ((const struct crawler_piece_offset *)(crawler_segment_offsets_data))
-extern const void *crawler_tail_offsets_data;
-#define crawler_tail_offsets ((const struct crawler_piece_offset *)(crawler_tail_offsets_data))
-extern const void *crawler_head_offsets_data;
-#define crawler_head_offsets ((const struct crawler_piece_offset *)(crawler_head_offsets_data))
-extern const void *wall_piece_boxes_data;
-#define wall_piece_boxes ((const struct hitbox_size_and_offset *)(wall_piece_boxes_data))
-extern const void *shaking_block_boxes_data;
-#define shaking_block_boxes ((const struct hitbox_size_and_offset *)(shaking_block_boxes_data))
-extern const void *fence_post_offsets_data;
-#define fence_post_offsets ((const struct fence_offset *)(fence_post_offsets_data))
-extern const void *fence_post_boxes_data;
-#define fence_post_boxes ((const struct fence_post_box *)(fence_post_boxes_data))
-extern const void *fence_post_box_offsets_data;
-#define fence_post_box_offsets ((const struct fence_post_box_offset *)(fence_post_box_offsets_data))
-extern const void *fence_arc_offsets_data;
-#define fence_arc_offsets ((const struct fence_offset *)(fence_arc_offsets_data))
-extern const void *stage_03_floor_block_kinds_data;
-#define stage_03_floor_block_kinds ((const struct stage_03_floor_block_kind *)(stage_03_floor_block_kinds_data))
-extern const void *roller_wall_fragments_data;
-#define roller_wall_fragments ((const struct rock_debris_piece *)(roller_wall_fragments_data))
-extern const void *door_roller_layout_data;
-#define door_roller_layout ((const struct door_roller_spawn *)(door_roller_layout_data))
-extern const void *screen_sign_kinds_data;
-#define screen_sign_kinds ((const struct screen_sign_kind *)(screen_sign_kinds_data))
-extern const void *ram_target_debris_data;
-#define ram_target_debris ((const struct rock_debris_piece *)(ram_target_debris_data))
-extern const void *sink_swirl_effects_data;
-#define sink_swirl_effects ((const struct sink_swirl_effect *)(sink_swirl_effects_data))
-extern const void *stone_block_positions_data;
-#define stone_block_positions ((const struct stone_block_position *)(stone_block_positions_data))
-extern const void *geyser_line_starts_data;
-#define geyser_line_starts ((const struct geyser_line_start *)(geyser_line_starts_data))
-extern const void *scene_anchor_positions_data;
-#define scene_anchor_positions ((const struct object_start_place *)(scene_anchor_positions_data))
-extern const void *character_taken_bits_data;
-#define character_taken_bits ((const uint8_t *)(character_taken_bits_data))
-extern const void *chooser_voice_sounds_data;
-#define chooser_voice_sounds ((const struct chooser_voice_row *)(chooser_voice_sounds_data))
-extern const void *sprite_buffer_swaps_data;
-#define sprite_buffer_swaps ((const struct sprite_buffer_swap *)(sprite_buffer_swaps_data))
-extern const void *line_direction_steps_data;
-#define line_direction_steps ((const struct line_direction_step *)(line_direction_steps_data))
-extern const void *stage_palettes_data;
-#define stage_palettes ((const struct stage_palette *)(stage_palettes_data))
-extern const void *floor_slopes_data;
-#define floor_slopes ((const struct floor_slope *)(floor_slopes_data))
-extern const void *floor_types_data;
-#define floor_types ((const struct floor_block_type *)(floor_types_data))
-extern const void *teetering_animations_data;
-#define teetering_animations ((const struct teeter_animation_offsets *)(teetering_animations_data))
-extern const void *floor_type_player_states_data;
-#define floor_type_player_states ((const struct floor_type_player_state *)(floor_type_player_states_data))
-extern const void *screen_edge_push_directions_data;
-#define screen_edge_push_directions ((const struct screen_edge_push *)(screen_edge_push_directions_data))
-extern const void *hud_gauge_positions_3p_data;
-#define hud_gauge_positions_3p ((const struct screen_point *)(hud_gauge_positions_3p_data))
-extern const void *hud_gauge_positions_2p_data;
-#define hud_gauge_positions_2p ((const struct screen_point *)(hud_gauge_positions_2p_data))
-extern const void *hud_portrait_positions_3p_data;
-#define hud_portrait_positions_3p ((const struct screen_point *)(hud_portrait_positions_3p_data))
-extern const void *hud_portrait_positions_2p_data;
-#define hud_portrait_positions_2p ((const struct screen_point *)(hud_portrait_positions_2p_data))
-extern const void *hud_portrait_sprites_data;
-#define hud_portrait_sprites ((const struct hud_portrait_sprite *)(hud_portrait_sprites_data))
-extern const void *shocked_palettes_data;
-#define shocked_palettes ((const struct shocked_palette_row *)(shocked_palettes_data))
-extern const void *shrink_away_positions_data;
-#define shrink_away_positions ((const struct screen_point *)(shrink_away_positions_data))
-extern const void *edge_voice_scroll_ranges_data;
-#define edge_voice_scroll_ranges ((const struct edge_voice_scroll_range *)(edge_voice_scroll_ranges_data))
-extern const void *coin_setting_values_data;
-#define coin_setting_values ((const struct coin_setting_value *)(coin_setting_values_data))
+extern const struct spike_panel_screen_offset *spike_panel_head_offsets;
+extern const struct spike_panel_part_offset *spike_panel_part_1_offsets;
+extern const struct spike_panel_screen_offset *spike_panel_part_2_offsets;
+extern const struct flame_machine_offset *flame_machine_back_wall_offsets;
+extern const struct flame_machine_arm_sway *flame_machine_arm_sway_offsets;
+extern const struct flame_machine_offset *flame_machine_flame_offsets;
+extern const struct spiked_disc_hold_offset *spiked_disc_hold_offsets;
+extern const struct hitbox_size_pair *ice_launcher_hitbox_sizes;
+extern const struct hitbox_offset_pair *ice_launcher_hitbox_offsets;
+extern const struct crawler_walk_row *crawler_walk_steps;
+extern const struct hitbox_size_and_offset *crawler_collision_boxes;
+extern const struct crawler_piece_offset *crawler_segment_offsets;
+extern const struct crawler_piece_offset *crawler_tail_offsets;
+extern const struct crawler_piece_offset *crawler_head_offsets;
+extern const struct hitbox_size_and_offset *wall_piece_boxes;
+extern const struct hitbox_size_and_offset *shaking_block_boxes;
+extern const struct fence_offset *fence_post_offsets;
+extern const struct fence_post_box *fence_post_boxes;
+extern const struct fence_post_box_offset *fence_post_box_offsets;
+extern const struct fence_offset *fence_arc_offsets;
+extern const struct stage_03_floor_block_kind *stage_03_floor_block_kinds;
+extern const struct rock_debris_piece *roller_wall_fragments;
+extern const struct door_roller_spawn *door_roller_layout;
+extern const struct screen_sign_kind *screen_sign_kinds;
+extern const struct rock_debris_piece *ram_target_debris;
+extern const struct sink_swirl_effect *sink_swirl_effects;
+extern const struct stone_block_position *stone_block_positions;
+extern const struct geyser_line_start *geyser_line_starts;
+extern const struct object_start_place *scene_anchor_positions;
+extern const uint8_t *character_taken_bits;
+extern const struct chooser_voice_row *chooser_voice_sounds;
+extern const struct sprite_buffer_swap *sprite_buffer_swaps;
+extern const struct line_direction_step *line_direction_steps;
+extern const struct stage_palette *stage_palettes;
+extern const struct floor_slope *floor_slopes;
+extern const struct floor_block_type *floor_types;
+extern const struct opening_scene_position (*opening_scene_player_positions)[3];
+extern const struct climb_wall *climb_walls;
+extern const struct floor_push *pushing_floors;
+extern const struct slippery_floor *slippery_floors;
+extern const struct floor_push *liquid_floors;
+extern const struct teeter_sides *teetering_animations;
+extern const struct floor_type_player_state *floor_type_player_states;
+extern const struct screen_edge_push *screen_edge_push_directions;
+extern const struct screen_point *hud_gauge_positions_3p;
+extern const struct screen_point *hud_gauge_positions_2p;
+extern const struct screen_point *hud_portrait_positions_3p;
+extern const struct screen_point *hud_portrait_positions_2p;
+extern const struct hud_portrait_sprite *hud_portrait_sprites;
+extern const struct shocked_palette_row *shocked_palettes;
+extern const struct screen_point *shrink_away_positions;
+extern const struct edge_voice_scroll_range *edge_voice_scroll_ranges;
+extern const struct coin_setting_value *coin_setting_values;
 
 #include "state_game.h"
 extern struct game *game;

@@ -574,7 +574,7 @@ static uint8_t *place_of(const state_member *members, uint8_t *record, const cha
 /* set made[PLACE] = FUNCTION(): the function's number, as the program's data holds one, in a record the script makes up */
 static bool set_made(uint32_t place, const char *value)
 {
-	uint8_t *record = (uint8_t *)(uintptr_t)state_data_named("made_up");
+	uint8_t *record = state_made_up();
 
 	for (uint32_t number = 1; number < game_function_count; number++)
 	{
@@ -585,7 +585,8 @@ static bool set_made(uint32_t place, const char *value)
 				function = &state_functions[i];
 		if (function && strncmp(function->name, value, strlen(function->name)) == 0 && strcmp(value + strlen(function->name), "()") == 0)
 		{
-			memcpy(record + (place & 0xFFFFu), &number, sizeof number);
+			for (uint32_t i = 0; i < 4u; i++)
+				record[(place & 0xFFFFu) + i] = (uint8_t)(number >> (8u * i));
 			return true;
 		}
 	}
@@ -625,10 +626,10 @@ bool state_set(const char *path, const char *value)
 		const void *data;
 
 		snprintf(name, sizeof name, "%.*s", (int)(plus ? plus - value : (int)strlen(value)), value);
-		data = state_data_named(name);
+		data = state_records_at(row->name, name, plus ? (uint32_t)strtoul(plus + 1, NULL, 0) : 0u);
 		if (!data)
 			return false;
-		number = (uint64_t)(uintptr_t)data + (plus ? strtoul(plus + 1, NULL, 0) : 0u);
+		number = (uint64_t)(uintptr_t)data;
 	}
 	if (each == 1u)
 		*at = (uint8_t)number;

@@ -90,7 +90,7 @@ static uint32_t actions_held;     /* and held */
 
 static uint8_t text_attribute(void)
 {
-	return *(const uint8_t *)credits_label_text_data;    /* the credit line's colours */
+	return *credits_label_text;    /* the credit line's colours */
 }
 
 /* A cell of the text layer as it is: attribute << 8 | character */
@@ -344,31 +344,30 @@ void attract_title(void)
 }
 
 /* The credit line: with free play (always, in the console) nothing; the game's otherwise */
-void draw_credit_count_now(struct credit_block *credit_block, uint32_t *p_credits, uint32_t *p_coins_per_credit,
-	const uint8_t **p_text, video_text_place *p_text_position)
+void draw_credit_count_now(struct credit_block *credit_block, video_text_place *text_position)
 {
 	if (game->free_play == 0u)
-		original_draw_credit_count_now(credit_block, p_credits, p_coins_per_credit, p_text, p_text_position);
+		original_draw_credit_count_now(credit_block, text_position);
 }
 
 /* A start prompt, every 16th frame: the console has no coins, so with fewer credits than a start takes
    (CONTINUES' spent) it shows none, not "Insert coin", and the count beside it says 0 (the "Push start
    button" it showed before is erased); none either for a player TIME ATTACK keeps out (not in its run) */
-void blink_start_prompt(struct credit_block *credit_block, const uint16_t *prompt_texts, uint32_t *p_blink_bit,
-	const uint8_t **p_text, video_text_place *p_text_position)
+void blink_start_prompt(struct credit_block *credit_block, const uint8_t *const *prompt_texts, video_text_place text_position)
 {
 	const uint32_t player = current_object->player;
+	const uint8_t *text = NULL;
 	const bool kept_out = time_attack && clock_running && player < 3u && (time_attack_players & (1u << player)) == 0u;
 
 	if (kept_out || (game->free_play == 0u && credit_block->credits < game->credits_per_start))
 	{
 		if ((game->frame_counter & 0xFu) != 0u)
 			return;
-		*p_text = record_at(prompt_texts, prompt_texts[0]);
-		erase_text_lines(p_text, p_text_position);
+		text = prompt_texts[0];
+		erase_text_lines(&text, &text_position);
 		return;
 	}
-	original_blink_start_prompt(credit_block, prompt_texts, p_blink_bit, p_text, p_text_position);
+	original_blink_start_prompt(credit_block, prompt_texts, text_position);
 }
 
 /* ---- the menu ---- */
@@ -1369,31 +1368,26 @@ enum { SCRIPT_SET_CELL = 0x80, SCRIPT_COUNT_UP = 0x89, SCRIPT_CLEAR_PAGES = 0x98
    memory's page */
 static void backdrop_cells(uint16_t *cells)
 {
-	const uint8_t *script = sonic_head_pattern_script_data;
+	const uint8_t *script = sonic_head_pattern_script;
 	uint32_t cell = 0, count = 0;
 	uint16_t tile = 0;
 
 	for (;;)
 	{
-		const uint8_t code = *script++;
-		const union layer_script_data *data = LAYER_SCRIPT_DATA(script);
+		const uint8_t code = next_byte(&script);
 
 		if (code == SCRIPT_CLEAR_PAGES)    /* the write position at the page, its cells 0 */
 		{
-			cell = data->clear.cell & (BACKDROP_CELLS - 1u);
+			cell = next_number(&script) & (BACKDROP_CELLS - 1u);
 			memset(cells, 0, BACKDROP_CELLS * sizeof(cells[0]));
-			script += sizeof data->clear;
+			next_byte(&script);    /* (how many pages: the one) */
 		}
 		else if (code == SCRIPT_SET_CELL)
-		{
-			cell = data->address.cell & (BACKDROP_CELLS - 1u);
-			script += sizeof data->address;
-		}
+			cell = next_number(&script) & (BACKDROP_CELLS - 1u);
 		else if (code == SCRIPT_COUNT_UP)    /* count cells of tile, tile + 1 and so on */
 		{
-			count = data->run.count;
-			tile = data->run.cell;
-			script += sizeof data->run;
+			count = next_byte(&script);
+			tile = next_number(&script);
 			for (; count != 0u && cell < BACKDROP_CELLS; count--)
 				cells[cell++] = tile++;
 		}
@@ -1414,7 +1408,7 @@ void console_backdrop(uint32_t *pixels)
 	   blue, green and red in bits 14-12, the rest 4:4:4) */
 	for (pen = 0; pen < 16; pen++)
 	{
-		const uint16_t value = ((const uint16_t *)ground_layer_picture_palette_data)[pen];
+		const uint16_t value = ground_layer_picture_palette->colours[pen];
 		const uint32_t red = ((value >> 12) & 1u) | ((value << 1) & 0x1Eu);
 		const uint32_t green = ((value >> 13) & 1u) | ((value >> 3) & 0x1Eu);
 		const uint32_t blue = ((value >> 14) & 1u) | ((value >> 7) & 0x1Eu);
@@ -2014,11 +2008,11 @@ static void build_map(void)
 	video_mode_clear(VIDEO_MODE_TILE_BANK);
 	game->vblank_copies_pending = 0u;
 	game->vblank_copy_count = 0u;
-	load_palette_list(tile_bank_0_palette_list_data);
-	run_layer_script(map_monitor_script_data);
+	load_palette_list(tile_bank_0_palette_list);
+	run_layer_script(map_monitor_script);
 	game->front_layer_scroll_x = 0u;
 	game->front_layer_scroll_y = 0u;
-	run_layer_script(map_eggman_head_script_data);
+	run_layer_script(map_eggman_head_script);
 	game->ground_layer_pages[0] = 0x101u;
 	game->ground_layer_pages[1] = 0x101u;
 	game->front_layer_pages[0] = 0u;
@@ -2061,8 +2055,8 @@ static void draw_map(void)
 	static struct object name_block, head_block;    /* (the game's map_marker_blocks are the markers' and badges') */
 	struct object *const object = current_object;
 	struct object *block = game->map_marker_blocks;
-	const struct map_marker_layout *entry = map_marker_layouts_data;    /* the markers, then their number badges */
-	const struct map_marker_blink *names = map_marker_blink_sprites_data;    /* a level's name beside its marker */
+	const struct map_marker_layout *entry = map_marker_layouts;    /* the markers, then their number badges */
+	const struct map_marker_blink *names = map_marker_blink_sprites;    /* a level's name beside its marker */
 	int group, marker;
 
 	map_blink++;
@@ -2086,7 +2080,7 @@ static void draw_map(void)
 	}
 	if (map_choice > 0)    /* (the player's head where the name's arrow points, as the map screen shows its icon) */
 		queue_map_sprite(&head_block, 0xAu, 0u, map_heads[map_choice][0], map_heads[map_choice][1],
-			ranking_portrait_frame_list(CHARACTER_SONIC)[0], ranking_portrait_palettes[CHARACTER_SONIC]);
+			ranking_portrait_frames[CHARACTER_SONIC][0], ranking_portrait_palettes[CHARACTER_SONIC]);
 	else if (time_attack)
 		queue_map_sprite(&name_block, 0xAu, 0u, ALL_GAME_X, ALL_GAME_Y, ALL_GAME_FRAME, MAP_NAME_PALETTE);    /* (the whole game) */
 	else
@@ -2325,21 +2319,15 @@ static bool run_shows(double ax, double ay, double dx, double dy, double high, i
 		&& narrow(ay, dy, y + CELL_PIXELS, &low, &high) && narrow(-ay, -dy, BOARD_HEIGHT - y, &low, &high);
 }
 
-/* The stage's list of a table of its sections (a value a section), which has first where each stage's is */
-static const uint16_t *stage_sections(const uint16_t *table)
-{
-	return record_at(table, table[game->stage]);
-}
-
 /* The board's picture shows some of the map's cell at x, y from somewhere on the stage's camera path: each
    section from its start (stage_section_limits_x/_y, from camera_origin_x/_y, as load_camera_start_section
    puts the camera) straight to the next's; the last (the next section's end, stage_section_ends, is
    SECTIONS_END) has no limit: its direction (stage_section_directions_x/_y) on and on */
 static bool cell_ever_shown(int x, int y)
 {
-	const uint16_t *xs = stage_sections(stage_section_limits_x);
-	const uint16_t *ys = stage_sections(stage_section_limits_y);
-	const uint16_t *ends = stage_sections(stage_section_ends);
+	const int16_t *xs = stage_section_limits_x[game->stage];
+	const int16_t *ys = stage_section_limits_y[game->stage];
+	const uint16_t *ends = stage_section_ends[game->stage];
 	uint32_t section;
 
 	for (section = 0; section < SECTIONS_MOST; section++)
@@ -2348,8 +2336,8 @@ static bool cell_ever_shown(int x, int y)
 		const double ay = (uint16_t)(ys[section] + game->camera_origin_y);
 
 		if (ends[section + 1u] == SECTIONS_END)
-			return run_shows(ax, ay, (int16_t)stage_sections(stage_section_directions_x)[section],
-				(int16_t)stage_sections(stage_section_directions_y)[section], HUGE_VAL, x, y);
+			return run_shows(ax, ay, stage_section_directions_x[game->stage][section],
+				stage_section_directions_y[game->stage][section], HUGE_VAL, x, y);
 		if (run_shows(ax, ay, (uint16_t)(xs[section + 1u] + game->camera_origin_x) - ax,
 				(uint16_t)(ys[section + 1u] + game->camera_origin_y) - ay, 1.0, x, y))
 			return true;
@@ -2879,7 +2867,7 @@ void console_debug_section(int step)
 /* The section the camera is in: load_camera_start_section leaves section_limit_x_list two entries past it */
 static int current_section(void)
 {
-	return (int)(game->section_limit_x_list - (const int16_t *)stage_sections(stage_section_limits_x)) - 2;
+	return (int)(game->section_limit_x_list - stage_section_limits_x[game->stage]) - 2;
 }
 
 /* F7 and F8 (the port): the camera at the start of the section before or after, as the scroll skip
@@ -3302,7 +3290,7 @@ void run_game_mode(void)
 		game->stage = stage_select_stage;
 		/* (as the game's set_cleared_stages: the stage the count is at, and nothing of a stage set up yet) */
 		game->cleared_stages = stage_select_cleared_values[game->stage];
-		game->stage = read_unaligned16(record_at(stage_order_data, game->cleared_stages * 2u));
+		game->stage = stage_order[game->cleared_stages];
 		game->stage_init_flags = 0u;
 		game->stage_start_kind = 1u;
 		game->game_mode = 2u;
@@ -3716,22 +3704,15 @@ static const struct
 };
 
 #define SPRITE_PALETTES_AT   0x9800u    /* where default_palette_list puts the sprites' palettes */
-#define PALETTES_REPEATED    4u         /* a palette_list_entry's copy_mode with the palettes after it */
 
 /* The sprites' palettes in the program's data, 16 colours each: default_palette_list's entry says where */
 static const uint16_t *sprite_palettes(void)
 {
-	const struct palette_load_list *list = record_at(default_palette_list_data, 0u);
-	const struct palette_list_entry *entry = record_at(default_palette_list_data, sizeof *list);
-	uint32_t i;
+	const struct palette_load_list *list = default_palette_list;
 
-	for (i = 0; i < list->entry_count; i++)
-	{
-		if (entry->palette_offset == SPRITE_PALETTES_AT)
-			return data_link(entry->source);
-		entry = record_at(entry, sizeof *entry
-			+ (entry->copy_mode == PALETTES_REPEATED ? sizeof(struct palette_repeat_source) : 0u));
-	}
+	for (uint32_t i = 0; i < list->count; i++)
+		if (list->entries[i].palette_offset == SPRITE_PALETTES_AT)
+			return list->entries[i].source;
 	return NULL;
 }
 
@@ -3869,7 +3850,7 @@ void run_test_mode(void)
 
 		/* (the arrow off its line before the cursor leaves it, as service has it: test_menu erases it where
 		   the cursor is, by then the new line; the blink's count as it was) */
-		erase_test_cursor(test_menu_cursor_positions_data);
+		erase_test_cursor(test_menu_cursor_positions);
 		game->test_cursor_blink = blink;
 		game->test_cursor = (uint8_t)(game->test_cursor == 0u ? TEST_MENU_LAST : game->test_cursor - 1u);
 		if (platform_saved_moving_seat() == 0u && game->test_cursor == TEST_MENU_SEAT)

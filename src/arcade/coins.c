@@ -3,7 +3,7 @@
  *    Description: coins and credits: the coin inputs and counters, the credits and start prompts drawn outside a game
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -319,10 +319,9 @@ void save_credits(void)
    prompt (blink_start_prompt). */
 void draw_attract_credits(void)
 {
-	uint32_t credits = game->inputs_pressed, blink_bit = game->inputs_released;
-	const uint8_t *message_text = NULL, *ignored = NULL;
+	const uint8_t *message_text = two_credits_one_play_text;
 	struct credit_block *credit_block = NULL;
-	const uint16_t *prompt_texts = NULL;
+	const uint8_t *const *prompt_texts = NULL;
 	video_text_place text_position = { 0 };
 
 	switch (game->cabinet_config)
@@ -331,48 +330,45 @@ void draw_attract_credits(void)
 	case 1:
 	case 4:
 		credit_block = &game->credit_blocks[0];
-		text_position = video_text_named(common_credit_position);
-		draw_credit_count(credit_block, &credits, &blink_bit, &message_text, &text_position);
+		text_position = video_text_named(common_credit_position[0]);
+		draw_credit_count(credit_block, &text_position);
 		blink_demo_prompt();
 		if (game->credits_per_start == 2u && game->free_play == 0u)
-		{
-			message_text = two_credits_one_play_text_data;
-			message_text = print_text_at(message_text, &text_position);
-		}
+			print_text_at(message_text, &text_position);
 		break;
 	case 2:
 		credit_block = &game->credit_blocks[1];
-		text_position = video_text_named(credit_position_p3);
-		draw_credit_count(credit_block, &credits, &blink_bit, &ignored, &text_position);
-		text_position = video_text_named(start_prompt_position_p3);
-		prompt_texts = start_prompt_texts_data;
-		blink_start_prompt(credit_block, prompt_texts, &blink_bit, &ignored, &text_position);
+		text_position = video_text_named(credit_position_p3[0]);
+		draw_credit_count(credit_block, &text_position);
+		text_position = video_text_named(start_prompt_position_p3[0]);
+		prompt_texts = start_prompt_texts;
+		blink_start_prompt(credit_block, prompt_texts, text_position);
 		credit_block = &game->credit_blocks[0];
 		text_position = video_text_named(credit_positions_3p[0]);
-		draw_credit_count(credit_block, &credits, &blink_bit, &message_text, &text_position);
+		draw_credit_count(credit_block, &text_position);
 		text_position = video_text_named(start_prompt_positions_3p[0]);
-		prompt_texts = start_prompt_texts_data;
-		blink_start_prompt(credit_block, prompt_texts, &blink_bit, &message_text, &text_position);
+		prompt_texts = start_prompt_texts;
+		blink_start_prompt(credit_block, prompt_texts, text_position);
 		break;
 	case 3:
 		credit_block = &game->credit_blocks[2];
-		text_position = video_text_named(credit_position_p3);
-		draw_credit_count(credit_block, &credits, &blink_bit, &message_text, &text_position);
-		text_position = video_text_named(start_prompt_position_p3);
-		prompt_texts = start_prompt_texts_data;
-		blink_start_prompt(credit_block, prompt_texts, &blink_bit, &ignored, &text_position);
+		text_position = video_text_named(credit_position_p3[0]);
+		draw_credit_count(credit_block, &text_position);
+		text_position = video_text_named(start_prompt_position_p3[0]);
+		prompt_texts = start_prompt_texts;
+		blink_start_prompt(credit_block, prompt_texts, text_position);
 		credit_block = &game->credit_blocks[1];
-		text_position = video_text_named(credit_position_p2);
-		draw_credit_count(credit_block, &credits, &blink_bit, &ignored, &text_position);
-		text_position = video_text_named(start_prompt_position_p2);
-		prompt_texts = start_prompt_texts_data;
-		blink_start_prompt(credit_block, prompt_texts, &blink_bit, &ignored, &text_position);
+		text_position = video_text_named(credit_position_p2[0]);
+		draw_credit_count(credit_block, &text_position);
+		text_position = video_text_named(start_prompt_position_p2[0]);
+		prompt_texts = start_prompt_texts;
+		blink_start_prompt(credit_block, prompt_texts, text_position);
 		credit_block = &game->credit_blocks[0];
 		text_position = video_text_named(credit_positions_3p[0]);
-		draw_credit_count(credit_block, &credits, &blink_bit, &message_text, &text_position);
+		draw_credit_count(credit_block, &text_position);
 		text_position = video_text_named(start_prompt_positions_3p[0]);
-		prompt_texts = start_prompt_texts_data;
-		blink_start_prompt(credit_block, prompt_texts, &blink_bit, &message_text, &text_position);
+		prompt_texts = start_prompt_texts;
+		blink_start_prompt(credit_block, prompt_texts, text_position);
 		break;
 	}
 }
@@ -382,7 +378,7 @@ void draw_attract_credits(void)
    would miss the text map, and with individual chutes they are not all draw_attract_credits' ones. */
 void erase_attract_credits(void)
 {
-	const uint16_t *prompt_texts = NULL;
+	const uint8_t *const *prompt_texts = NULL;
 	video_text_place text_position = {0};
 
 	switch (game->cabinet_config)
@@ -390,39 +386,39 @@ void erase_attract_credits(void)
 	case 0:
 	case 1:
 	case 4:
-		text_position = video_text_place_of(common_credit_position);
+		text_position = video_text_place_of(common_credit_position[0]);
 		erase_credit_count(text_position);
-		text_position = video_text_place_of(common_start_prompt_position);
-		prompt_texts = common_start_prompt_texts_data;
+		text_position = video_text_place_of(common_start_prompt_position[0]);
+		prompt_texts = common_start_prompt_texts;
 		erase_start_prompt(text_position, prompt_texts);
 		return;
 	case 2:
-		text_position = video_text_place_of(credit_position_p2);
+		text_position = video_text_place_of(credit_position_p2[0]);
 		erase_credit_count(text_position);
-		text_position = video_text_place_of(start_prompt_position_p2);
-		prompt_texts = start_prompt_texts_data;
+		text_position = video_text_place_of(start_prompt_position_p2[0]);
+		prompt_texts = start_prompt_texts;
 		erase_start_prompt(text_position, prompt_texts);
-		text_position = video_text_place_of(credit_position_p3);
+		text_position = video_text_place_of(credit_position_p3[0]);
 		erase_credit_count(text_position);
 		text_position = video_text_place_of(start_prompt_positions_3p[0]);
-		prompt_texts = start_prompt_texts_data;
+		prompt_texts = start_prompt_texts;
 		erase_start_prompt(text_position, prompt_texts);
 		return;
 	case 3:
-		text_position = video_text_place_of(credit_position_p3);
+		text_position = video_text_place_of(credit_position_p3[0]);
 		erase_credit_count(text_position);
-		text_position = video_text_place_of(start_prompt_position_p3);
-		prompt_texts = start_prompt_texts_data;
+		text_position = video_text_place_of(start_prompt_position_p3[0]);
+		prompt_texts = start_prompt_texts;
 		erase_start_prompt(text_position, prompt_texts);
-		text_position = video_text_place_of(credit_position_p2);
+		text_position = video_text_place_of(credit_position_p2[0]);
 		erase_credit_count(text_position);
-		text_position = video_text_place_of(start_prompt_position_p2);
-		prompt_texts = start_prompt_texts_data;
+		text_position = video_text_place_of(start_prompt_position_p2[0]);
+		prompt_texts = start_prompt_texts;
 		erase_start_prompt(text_position, prompt_texts);
-		text_position = video_text_place_of(credit_position_p3);
+		text_position = video_text_place_of(credit_position_p3[0]);
 		erase_credit_count(text_position);
 		text_position = video_text_place_of(start_prompt_positions_3p[0]);
-		prompt_texts = start_prompt_texts_data;
+		prompt_texts = start_prompt_texts;
 		erase_start_prompt(text_position, prompt_texts);
 		return;
 	}
@@ -432,68 +428,48 @@ void erase_attract_credits(void)
    outputs off) while bit 5 - frames_per_wait of frame_counter is set; else "Push start button" with
    free_play or enough credits, "Insert coin" with nothing in, or "Insert more coin" ("2 credits start"
    by turns when 2 are needed). Its cabinet_config test changes nothing. */
-void CONSOLE_ORIGINAL(blink_start_prompt)(struct credit_block *credit_block, const uint16_t *prompt_texts, uint32_t *p_blink_bit, const uint8_t **p_text, video_text_place *p_text_position)
+void CONSOLE_ORIGINAL(blink_start_prompt)(struct credit_block *credit_block, const uint8_t *const *prompt_texts, video_text_place text_position)
 {
-	uint16_t credits = 0;
-	uint32_t prompt_index = 0;
+	const uint32_t blink_bit = 5u - game->frames_per_wait;
+	const uint8_t *text = prompt_texts[0];
 
-	if ((game->frame_counter & 0xFu) == 0u)
+	if ((game->frame_counter & 0xFu) != 0u)
+		return;
+	if ((game->frame_counter & (1u << (blink_bit & 31u))) != 0u)
 	{
-		prompt_index = 0u;
-		*p_blink_bit = (uint8_t)(5u - game->frames_per_wait);
-		if ((game->frame_counter & (1u << (*p_blink_bit & 31u))) != 0u)
-		{
-			platform_outputs_set(platform_outputs() & ~0xCu);
-			*p_text = record_at(prompt_texts, prompt_texts[prompt_index]);
-			erase_text_lines(p_text, p_text_position);
-			return;
-		}
-		if (game->free_play != 0u)
-		{
-			if ((game->cabinet_config & 1u) == 0u && game->setting_moving_seat == 0u)
-				stale_depth = DEPTH_BEHIND;
-		}
-		else
-		{
-			credits = credit_block->credits;
-			if (game->credits_per_start <= credits)
-			{
-				if ((game->cabinet_config & 1u) == 0u && game->setting_moving_seat == 0u)
-					stale_depth = DEPTH_BEHIND;
-				*p_text = record_at(prompt_texts, prompt_texts[prompt_index]);
-				print_text_lines(p_text, p_text_position);
-				return;
-			}
-			prompt_index = 1u;
-			if (game->credits_per_start == 2u)
-			{
-				(*p_blink_bit)++;
-				if ((game->frame_counter & (1u << (*p_blink_bit & 31u))) != 0u)
-					prompt_index = 3u;
-			}
-			if (credit_block->coins == 0u && credits == 0u)
-				prompt_index = 2u;
-		}
-		*p_text = record_at(prompt_texts, prompt_texts[prompt_index]);
-		print_text_lines(p_text, p_text_position);
+		platform_outputs_set(platform_outputs() & ~0xCu);
+		erase_text_lines(&text, &text_position);
+		return;
 	}
+	if (game->free_play != 0u || game->credits_per_start <= credit_block->credits)
+	{
+		if ((game->cabinet_config & 1u) == 0u && game->setting_moving_seat == 0u)
+			stale_depth = DEPTH_BEHIND;
+	}
+	else if (credit_block->coins == 0u && credit_block->credits == 0u)
+		text = prompt_texts[2];
+	else if (game->credits_per_start == 2u && (game->frame_counter & (1u << ((blink_bit + 1u) & 31u))) != 0u)
+		text = prompt_texts[3];
+	else
+		text = prompt_texts[1];
+	print_text_lines(&text, &text_position);
 }
 
 /* Unused: turns the seats' outputs off and erases prompt 1 of prompt_texts ("Insert more coin") at
    text_position (erase_text_lines). */
-void erase_start_prompt(video_text_place text_position, const uint16_t *prompt_texts)
+void erase_start_prompt(video_text_place text_position, const uint8_t *const *prompt_texts)
 {
 	const uint8_t *text = NULL;
 
 	platform_outputs_set(platform_outputs() & ~0xCu);
-	text = record_at(prompt_texts, prompt_texts[1]);
+	text = prompt_texts[1];
 	erase_text_lines(&text, &text_position);
 }
 
 /* Redraws credit_block's count at text_position (draw_credit_count_now) the first time, while its bit of
    stage_init_flags (0xF, 0x12, 0x13 for blocks 1 to 3) is clear, or when the block's changed flag is
    set. */
-void draw_credit_count(struct credit_block *credit_block, uint32_t *p_credits, uint32_t *p_coins_per_credit, const uint8_t **p_text, video_text_place *p_text_position)
+void draw_credit_count(struct credit_block *credit_block, video_text_place *text_position)
 {
 	uint32_t drawn_bit = 0;
 	uint32_t old_flags = 0;
@@ -508,7 +484,7 @@ void draw_credit_count(struct credit_block *credit_block, uint32_t *p_credits, u
 	old_flags = game->stage_init_flags;
 	game->stage_init_flags = old_flags | (1u << (drawn_bit & 31u));
 	if ((old_flags & (1u << (drawn_bit & 31u))) == 0u || credit_block->changed != 0u)
-		draw_credit_count_now(credit_block, p_credits, p_coins_per_credit, p_text, p_text_position);
+		draw_credit_count_now(credit_block, text_position);
 }
 
 /* the text cell 'cells' to the right of place */
@@ -522,55 +498,39 @@ static video_text_place text_beside(video_text_place place, int32_t cells)
    free_play; else "credit" ("credits" from 2), the count as two BCD digits (one below 10), then the
    coins toward the next credit as a small fraction over credit_coin_cost (draw_fraction), cleared when
    none or when a credit costs 1 coin. */
-void CONSOLE_ORIGINAL(draw_credit_count_now)(struct credit_block *credit_block, uint32_t *p_credits, uint32_t *p_coins_per_credit, const uint8_t **p_text, video_text_place *p_text_position)
+void CONSOLE_ORIGINAL(draw_credit_count_now)(struct credit_block *credit_block, video_text_place *text_position)
 {
-	video_text_place text_position = *p_text_position;
-	uint8_t r1 = 0, attribute = 0;
-	uint32_t plural_cell = 0;
-	uint8_t tens_nibble = 0;
+	const uint8_t credits = credit_block->credits;
+	const uint8_t *text = free_play_text;
+	const uint8_t tens = (credits / 10u) << 4;
+	uint16_t cell = 0;
 
 	if (game->free_play != 0u)
 	{
-		*p_text = free_play_text_data;
-		print_text_here(p_text, p_text_position);
+		print_text_here(&text, text_position);
 		return;
 	}
-	*p_text = credits_label_text_data;
-	plural_cell = print_text_here(p_text, &text_position);
-	r1 = credit_block->credits;
-	if (r1 >= 2u)
+	text = credits_label_text;
+	cell = print_text_here(&text, text_position);
+	if (credits >= 2u)
+		video_text_word(text_beside(*text_position, -2), VIDEO_TEXT_CHARACTER(cell, 's'));
+	if (tens == 0u)
 	{
-		plural_cell = (plural_cell & ~0xFFu) | 0x73u;
-		video_text_word(text_beside(text_position, -2), plural_cell);
+		video_text_word(text_beside(*text_position, 1), 0u);
+		video_text_left(text_position);
 	}
-	plural_cell = (plural_cell & ~0xFFu) | r1;
-	plural_cell = (plural_cell & ~0xFFu) | ((uint8_t)plural_cell / 0xAu);
-	r1 = r1 % 0xAu;
-	tens_nibble = plural_cell << 4;
-	plural_cell = (plural_cell & ~0xFFu) | tens_nibble;
-	if (tens_nibble == 0u)
-	{
-		video_text_word(text_beside(text_position, 1), 0u);
-		video_text_left(&text_position);
-	}
-	plural_cell = plural_cell | r1;
-	*p_credits = plural_cell;
-	*p_credits = draw_credit_digits(plural_cell, *p_credits, text_position);
-	video_text_move(&text_position, 2u);
-	*p_coins_per_credit = game->credit_coin_cost;
-	if (*p_coins_per_credit != 1u)
-	{
-		*p_credits = credit_block->coins;
-		if (*p_credits != 0u)
-		{
-			attribute = 0u;
-			*p_text_position = text_position;
-			draw_fraction(attribute, p_credits, p_coins_per_credit, p_text_position);
-			return;
-		}
-	}
-	video_text_words(text_position, 0u, 0u);
-	*p_text_position = text_position;
+	draw_credit_digits(tens | credits % 10u, cell, *text_position);
+	video_text_move(text_position, 2u);
+	if (game->credit_coin_cost != 1u && credit_block->coins != 0u)
+		draw_fraction(0u, credit_block->coins, game->credit_coin_cost, text_position);
+	else
+		video_text_words(*text_position, 0u, 0u);
+}
+
+/* four rows of a digit, 8 pixels each, the top one in the low byte */
+static uint32_t four_rows(const uint8_t *rows)
+{
+	return rows[0] | (uint32_t)rows[1] << 8 | (uint32_t)rows[2] << 16 | (uint32_t)rows[3] << 24;
 }
 
 /* Unused: hands back the pixel rows of a small fraction: numerator_top_rows and numerator_bottom_rows
@@ -579,13 +539,13 @@ void CONSOLE_ORIGINAL(draw_credit_count_now)(struct credit_block *credit_block, 
    fraction_slash_bottom_rows). */
 void build_fraction_glyph(uint32_t numerator, uint32_t denominator, uint32_t *p_numerator_top_rows, uint32_t *p_numerator_bottom_rows, uint32_t *p_denominator_top_rows, uint32_t *p_denominator_bottom_rows)
 {
-	const uint32_t *numerator_rows = record_at(fraction_digit_font_data, 3u + numerator * 8u);
-	const uint32_t *denominator_rows = record_at(fraction_digit_font_data, denominator * 8u);
+	const uint8_t *numerator_rows = &fraction_digit_font[numerator * 8u + 3u];
+	const uint8_t *denominator_rows = &fraction_digit_font[denominator * 8u];
 
-	*p_numerator_top_rows = numerator_rows[0];
-	*p_numerator_bottom_rows = numerator_rows[1];
-	*p_denominator_top_rows = denominator_rows[0] | fraction_slash_top_rows;
-	*p_denominator_bottom_rows = denominator_rows[1] | fraction_slash_bottom_rows;
+	*p_numerator_top_rows = four_rows(numerator_rows);
+	*p_numerator_bottom_rows = four_rows(numerator_rows + 4);
+	*p_denominator_top_rows = four_rows(denominator_rows) | fraction_slash_top_rows[0];
+	*p_denominator_bottom_rows = four_rows(denominator_rows + 4) | fraction_slash_bottom_rows[0];
 }
 
 /* Unused: blanks the credit line at text_position: erase_text_here over credits_label_text ("credit "),
@@ -596,7 +556,7 @@ void erase_credit_count(video_text_place text_position)
 	uint16_t cell = 0;
 	const uint8_t *text = NULL;
 
-	text = credits_label_text_data;
+	text = credits_label_text;
 	cell = 0u;
 	erase_text_here(cell, &text, &text_position);
 	erase_text_here(cell, &text, &text_position);
@@ -614,32 +574,23 @@ static void save_credit_pool(enum saved_copy copy)
 
 /* Unused: unless free_play, adds credits_to_add to credit_pool, at most 9 (credit_pool_coins cleared at
    the cap), and copies it to the bookkeeping's coin credits and its backup copy around
-   update_bookkeeping_checksum. Hands back the credits added in its low byte (0 with free play). */
-uint32_t add_to_credit_pool(uint32_t credits_to_add)
+   update_bookkeeping_checksum. Hands back the credits added (0 with free play). */
+uint8_t add_to_credit_pool(uint8_t credits_to_add)
 {
-	uint8_t credits_added = 0, excess = 0;
-	uint32_t result = 0;
-	uint8_t new_total = 0;
+	const uint8_t new_total = credits_to_add + game->credit_pool;
 
 	if (game->free_play != 0u)
-	{
-		credits_to_add &= ~0xFFu;
-		return credits_to_add;
-	}
-	credits_added = (uint8_t)credits_to_add;
-	new_total = credits_to_add + game->credit_pool;
-	excess = (uint8_t)(new_total - 9u);
+		return 0u;
 	if ((int8_t)new_total >= 9)
 	{
 		game->credit_pool_coins = 0u;
-		credits_added -= excess;
+		credits_to_add -= new_total - 9u;
 	}
-	game->credit_pool += credits_added;
+	game->credit_pool += credits_to_add;
 	save_credit_pool(SAVED_BLOCK);
 	update_bookkeeping_checksum();
 	save_credit_pool(SAVED_BACKUP);
-	result = credits_added;
-	return result;
+	return credits_to_add;
 }
 
 /* Unused: unless free_play, takes credits_to_take from credit_pool and copies it to
@@ -668,8 +619,6 @@ static video_text_place player_credit_text_place(const uint16_t *positions_2p, c
 void draw_player_credits(void)
 {
 	struct credit_block *credit_block = NULL;
-	uint32_t credits = 0, coins_per_credit = 0;
-	const uint8_t *credit_text = NULL;
 	video_text_place place = {0};
 
 	switch (game->cabinet_config)
@@ -685,7 +634,7 @@ void draw_player_credits(void)
 		break;
 	}
 	place = player_credit_text_place(credit_positions_2p, credit_positions_3p);
-	draw_credit_count_now(credit_block, &credits, &coins_per_credit, &credit_text, &place);
+	draw_credit_count_now(credit_block, &place);
 }
 
 /* Blinks the start prompt (blink_start_prompt, start_prompt_texts) at the player's prompt position, with
@@ -693,8 +642,6 @@ void draw_player_credits(void)
 void CONSOLE_ORIGINAL(draw_player_start_prompt)(void)
 {
 	struct credit_block *credit_block = NULL;
-	uint32_t blink_bit = 0;
-	const uint8_t *text = NULL;
 	video_text_place prompt_position = {0};
 
 	switch (game->cabinet_config)
@@ -712,7 +659,7 @@ void CONSOLE_ORIGINAL(draw_player_start_prompt)(void)
 		unreachable();
 	}
 	prompt_position = player_credit_text_place(start_prompt_positions_2p, start_prompt_positions_3p);
-	blink_start_prompt(credit_block, start_prompt_texts_data, &blink_bit, &text, &prompt_position);
+	blink_start_prompt(credit_block, start_prompt_texts, prompt_position);
 }
 
 /* Joins the player when it has cost credits (none on free play) and its start button (trackball button

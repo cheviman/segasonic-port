@@ -3,7 +3,7 @@
  *    Description: between the map and the screen: projecting objects, the floor under a point, unprojecting a screen point; square roots, angles and BCD
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -117,21 +117,15 @@ void update_screen_position(void)
 	current_object->screen_y = row_at_height(current_object->projected_y, current_object->z) - game->view_y + current_object->sprite_offset_y;
 }
 
-/* A screen coordinate into the lower 16 bits of a point's coordinate; the upper ones stay. */
-static void set_screen_half(uint32_t *coordinate, uint16_t screen)
-{
-	*coordinate = (*coordinate & 0xFFFF0000u) | screen;
-}
-
 /* The screen position of the map point x, y (16.16) at height z: projected as in project_object, less the
-   view. The screen x and y replace the lower 16 bits of x and y. */
+   view, in x and y. */
 void project_point(uint32_t z, uint32_t *x, uint32_t *y)
 {
 	const int32_t projected_x = isometric_x(*x, *y);
 	const uint32_t projected_y = isometric_y(*x, *y);
 
-	set_screen_half(x, projected_x - game->view_x);
-	set_screen_half(y, row_at_height(projected_y, z) - game->view_y);
+	*x = (uint16_t)(projected_x - game->view_x);
+	*y = (uint16_t)(row_at_height(projected_y, z) - game->view_y);
 }
 
 /* The screen y, at height z, of a point already projected. */
@@ -155,7 +149,7 @@ void project_object_in_own_view(void)
 /* Whether one of the four points of outline lies in the 576 by 480 area from left, top. */
 static bool outline_has_point_in_area(const struct floor_outline *outline, int16_t left, int16_t top)
 {
-	const struct floor_outline_corner *corners = (const struct floor_outline_corner *)outline;
+	const struct floor_outline_corner *corners = outline->corners;
 	uint32_t i = 0;
 
 	for (i = 0; i < 4u; i++)
@@ -164,64 +158,23 @@ static bool outline_has_point_in_area(const struct floor_outline *outline, int16
 	return false;
 }
 
-/* Byte 'at' of a stage's floor blocks as they are stored, the low byte of each value first; below 0, of the
-   count before them. */
-static uint32_t stored_floor_byte(const void *blocks, int32_t at)
+/* What the original reads as floor block -1 (no floor): the stage's first a byte early, so that each value takes
+   in the top byte of what comes before it. */
+const struct floor_block *floor_block_before_first(const struct floor_block_list *list)
 {
-	const struct floor_block *block = NULL;
-	uint32_t place = 0;
+	static struct floor_block before;
+	const struct floor_block *first = list->blocks;
 
-	if (at < 0)
-		return (uint8_t)(*(const uint16_t *)blocks >> (8 * (at + 2)));
-	block = (const struct floor_block *)(const void *)((const uint8_t *)blocks + 2) + at / (int32_t)sizeof *block;
-	place = (uint32_t)at % sizeof *block;
-	switch (place / 4u)
-	{
-	case 0:
-		return (uint8_t)((uint32_t)block->x_min >> (8u * place));
-	case 1:
-		return (uint8_t)((uint32_t)block->x_max >> (8u * (place - 4u)));
-	case 2:
-		return (uint8_t)((uint32_t)block->y_min >> (8u * (place - 8u)));
-	case 3:
-		return (uint8_t)((uint32_t)block->y_max >> (8u * (place - 12u)));
-	default:
-		break;
-	}
-	if (place < 18u)
-		return (uint8_t)((uint16_t)block->height >> (8u * (place - 16u)));
-	return (&block->type_index)[place - 18u];
-}
-
-/* The value of 'bytes' stored bytes from 'at' on, the low one first. */
-static uint32_t stored_floor_value(const void *blocks, int32_t at, int32_t bytes)
-{
-	uint32_t value = 0;
-
-	while (--bytes >= 0)
-		value = value << 8 | stored_floor_byte(blocks, at + bytes);
-	return value;
-}
-
-/* What the original reads as a floor block where none starts: with floor_block -1 (no floor), a byte
-   before the first one; and at the link of the stages next_stage_slot_request joins. The two blocks
-   asked for last are kept. */
-const struct floor_block *floor_block_across(const void *blocks, int32_t offset)
-{
-	static struct floor_block across[2];
-	static uint32_t last;
-	struct floor_block *block = &across[last ^= 1u];
-
-	block->x_min = stored_floor_value(blocks, offset, 4);
-	block->x_max = stored_floor_value(blocks, offset + 4, 4);
-	block->y_min = stored_floor_value(blocks, offset + 8, 4);
-	block->y_max = stored_floor_value(blocks, offset + 12, 4);
-	block->height = stored_floor_value(blocks, offset + 16, 2);
-	block->type_index = stored_floor_byte(blocks, offset + 18);
-	block->slope = stored_floor_byte(blocks, offset + 19);
-	block->fall_priorities = stored_floor_byte(blocks, offset + 20);
-	block->travel_direction = stored_floor_byte(blocks, offset + 21);
-	return block;
+	before.x_min = (uint32_t)first->x_min << 8 | list->count >> 8;
+	before.x_max = (uint32_t)first->x_max << 8 | (uint32_t)first->x_min >> 24;
+	before.y_min = (uint32_t)first->y_min << 8 | (uint32_t)first->x_max >> 24;
+	before.y_max = (uint32_t)first->y_max << 8 | (uint32_t)first->y_min >> 24;
+	before.height = first->height << 8 | (uint32_t)first->y_max >> 24;
+	before.type_index = (uint16_t)first->height >> 8;
+	before.slope = first->type_index;
+	before.fall_priorities = first->slope;
+	before.travel_direction = first->fall_priorities;
+	return &before;
 }
 
 /* Lists in nearby_floor_blocks (count in nearby_floor_block_count) the floor blocks with one of the four
@@ -241,15 +194,15 @@ void find_nearby_floor_blocks(void)
 	if (game->nearby_floor_blocks_locked != 0u)
 		return;
 	bounds_list = game->floor_block_bounds;
-	outlines = (const struct floor_outline *)(bounds_list + 1);
+	outlines = bounds_list->outlines;
 	for (i = 0; i < bounds_list->count; i++)
 	{
 		const struct floor_outline *outline = &outlines[i];
 
-		if (outline->left_x > right || left > outline->right_x || outline->top_y > bottom || top > outline->bottom_y)
+		if (outline->corners[OUTLINE_LEFT].x > right || left > outline->corners[OUTLINE_RIGHT].x || outline->corners[OUTLINE_TOP].y > bottom || top > outline->corners[OUTLINE_BOTTOM].y)
 			continue;
 		if (outline_has_point_in_area(outline, left, top))
-			game->nearby_floor_blocks[nearby_count++] = i * sizeof(struct floor_block);
+			game->nearby_floor_blocks[nearby_count++] = i;
 	}
 	game->nearby_floor_block_count = nearby_count;
 }
@@ -318,7 +271,7 @@ static void set_floor_from_platform(uint32_t *x)
 	platform = current_object->platform;
 	current_object->floor_block = platform->floor_block;
 	current_object->floor_z = platform->z;
-	block = floor_block_at_offset(current_object->floor_block);
+	block = floor_block_numbered(current_object->floor_block);
 	*x = block->type_index;
 	set_floor_type(block);
 	current_object->floor_slope = block->slope;
@@ -341,12 +294,12 @@ static void set_floor_from_blocks(uint32_t *x, uint32_t *depth)
 		*depth = current_object->y;
 		for (i = 0; i < game->nearby_floor_block_count; i++)
 		{
-			const uint16_t block_offset = game->nearby_floor_blocks[i];
-			const struct floor_block *block = floor_block_at_offset(block_offset);
+			const uint16_t number = game->nearby_floor_blocks[i];
+			const struct floor_block *block = floor_block_numbered(number);
 			if (floor_block_holds(block, current_object->x, current_object->y))
 			{
 				keep_previous_floor();
-				current_object->floor_block = block_offset;
+				current_object->floor_block = number;
 				set_floor_type(block);
 				*x = block->type_index;
 				set_floor_z(block, x);
@@ -356,7 +309,7 @@ static void set_floor_from_blocks(uint32_t *x, uint32_t *depth)
 	}
 	keep_previous_floor();
 	current_object->floor_block = -1;
-	set_floor_z(no_floor_block_data, x);
+	set_floor_z(no_floor_block, x);
 }
 
 /* The floor under the current object, from the nearby_floor_blocks block holding its x, y: floor_block,
@@ -414,15 +367,15 @@ const struct floor_block *find_floor_block_at_point(uint32_t x, uint32_t y)
 	uint32_t i = 0;
 
 	if (game->nearby_floor_block_count == 0u)
-		return floor_block_at_offset(0);
+		return floor_block_numbered(0);
 	for (i = 0; i < game->nearby_floor_block_count; i++)
 	{
-		const struct floor_block *block = floor_block_at_offset(game->nearby_floor_blocks[i]);
+		const struct floor_block *block = floor_block_numbered(game->nearby_floor_blocks[i]);
 
 		if (floor_block_holds(block, x, y))
 			return block;
 	}
-	return no_floor_block_data;
+	return no_floor_block;
 }
 
 /* The map x, y under the screen point x, y at height z: adds view_x and view_y, takes z off y, doubles it
@@ -490,7 +443,7 @@ uint16_t angle_of_vector(int16_t dy, int16_t dx)
 		if (abs_dy != 0u)
 			ratio = ((uint32_t)abs_dx << 8) / abs_dy;
 	}
-	angle = angle_ratio_table[ratio];
+	angle = angle_ratios[ratio];
 	base = angle_octants[octant];
 	/* a negative entry: the angle goes back from ~entry */
 	if (base < 0)
@@ -534,4 +487,15 @@ void convert_64_to_bcd(uint64_t number, uint32_t bcd[3])
 	bcd[2] = 0u;
 	for (digit = 0; number != 0u; digit++, number /= 10u)
 		bcd[digit / 8u] |= (uint32_t)(number % 10u) << (digit % 8u * 4u);
+}
+
+/* The climbing wall an object is on, by its floor's attribute. */
+const struct climb_wall *climb_wall_under(const struct object *object)
+{
+	/* the original's bug: off a wall it takes the start of its floor types' table for one, and so leans a little */
+	static const struct climb_wall no_wall = { .x_per_rise = 2 };
+
+	if (object->floor_type != FLOOR_CLIMB_WALL && object->floor_attribute == 0u)
+		return &no_wall;
+	return &climb_walls[object->floor_attribute];
 }

@@ -3,7 +3,7 @@
  *    Description: the ring tally after a stage (game mode 0x1D): the total and the players' panels
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -369,7 +369,7 @@ static void place_panel_piece(struct object *piece, uint16_t frame, uint16_t pal
    digits. */
 void build_ring_tally_panel(uint32_t character)
 {
-	const struct ring_tally_portrait *portrait = ring_tally_portrait_at(character);
+	const struct ring_tally_portrait *portrait = ring_tally_portraits[character];
 	struct object *piece = NULL;    /* with no piece free, the last one is used again */
 
 	current_object->sprite_palette = portrait->sprite_palette | 0x8000;
@@ -379,7 +379,7 @@ void build_ring_tally_panel(uint32_t character)
 	current_object->screen_y = 160;
 	current_object->screen_x = 64;
 	current_object->sprite_layer = 0;
-	current_object->ring_tally_player.result_frames = (const void *)(&portrait->no_bonus_frame);
+	current_object->ring_tally_player.result_frames = &portrait->result;
 	piece = allocate_piece();
 	current_object->ring_tally_player.bonus_label = piece;
 	place_panel_piece(piece, current_object->tally_gets_bonus == 0 ? 0x9EF8 : 0x9EF0, 0xC40, 64, 89, 0);

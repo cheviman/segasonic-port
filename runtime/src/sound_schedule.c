@@ -4,7 +4,7 @@
  *                 the game's time is
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -17,12 +17,13 @@
 #include "game/port.h"
 #include "sound/events_log.h"
 #include "sound/layer.h"
-#include "sound/program_data.h"
 #include "sound/requests.h"
 #include "sound/schedule.h"
-#include "sound/support.h"
 
 #include <string.h>
+#include "sound/samples.h"
+
+#include <stdbool.h>
 
 /* the sound program's ways in (sound_symbols.txt) */
 void sound_reset(void);
@@ -100,16 +101,4 @@ void sound_attach(void)
 {
 	sound_data_attach();
 	game_hooks.time_passes = on_time_passes;
-}
-
-/* ---- what the program's C and its data's ask of the runtime ---- */
-
-void copy_from_data(void *place, const uint8_t *source, uint16_t count)
-{
-	memcpy(place, source, count);
-}
-
-void sound_memory_reset(void)
-{
-	sound_requests_clear();
 }

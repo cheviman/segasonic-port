@@ -3,7 +3,7 @@
  *    Description: stage 10's objects, the river: the mines and the bubble column, the lid trap, the turtle, the eel and its den, the rafts, the geysers, the waterfall and the river water, the propeller machine that chases the players, the barred gate, the rope bridge
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -12,7 +12,7 @@
 
 /* flags, as the objects of this file use them */
 #define FLAG_SCRIPT_STARTED 0x80000000u    /* a chaser: its path has had its first frame */
-#define FRONT_STARTED       0x200000u      /* the geyser front: the same */
+#define FRONT_STARTED       (1u << 21)     /* the geyser front: the same */
 #define FRONT_ROW_SPAWNED   0x1u           /* the geyser front: a row this frame */
 #define GEYSER_LISTED       0x80000000u    /* a geyser of the front's list, not of its rows */
 
@@ -1019,7 +1019,7 @@ void eel_den_draw(void)
    handler river_raft_spawner_update. */
 void river_raft_spawner_init(void)
 {
-	const struct object_start_place *record = record_at(river_raft_spawners_data, river_raft_spawners[current_object->sprite_frame]);
+	const struct river_raft_spawner_record *record = river_raft_spawners[current_object->sprite_frame];
 
 	current_object->x_int = record->x;
 	current_object->x_fraction = 0u;
@@ -1028,7 +1028,7 @@ void river_raft_spawner_init(void)
 	current_object->floor_z_int = record->floor_z;
 	current_object->floor_z_fraction = 0u;
 	current_object->river_raft_spawner.end_position = record->end_position;
-	current_object->river_raft_spawner.entry = (const void *)(record + 1);
+	current_object->river_raft_spawner.entry = record->rafts;
 	current_object->river_raft_spawner.list_start = current_object->river_raft_spawner.entry;
 	current_object->river_raft_spawner.last_raft_y = current_object->y;
 	current_object->river_raft_spawner.last_raft_speed = 0u;
@@ -1069,7 +1069,7 @@ static void launch_river_raft(void)
 	raft->speed_fraction = 0;
 	raft->floor_block = raft_entry->floor_block;
 	current_object->river_raft_spawner.entry = raft_entry + 1;
-	const struct floor_block *block = floor_block_at_offset(raft->floor_block);
+	const struct floor_block *block = floor_block_numbered(raft->floor_block);
 	raft->floor_z_int = block->height;
 	raft->floor_z_fraction = 0u;
 	raft->z = raft->floor_z;
@@ -1085,7 +1085,7 @@ static void launch_river_raft(void)
 	foam->river_raft_foam.unused_state = 0u;
 	foam->sprite_palette = 0xB190u;
 	foam->handler = river_raft_foam_update;
-	foam->animation = river_raft_foam_animation_data;
+	foam->animation = river_raft_foam_animation;
 	foam->animation_frame = 0xFFu;
 	foam->animation_timer = 0;
 	foam->animation_speed = 4;
@@ -1171,7 +1171,7 @@ static void ride_river_raft_to_the_edge(void)
 	if (object_or_first(game->group_leaders[0u])->y_int <= (int16_t)(current_object->y_int + (current_object->hitbox_size_y >> 1)))
 	{
 		current_object->river_raft_update.state++;
-		current_object->animation = river_raft_fall_animation_data;
+		current_object->animation = river_raft_fall_animation;
 		current_object->animation_frame = 0xFFu;
 		current_object->animation_speed = 4;
 		current_object->animation_timer = 0;
@@ -1323,19 +1323,19 @@ void clipped_copy_sprite_update(void)
    and its pattern of rows; with an object free, its box that hurts. */
 void geyser_front_init(void)
 {
-	const struct geyser_front_record *record = record_at(geyser_fronts_data, geyser_fronts[current_object->sprite_frame]);
+	const struct geyser_front_record *record = geyser_fronts[current_object->sprite_frame];
 
 	current_object->z_int = record->start_z;
 	current_object->z_fraction = 0u;
 	current_object->geyser_front.top_height = record->top_height;
-	current_object->geyser_front.next_listed_geyser = record_at(geyser_lists_data, record->geyser_list);
-	current_object->geyser_front.path = (const void *)(record + 1);
+	current_object->geyser_front.next_listed_geyser = record->geysers;
+	current_object->geyser_front.path = record->path;
 	find_floor();
 	current_object->geyser_row_z = current_object->z_int + 48;
 	project_object();
 	current_object->geyser_front.fixed_projected_x = current_object->projected_x * 0x10000;
 	current_object->geyser_front.projected_x_fraction = 0u;
-	current_object->geyser_front.row_pattern = record_at(geyser_row_patterns_data, geyser_row_patterns[current_object->sprite_frame]);
+	current_object->geyser_front.row_pattern = geyser_row_patterns[current_object->sprite_frame];
 	current_object->chaser.holding_back = 0u;
 	current_object->chaser.wait_timer = 0;
 	game->geyser_front_start = 0u;
@@ -1468,11 +1468,11 @@ void geyser_front_rise_step(void)
 	game->chaser_speed = speed;
 	if (current_object->chaser.wait_timer-- <= 1)
 	{
-		const struct floor_attribute_record *attribute = record_at(floor_types_data, current_object->floor_attribute);
-		const uint32_t slope_step = ((uint32_t)attribute->x_per_rise * game->chaser_speed) >> 4;
+		const struct climb_wall *wall = climb_wall_under(current_object);
+		const uint32_t slope_step = ((uint32_t)wall->x_per_rise * game->chaser_speed) >> 4;
 		current_object->chaser.wait_timer = 0;
 		current_object->z -= (uint32_t)game->chaser_speed << 12;
-		if (attribute->axis != 0u)
+		if (wall->axis != 0u)
 			current_object->geyser_front.fixed_projected_x -= slope_step;
 		else
 			current_object->geyser_front.fixed_projected_x += slope_step;
@@ -1523,7 +1523,7 @@ void geyser_front_spawn_geyser_row(void)
 	game->geyser_y = current_object->y;
 	game->geyser_y_int += 16;
 	const uint8_t *row_pattern = current_object->geyser_front.row_pattern;
-	game->geyser_delay_cursor = record_at(geyser_row_delays_data, row_pattern[0] * 10u);
+	game->geyser_delay_cursor = &geyser_row_delays[row_pattern[0] * 5u];
 	current_object->geyser_front.row_pattern = row_pattern + 1;
 	for (; game->geysers_left > 0; game->geysers_left--)
 	{
@@ -1596,7 +1596,7 @@ struct object *spawn_geyser(uint32_t x, uint32_t y, uint32_t z, uint16_t wait)
 		geyser->animation_speed = 8;
 		geyser->animation_timer = 0;
 		geyser->animation_frame = 0xFFu;
-		geyser->animation = geyser_animation_data;
+		geyser->animation = geyser_animation;
 	}
 	return geyser;
 }
@@ -1628,7 +1628,7 @@ void geyser_erupt(void)
 	if ((int8_t)current_object->animation_frame >= 3)
 		current_object->animation_speed = 2;
 	if (animate_around_anchor())
-		current_object->animation = geyser_jet_animation_data;
+		current_object->animation = geyser_jet_animation;
 	if (current_object->animation_frame == 3u && current_object->animation_timer == current_object->animation_speed)
 		play_sound(SOUND_BLAST);
 	update_screen_position();
@@ -1637,11 +1637,11 @@ void geyser_erupt(void)
 		delete_current_object();
 		return;
 	}
-	if (current_object->animation == geyser_jet_animation_data || (int8_t)current_object->animation_frame > 3)
+	if (current_object->animation == geyser_jet_animation || (int8_t)current_object->animation_frame > 3)
 		add_to_touchable_list();
 	if ((current_object->parent->flags & FRONT_ROW_SPAWNED) != 0u)
 		current_object->geyser.draw_depth--;
-	if ((current_object->flags & GEYSER_LISTED) != 0u || (current_object->animation != geyser_jet_animation_data && (int8_t)current_object->animation_frame < 4))
+	if ((current_object->flags & GEYSER_LISTED) != 0u || (current_object->animation != geyser_jet_animation && (int8_t)current_object->animation_frame < 4))
 	{
 		queue_sprite();
 		return;
@@ -1667,7 +1667,7 @@ bool spawn_waterfall(const struct leader_spawn *record)
 	waterfall->z_fraction = 0u;
 	waterfall->floor_z = waterfall->z;
 	waterfall->direction = record->direction;
-	waterfall->waterfall.path = record_at(group_leader_data_data, record->path);
+	waterfall->waterfall.path = record->path;
 	waterfall->handler = waterfall_move;
 	waterfall->sprite_flags = 0xD00Au;
 	waterfall->flags = 0u;
@@ -1676,12 +1676,12 @@ bool spawn_waterfall(const struct leader_spawn *record)
 	waterfall->chaser.holding_back = 0u;
 	waterfall->waterfall.sound_timer = 0u;
 	waterfall->chaser.wait_timer = 1;
-	waterfall->animation = waterfall_animation_data;
+	waterfall->animation = waterfall_animation;
 	waterfall->animation_frame = 0u;
 	waterfall->animation_speed = 3;
 	waterfall->animation_timer = 0;
 	struct object *parts = allocate_piece();
-	waterfall->part_list = hold_part_list(parts, waterfall_parts_data, 26u);
+	waterfall->part_list = hold_part_list(parts, waterfall_parts);
 	return true;
 }
 
@@ -1935,7 +1935,7 @@ void spawn_geyser_line(void)
 	line->z_int = start->z;
 	line->z_fraction = 0u;
 	line->floor_z = line->z;
-	line->geyser_line.path = record_at(geyser_line_scripts_data, start->script);
+	line->geyser_line.path = start->path;
 	line->chaser.holding_back = 0u;
 	line->chaser.wait_timer = 0;
 	line->flags = 0u;
@@ -1943,11 +1943,11 @@ void spawn_geyser_line(void)
 	line->geyser_line.travel = 0;
 }
 
-/* Moves the geyser line up, a burst every 768 of travel. The distance keeps the upper half of leftover
-   (kept bug). */
-static void advance_geyser_line(uint32_t leftover)
+/* Moves the geyser line up, a burst every 768 of travel. While it is above the screen's top the distance along y
+   comes out 0x10000 short (kept bug). */
+static void advance_geyser_line(bool above_screen)
 {
-	const uint32_t distance = (leftover & ~0xFFFFu) | (uint16_t)current_object->geyser_line.speed;
+	const uint32_t distance = (uint16_t)current_object->geyser_line.speed - (above_screen ? 0x10000u : 0u);
 
 	current_object->geyser_line.travel += distance;
 	current_object->y -= distance << 12;
@@ -1990,7 +1990,8 @@ void geyser_line_move(void)
 		}
 	}
 	project_object();
-	uint32_t screen_y = (int32_t)((uint32_t)current_object->projected_y + current_object->z) >> 16;
+	const bool above_screen = (int32_t)((uint32_t)current_object->projected_y + current_object->z) < 0;
+
 	if (current_object->chaser.holding_back != 0u)
 	{
 		if ((int16_t)(game->scroll_position - current_object->chaser.hold_start_position) < 768)
@@ -2002,7 +2003,7 @@ void geyser_line_move(void)
 		}
 		current_object->chaser.holding_back = 0u;
 	}
-	advance_geyser_line(screen_y);
+	advance_geyser_line(above_screen);
 }
 
 /* Makes a geyser burst, which hurts, at the line's place. */
@@ -2025,7 +2026,7 @@ void spawn_geyser_burst(void)
 	burst->flags = FLAG_BOX;
 	burst->kind = CONTACT_GEYSER_FRONT;
 	burst->direction = 0x100u;
-	burst->animation = geyser_burst_animation_data;
+	burst->animation = geyser_burst_animation;
 	burst->animation_frame = 0xFFu;
 	burst->animation_speed = 6;
 	burst->animation_timer = 0;
@@ -2051,18 +2052,18 @@ void geyser_burst_erupt(void)
 		delete_current_object();
 		return;
 	}
-	bool at_last_step = animate().at_last_step;
-	if (current_object->animation != geyser_burst_spray_animation_data)
+	const bool at_last_step = animate().at_last_step;
+	if (current_object->animation != geyser_burst_spray_animation)
 	{
 		if (current_object->animation_frame == 4u)
 			current_object->animation_speed = 2;
 		else if (at_last_step)
-			current_object->animation = geyser_burst_spray_animation_data;
+			current_object->animation = geyser_burst_spray_animation;
 	}
-	if (current_object->animation != geyser_burst_spray_animation_data && current_object->animation_frame == 4u && current_object->animation_speed == current_object->animation_timer)
+	if (current_object->animation != geyser_burst_spray_animation && current_object->animation_frame == 4u && current_object->animation_speed == current_object->animation_timer)
 		play_sound(SOUND_BLAST);
 	update_screen_position();
-	if (current_object->animation == geyser_burst_spray_animation_data)
+	if (current_object->animation == geyser_burst_spray_animation)
 		add_to_touchable_list();
 	queue_sprite_at_depth(current_object->screen_y - 16u);
 }
@@ -2071,7 +2072,7 @@ void geyser_burst_erupt(void)
    free for its parts it tries again next frame. */
 void propeller_machine_init(void)
 {
-	current_object->propeller_machine.path = propeller_machine_path_data;
+	current_object->propeller_machine.path = propeller_machine_path;
 	current_object->sprite_flags = 0xD004u;
 	current_object->kind = CONTACT_ROLLER;
 	current_object->flags = FLAG_SENDS_ITS_WAY | FLAG_BOX;
@@ -2085,7 +2086,7 @@ void propeller_machine_init(void)
 	current_object->hitbox_offset_y = -112;
 	game->chaser_object = current_object;
 	current_object->propeller_machine.sound_timer = 0u;
-	current_object->animation = propeller_machine_animation_data;
+	current_object->propeller_animation = propeller_machine_animation;
 	current_object->animation_frame = 0u;
 	current_object->animation_speed = 5;
 	current_object->animation_timer = 0;
@@ -2095,7 +2096,7 @@ void propeller_machine_init(void)
 	struct object *parts = take_free_object();
 	if (parts != NULL)
 	{
-		current_object->part_list = hold_part_list(parts, propeller_machine_parts_data, 90u);
+		current_object->part_list = hold_part_list(parts, propeller_machine_parts);
 		spawn_chaser_back_zone(0u);
 		current_object->handler = propeller_machine_chase;
 	}
@@ -2159,14 +2160,14 @@ void propeller_machine_read_script(void)
 /* The next step of the machine's animation: the frame of part 4 and of parts 6 and 9, in its part list. */
 static void turn_propellers(void)
 {
-	const struct frame_animation *animation = current_object->animation;
+	const struct propeller_machine_animation *animation = current_object->propeller_animation;
 	uint16_t next_frame = current_object->animation_frame + 1u;
 
 	if (animation->last_frame < (int16_t)next_frame)
 		next_frame = 0u;
 	current_object->animation_frame = next_frame;
-	const struct propeller_machine_animation_step *frame_entry = (const struct propeller_machine_animation_step *)(const void *)animation->frames + next_frame;
-	struct sprite_part *parts = ((struct sprite_part_list *)(uintptr_t)current_object->part_list)->parts;
+	const struct propeller_machine_animation_step *frame_entry = &animation->steps[next_frame];
+	struct sprite_part *parts = part_list_of(current_object)->parts;
 	parts[4].frame = frame_entry->part_4_frame;
 	parts[6].frame = frame_entry->parts_6_9_frame;
 	parts[9].frame = frame_entry->parts_6_9_frame;
@@ -2239,7 +2240,7 @@ void barred_gate_init(void)
 	current_object->sprite_offset_x = 0;
 	current_object->sprite_offset_y = -73;
 	current_object->flags = 0u;
-	current_object->animation = barred_gate_animation_data;
+	current_object->animation = barred_gate_animation;
 	current_object->animation_frame = 0u;
 	current_object->animation_speed = 2;
 	current_object->animation_timer = 0;
@@ -2327,7 +2328,7 @@ void railing_spawner_update(void)
 	{
 		segment = object_or_held(allocate_object(), segment);
 		segment->sprite_flags = 0xD002u;
-		segment->part_list = railing_parts_data;
+		segment->part_list = railing_parts;
 		segment->flags = 0u;
 		segment->sprite_offset_x = 0;
 		segment->sprite_offset_y = 4;
@@ -2371,12 +2372,12 @@ enum plank_state
 };
 
 /* The plank's kind that says its bridge is the wide one */
-#define WIDE_PLANK_KIND 48u
+#define WIDE_PLANK_KIND 2u
 
 /* Gives a plank its two ropes, placed for its bridge's width. */
 static void spawn_plank_ropes(void)
 {
-	const struct rope_bridge_rope_offset *rope_offset = current_object->kind == WIDE_PLANK_KIND ? wide_rope_bridge_rope_offsets_data : rope_plank_rope_0_dx_data;
+	const struct rope_bridge_rope_offset *rope_offset = current_object->kind == WIDE_PLANK_KIND ? wide_rope_bridge_rope_offsets : rope_bridge_rope_offsets;
 	struct object *above = current_object, *rope = NULL;
 	uint32_t i = 0;
 
@@ -2398,8 +2399,6 @@ static void spawn_plank_ropes(void)
    heading (direction 0 and 4, 1, 2, 3: the four ways a bridge runs) or the bridge collapses. */
 static void stand_rope_bridge_plank(void)
 {
-	bool passed = false;
-
 	current_object->bridge_plank_sag_height = current_object->floor_z;
 
 	const uint16_t *sags = current_object->bridge != 0u ? game->bridge_1_sags : game->bridge_0_sags;
@@ -2419,25 +2418,9 @@ static void stand_rope_bridge_plank(void)
 
 	struct object *leader = current_object->parent;
 
-	switch (current_object->direction)
-	{
-	case 0:
-	case 4:
-		passed = current_object->y_int <= leader->y_int;
-		break;
-	case 1:
-		passed = leader->y_int <= current_object->y_int;
-		break;
-	case 2:
-		passed = current_object->x_int <= leader->x_int;
-		break;
-	case 3:
-		passed = leader->x_int <= current_object->x_int;
-		break;
-	default:
+	if (current_object->direction > HEADING_PLUS_Y_TOO)
 		return;
-	}
-	if (passed)
+	if (is_passed_by(leader, current_object->direction, 0))
 		rope_bridge_plank_start_falling();
 	else
 		rope_bridge_plank_check_rider_and_draw();
@@ -2446,7 +2429,7 @@ static void stand_rope_bridge_plank(void)
 /* Whether the part list the object holds is one built in an object piece and not one of the program's data */
 static bool part_list_is_built(const struct object *object)
 {
-	const uint8_t *list = object->part_list;
+	const uint8_t *list = (const uint8_t *)object->part_list;
 
 	return list >= (const uint8_t *)game && list < (const uint8_t *)(game + 1);
 }
@@ -2576,41 +2559,41 @@ static void become_half_plank(uint8_t slot_mark)
 	case 1:
 	case 4:
 		current_object->x_int += current_object->hitbox_size_x >> 1;
-		current_object->floor_block += 0x16u;
+		current_object->floor_block++;
 		if (slot_mark != 0xFFu)
 		{
 			current_object->group_member.depth_offset *= 2;
-			current_object->floor_block += 0x16u;
+			current_object->floor_block++;
 		}
 		break;
 	case 2:
 	case 3:
-		current_object->floor_block += 0x16u;
+		current_object->floor_block++;
 		if (slot_mark == 0xFFu)
 		{
 			current_object->y_int += current_object->hitbox_size_y >> 1;
-			current_object->floor_block += 0x16u;
+			current_object->floor_block++;
 			current_object->group_member.depth_offset -= 40;
 		}
 		break;
 	}
-	set_sprite_of_table(current_object, bridge_plank_records_data);
-	current_object->animation = data_link((current_object->member_number & 1u) != 0u ? rope_plank_animation_odd : rope_plank_animation);
 
-	const struct hitbox_size_pair *hitbox = rope_plank_hitbox_size_data;
+	const struct bridge_plank_record *plain = bridge_plank_records;
 
-	current_object->hitbox_size_x = hitbox->size_x;
-	current_object->hitbox_size_y = hitbox->size_y;
+	set_sprite_of_record(current_object, &plain->sprite);
+	current_object->animation = (current_object->member_number & 1u) != 0u ? plain->odd_member_animation : plain->animation;
+	current_object->hitbox_size_x = plain->hitbox_size_x;
+	current_object->hitbox_size_y = plain->hitbox_size_y;
 	current_object->group_member.takes_slot = 1;
 	if (current_object->child != NULL)
 	{
 		struct object *rope = current_object->child;
 
-		rope->projected_x = rope_plank_rope_0_dx;
-		rope->projected_y_fraction = rope_bridge_rope_1_dy;
+		rope->projected_x = rope_bridge_rope_offsets[0].dx;
+		rope->projected_y_fraction = rope_bridge_rope_offsets[0].dy;
 		rope = rope->child;
-		rope->projected_x = rope_bridge_rope_2_dx;
-		rope->projected_y_fraction = rope_bridge_rope_2_dy;
+		rope->projected_x = rope_bridge_rope_offsets[1].dx;
+		rope->projected_y_fraction = rope_bridge_rope_offsets[1].dy;
 	}
 }
 
@@ -2697,18 +2680,18 @@ void rope_bridge_frame(uint32_t speed)
 	}
 }
 
-/* The speed event 12's frame starts with. The players in play take its low byte; a scroll mode that sets no speed
-   of its own moves the camera at the rest. */
-#define EVENT_12_FRAME_SPEED 0xF024u
+/* The speed of event 12's frame, the number of players in play on top: what a scroll mode that sets no speed of its
+   own moves the camera at. */
+#define EVENT_12_FRAME_SPEED 0xF000u
 
 /* The frame of stage 9's drift and wipe: with no player left the game is over at once; with
    stage_09_drift_fast the camera stops following the players and runs at its own speed. */
 void stage_09_drift_frame(void)
 {
-	uint32_t speed = EVENT_12_FRAME_SPEED;
+	uint32_t in_play = 0x24u;
 
 	game->next_stage_slot_request = 0u;
-	update_player_summary(&speed);
+	update_player_summary(&in_play);
 	if ((game->player_statuses[0] | game->player_statuses[1] | game->player_statuses[2] | game->player_status_spare) == 0u)
 	{
 		game->saved_game_mode = game->game_mode;
@@ -2722,5 +2705,5 @@ void stage_09_drift_frame(void)
 		game->scroll_mode = SCROLL_AT_SPEED;
 		game->scroll_speed = 32u;
 	}
-	run_stage_frame(speed);
+	run_stage_frame(EVENT_12_FRAME_SPEED + in_play);
 }

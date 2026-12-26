@@ -41,8 +41,8 @@ the 98 scripts in step with the PC's, and the same picture and sound.
 python tools/check_scenarios.py --bin build/ppc/bin --runner qemu-ppc --no-state
 ```
 
-The program's data is little-endian; a big-endian host turns it once, when it loads, with the map of its values that
-`tools/data_order.py` writes from the assets and the C's structures.
+The data files are little-endian. The loader reads them by value, member by member (`src/records.c` says what each one
+is), and makes the C's own structures, so nothing of the files' layout is left in the game on any processor.
 
 **Other checks.** `tools/check_scope.py src` (names used and not declared), `tools/check_comments.py --src src --board`
 (comments that name what the C no longer has), `tools/check_float.py` (floating point in the game's objects: MSVC 14.50
@@ -79,6 +79,7 @@ state_game.h             the game's state: struct game, its variables
 state_objects.h          struct object and struct player, with what each kind of object keeps
 ram.h  table.c           the structures and tables of the game's data; the variables the program shares, and the
                          functions and data the state and the data name
+records.h  records.c     where the assets have each member of those structures, for the loader
 system/   main.c         power-on, the frame loop, the attract mode, the controls, the frame's events
           settings.c     the settings and the bookkeeping, with their checksums
           sound.c        the sounds the game asks for
@@ -114,7 +115,9 @@ arcade/   the cabinet's own: coins and credits, the memory tests, the operator's
   fraction has its halves by name too (`x`, `x_int`), in the host's order.
 - **Links are pointers.** Objects, players, records, tables and functions: `current_object->parent`,
   `object->handler = saw_blade_update`. No address of the original is in the C.
-- **Data.** The tables are the assets pack's, by name (`table.c`), read through typed records.
+- **Data.** Every table is a structure or an array of the C's own (`ram.h`, `sound/sound.h`), with pointers where the
+  program had addresses. `table.c` names them; `records.c` and `runtime/src/sound_data.c` say where the assets have each
+  member, and the loader makes the structures from that: nothing in the game knows how the ROM had them.
 - **The picture.** What the game draws it says to the video layer: `video_text_place(...)`, `video_planes_hide(...)`. A
   place (a cell, a colour, a sprite of a list) is a cursor only the layer reads.
 - **The platform.** The frame's wait, the controls, the lamps and what is saved are `runtime/include/game/platform.h`; what
@@ -124,10 +127,9 @@ arcade/   the cabinet's own: coins and credits, the memory tests, the operator's
 
 `tools/noise_report.py` counts what is left of the CPU, the board and the decompiler, against
 `tools/noise_baseline.txt`. There is no `goto`, no name made from an address or a register, no function without a
-comment, no memory reached by a computed address and no place of the board's memory. What it still counts, in 57 of 2,297
-functions: records of a table reached by a number of bytes (`record_at(table, offset)`), which is how the game's data
-says them; 11 numbers whose low half alone changes; and 11 places where the sound program walks past a record, as the
-original does.
+comment, no memory reached by a computed address, no place of the board's memory, no record reached by a number of bytes
+and no number changed by halves: of the 2,352 functions it measures, all of the game's and the sound program's but
+`src/arcade/`, none has anything it counts.
 
 ## The assets
 
@@ -166,14 +168,14 @@ tells the core about SegaSonic, and the scripts of the same names in `tools/` ru
 | `disassemble.py` | Recursive disassembly from `symbols.txt`, with no traces |
 | `coverage.py` | Accounts for every byte of the program ROMs: code, data, or fill |
 | `decompile.py` | The C the game's was made from, out of the ROM and `symbols.txt`, into `build/decompiled`: `src/` was finished by hand since, and it never writes there |
-| `decompile_sound.py` | The same for the sound program and `sound_symbols.txt` |
+| `decompile_sound.py` | The same for the sound program and `sound_symbols.txt`: `src/sound/` too was finished by hand since |
 | `*_rules.py`, `video_*.py`, `sound_rewrites.py`, `number_places.py`, `typed_places.py` | The decompiler's rules that are SegaSonic's |
 | `recompile.py` | The translation scaffold: the program one instruction at a time, the first step before the decompiler |
 | `check_scenarios.py` | The scenarios against the reference |
 | `check_comments.py`, `check_scope.py`, `check_float.py`, `noise_report.py` | The checks and measures of the C |
 | `check_structure.py` | Checks that the decompiler's ifs, loops and switches do what the program's jumps do |
 | `check_untimed.py`, `check_sound_arithmetic.py`, `compare_sound_events.py`, `sound_samples_report.py` | The sound program's C against the original's timing, arithmetic and events |
-| `make_pack.py`, `data_order.py`, `fm_samples.py`, `palette_census.py`, `sonic_rom.py`, `formats/` | The assets: the pack, the order of its values, the synthesizer's patches as samples, the palettes, the formats |
+| `make_pack.py`, `fm_samples.py`, `palette_census.py`, `sonic_rom.py`, `formats/` | The assets: the pack, the synthesizer's patches as samples, the palettes, the formats |
 | `make_walks.py`, `render_state.py`, `make_font.py` | The per-stage scripts; a saved board state's layers as PNG; the first run's letters |
 | `reference/`, `board/`, `sound_reference/` | The original's side: MAME's cores and video, ymfm's YM3438, the board's model and the sound chips; never in the game |
 

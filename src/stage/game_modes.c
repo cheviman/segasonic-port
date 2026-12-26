@@ -3,7 +3,7 @@
  *    Description: the game modes (run_game_mode) and what a stage frame runs: starting a stage, layer blending, the stage clear check, the player summary, stage slots and events, restart points, the player objects, the GAME OVER banner and the demo prompt
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -136,7 +136,7 @@ void run_stage_frame(uint32_t speed)
 static void set_cleared_stages(uint16_t count)
 {
 	game->cleared_stages = count;
-	game->stage = read_unaligned16(record_at(stage_order_data, count * 2u));    /* (at an odd address) */
+	game->stage = stage_order[count];
 	game->stage_init_flags = 0u;
 }
 
@@ -265,7 +265,7 @@ void game_mode_start_game(void)
 		game->game_frames = 0u;
 	}
 	else
-		game->stage = game->demo_input->stage_number;
+		game->stage = game->demo->stage_number;
 	game->stage_start_kind = 0u;
 	game->player_statuses[0] = 0u;
 	game->player_statuses[1] = 0u;
@@ -352,9 +352,8 @@ void start_stage(uint32_t *speed)
 	start_stage_view();
 	if (!game_running())
 	{
-		game->stage_start_section = game->demo_input->start_section;
+		game->stage_start_section = game->demo->start_section;
 		move_camera_to_start_section();
-		game->demo_input = game->demo_input + 1;
 	}
 	load_stage_map_pointers();
 	load_stage_goal();
@@ -414,8 +413,6 @@ void game_mode_play_stage(void)
    reaches 540: then the stage starts. */
 void game_mode_intro(void)
 {
-	bool skipped = false;
-
 	if (set_up_once(INIT_INTRO))
 	{
 		clear_contact_lists();
@@ -439,10 +436,12 @@ void game_mode_intro(void)
 	check_hits();
 	check_walls();
 	check_platforms();
+
 	/* a player in play presses the button */
-	skipped = (game->player_statuses[0] == STATUS_PLAYING && (game->inputs_pressed & INPUT_1P_JUMP) != 0u)
+	const bool skipped = (game->player_statuses[0] == STATUS_PLAYING && (game->inputs_pressed & INPUT_1P_JUMP) != 0u)
 		|| (game->player_statuses[1] == STATUS_PLAYING && (game->inputs_pressed & INPUT_2P_JUMP) != 0u)
 		|| (game->player_statuses[2] == STATUS_PLAYING && (game->inputs_pressed & INPUT_3P_JUMP) != 0u);
+
 	if (!skipped)
 	{
 		game->game_mode_timer++;
@@ -456,10 +455,10 @@ void game_mode_intro(void)
 /* Takes CONTINUE ? and its count off the screen. */
 static void erase_continue_texts(void)
 {
-	const uint8_t *count_text = continue_text_data + 2;
+	const uint8_t *count_text = continue_text + 2;
 	video_text_place count_cell = video_text_cell(24, 14);
 
-	erase_text(continue_text_data);
+	erase_text(continue_text);
 	erase_text_here(0u, &count_text, &count_cell);
 }
 
@@ -481,10 +480,8 @@ static void resume_after_continue(void)
    texts and returns to the saved mode. */
 void game_mode_continue(void)
 {
-	bool start_1 = false, start_2 = false, start_3 = false;
-
 	if (game->continue_count == 9u)
-		draw_text(continue_text_data);
+		draw_text(continue_text);
 	game->current_game_mode = GAME_MODE_CONTINUE;
 	check_contacts();
 	if ((game->inputs_pressed & (INPUT_1P_JUMP | INPUT_2P_JUMP | INPUT_3P_JUMP)) != 0u)
@@ -502,9 +499,11 @@ void game_mode_continue(void)
 		}
 	}
 	draw_hex_2(game->continue_count, 0u, video_text_cell(24, 14));
-	start_1 = game->credit_blocks[0].credits != 0u && (game->inputs_pressed & INPUT_1P_START) != 0u;
-	start_2 = game->credit_blocks[1].credits != 0u && (game->inputs_pressed & INPUT_2P_START) != 0u;
-	start_3 = game->credit_blocks[2].credits != 0u && (game->inputs_pressed & INPUT_3P_START) != 0u;
+
+	const bool start_1 = game->credit_blocks[0].credits != 0u && (game->inputs_pressed & INPUT_1P_START) != 0u;
+	const bool start_2 = game->credit_blocks[1].credits != 0u && (game->inputs_pressed & INPUT_2P_START) != 0u;
+	const bool start_3 = game->credit_blocks[2].credits != 0u && (game->inputs_pressed & INPUT_3P_START) != 0u;
+
 	switch (game->cabinet_config)
 	{
 	case 0:
@@ -576,20 +575,20 @@ static struct object *allocate_clear_banner(handler_function handler, uint16_t f
 /* The stage's name and, under it, CLEARED, with their sounds */
 static void make_clear_banners(void)
 {
-	const struct stage_name_banner *name = record_at(stage_name_banners_data, stage_name_banners[(uint8_t)game->stage]);
+	const struct stage_name_banner *name = stage_name_banners[(uint8_t)game->stage];
 	struct object *banner = allocate_clear_banner(stage_clear_banner_reveal, 0u);
 
 	if (banner == NULL)
 		return;
 	banner->screen_x = name->screen_x;
 	banner->screen_y = name->screen_y;
-	banner->animation = (const void *)(name + 1);
+	banner->animation = name->animation;
 	banner = allocate_clear_banner(cleared_banner_wait, BANNER_CLEARED);
 	if (banner == NULL)
 		return;
-	banner->screen_x = cleared_banner_x;
-	banner->screen_y = cleared_banner_y;
-	banner->animation = cleared_banner_animation_data;
+	banner->screen_x = cleared_banner_x[0];
+	banner->screen_y = cleared_banner_y[0];
+	banner->animation = cleared_banner_animation;
 	play_sound(SOUND_STOP_ALL);
 	play_sound(SOUND_MUSIC_STAGE_CLEAR);
 }
@@ -658,7 +657,7 @@ void game_mode_game_over(void)
 		draw_game_over_banner();
 	else
 	{
-		queue_string_record(game_over_string_data);
+		queue_string_record(game_over_string);
 	}
 	check_contacts();
 	game->game_mode_timer++;
@@ -873,7 +872,7 @@ void game_mode_you_failed(void)
 		play_sound(SOUND_YOU_FAILED);
 	if (game->game_mode_timer >= 120)
 	{
-		queue_string_record(you_failed_string_data);
+		queue_string_record(you_failed_string);
 		game->mixer_sprite_control &= ~MIXER_SPRITES_BLENDED;
 	}
 	if (game->game_mode_timer >= 300)
@@ -931,10 +930,10 @@ void CONSOLE_ORIGINAL(game_mode_stage_select)(void)
 		uint32_t i = 0u;
 
 		game->stage = 3u;
-		text = stage_select_mode_text_data;
+		text = stage_select_mode_text;
 		place = video_text_cell(14, 20);
 		print_text_here(&text, &place);
-		text = stage_number_text_data;
+		text = stage_number_text;
 		place = video_text_cell(18, 21);
 		print_text_here(&text, &place);
 		reset_trackball_step();
@@ -963,13 +962,13 @@ void CONSOLE_ORIGINAL(game_mode_stage_select)(void)
 	game->game_mode = GAME_MODE_START_STAGE;
 	game->stage_init_flags &= ~INIT_STAGE_SELECT;
 	game->stage_start_kind = 1u;
-	text = stage_select_mode_text_data;
+	text = stage_select_mode_text;
 	place = video_text_cell(14, 20);
 	erase_text_here(0u, &text, &place);
-	text = stage_number_text_data;
+	text = stage_number_text;
 	place = video_text_cell(18, 21);
 	erase_text_here(0u, &text, &place);
-	text = stage_number_text_data;
+	text = stage_number_text;
 	place = video_text_cell(24, 21);
 	erase_text_here(0u, &text, &place);
 }
@@ -1101,8 +1100,8 @@ void game_mode_stage_08_script(void)
 		game->players[0].sequence_step = 0u;
 		game->players[1].sequence_step = 0u;
 		game->players[2].sequence_step = 0u;
-		game->event_1a_scroll_mode = event_1a_first_scroll_mode;
-		game->event_1a_scroll_speed = event_1a_first_scroll_speed;
+		game->event_1a_scroll_mode = event_1a_first_scroll_mode[0];
+		game->event_1a_scroll_speed = event_1a_first_scroll_speed[0];
 		game->seesaw_launched = 0u;
 		game->scene_timer = 30;
 		game->scene_object = NULL;
@@ -1114,7 +1113,7 @@ void game_mode_stage_08_script(void)
 		run_game_mode();
 		return;
 	}
-	step = &event_1a_scroll_script_data[game->scene_step];
+	step = &event_1a_scroll_script[game->scene_step];
 	if (game->scroll_position >= step->position)
 	{
 		game->event_1a_scroll_mode = step->mode;
@@ -1642,7 +1641,7 @@ static void start_banner_letter(struct object *letter)
 	letter->flags = 0u;
 	letter->handler = banner_letter_spin;
 	letter->kind = game->banner_letters_left;
-	letter->animation = banner_letter_animation_data;
+	letter->animation = banner_letter_animation;
 	letter->animation_frame = 0xFFu;
 	letter->animation_timer = 0;
 	letter->animation_speed = 2;
@@ -1701,7 +1700,7 @@ void spawn_banner_sparkle(uint16_t offset_x)
 	if (game->free_object_count == 0)
 		return;
 	sparkle = allocate_object();
-	start_banner_sparkle(sparkle, 0x81B0u, ring_sparkle_animation_data);
+	start_banner_sparkle(sparkle, 0x81B0u, ring_sparkle_animation);
 	sparkle->screen_x += game->sparkle_offset_x;
 }
 
@@ -1724,7 +1723,7 @@ void banner_letter_spin(void)
 	{
 		struct object *sparkle = allocate_object();
 
-		start_banner_sparkle(sparkle, 0x8990u, banner_sparkle_animation_data);
+		start_banner_sparkle(sparkle, 0x8990u, banner_sparkle_animation);
 		if ((current_object->kind & 2u) != 0u)
 			sparkle->sprite_flags |= SPRITE_FLIP_Y;
 	}
@@ -1734,36 +1733,34 @@ void banner_letter_spin(void)
 		queue_sprite_at_depth(0xFFu);
 }
 
-/* the records number the layers' settings from this one, the text plane's, by twos */
-#define FIRST_LAYER_NUMBER 0x71C0u
-
 /* Sets the stage's layer blending: clears the blending bit in the seven layer shadows from
    mixer_text_blend on, then for each entry of stage_layer_blending[stage] puts the entry's mask in the low
    6 bits of the layer shadow it names and sets the entry's bit there, and its blend factor in mixer_blend
    with the enable bit 11. */
 void apply_stage_layer_blending(void)
 {
-	const struct layer_blend_list *list = record_at(stage_layer_blending_data, stage_layer_blending[game->stage]);
-	const struct layer_blend_record *records = (const void *)(list + 1);
-	/* the seven layer shadows from mixer_text_blend on */
-	uint16_t *shadows = (uint16_t *)&game->blending;
+	const struct layer_blend_list *list = stage_layer_blending[game->stage];
+	uint16_t *const shadows[7] = {
+		&game->mixer_text_blend, &game->mixer_ground_layer_blend, &game->mixer_middle_layer_blend, &game->mixer_front_layer_blend,
+		&game->mixer_far_layer_blend, &game->mixer_bitmap_blend, &game->mixer_unused,
+	};
 	uint32_t i = 0u;
 
 	for (i = 0u; i < 7u; i++)
-		shadows[i] &= ~LAYER_BLENDED;
+		*shadows[i] &= ~LAYER_BLENDED;
 	for (i = 0u; i < list->count; i++)
 	{
-		const uint32_t layer = (uint32_t)(records[i].layer_number - FIRST_LAYER_NUMBER) / 2u;
+		const struct layer_blend_record *record = &list->records[i];
 		uint16_t *shadow;
 
-		if (layer >= 7u)
+		if (record->layer >= 7u)
 			continue;
-		shadow = &shadows[layer];
+		shadow = shadows[record->layer];
 		*shadow &= ~LAYER_BLEND_MASK;
-		*shadow |= records[i].blend_mask;
-		*shadow |= 1u << (records[i].layer_bit & 31u);
+		*shadow |= record->blend_mask;
+		*shadow |= 1u << (record->layer_bit & 31u);
 		game->mixer_blend &= ~BLEND_FACTOR_MASK;
-		game->mixer_blend |= records[i].blend_factor;
+		game->mixer_blend |= record->blend_factor;
 		game->mixer_blend |= BLEND_ENABLED;
 	}
 }
@@ -1826,13 +1823,12 @@ uint32_t update_grey_screen(void)
 
 /* Sums up the players: player_dropping_in while one is dropping in (scroll mode 0 meanwhile, then the saved
    one back), no_player_in_play when none has status bit 7, player_mishap when a player still in has its
-   mishap_flag (all three cleared), players_in_play (also in frame_speed's low byte, which a scroll mode with
+   mishap_flag (all three cleared), players_in_play (also frame_speed, which a scroll mode with
    no speed of its own moves with). With
    skip_player_summary set it only clears the three flags. */
 void update_player_summary(uint32_t *frame_speed)
 {
-	bool drop_in = false;
-	uint8_t in_play = 0u;
+	uint8_t dropping_in = 0u, in_play = 0u;
 	uint32_t i = 0u;
 
 	if (set_up_once(INIT_PLAYER_SUMMARY))
@@ -1845,11 +1841,11 @@ void update_player_summary(uint32_t *frame_speed)
 	for (i = 0u; i < 3u; i++)
 	{
 		if (game->player_statuses[i] == STATUS_ENTERING)
-			drop_in = true;
+			dropping_in++;
 		if (!player_out(i))
 			in_play++;
 	}
-	if (!drop_in)
+	if (dropping_in == 0u)
 	{
 		if (game->player_dropping_in_before != 0u)
 			game->scroll_mode = game->saved_scroll_mode;
@@ -1879,7 +1875,7 @@ void update_player_summary(uint32_t *frame_speed)
 		}
 	}
 	game->players_in_play = in_play;
-	*frame_speed = (*frame_speed & 0xFFFFFF00u) | in_play;
+	*frame_speed = in_play;
 }
 
 /* When next_stage_slot_request is set, which nothing does (it is only ever cleared): keeps the floor block
@@ -1892,13 +1888,13 @@ void continue_to_next_stage_slot(void)
 
 	if (game->next_stage_slot_request == 0u)
 		return;
-	link = record_at(stage_link_points_data, stage_link_points[game->stage]);
-	from = floor_block_at_offset(link->from_block);
+	link = stage_link_points[game->stage];
+	from = floor_block_numbered(link->from_block);
 	game->stage_link_from_block = link->from_block;
 	game->stage_link_from_x = from->x_min;
 	game->stage_link_from_y = from->y_min;
 	game->stage_link_from_height = from->height;
-	to = floor_block_in(record_at(stage_floor_blocks_data, stage_floor_blocks[(uint16_t)(game->stage + 1u)]), link->to_block);
+	to = &stage_floor_blocks[(uint16_t)(game->stage + 1u)]->blocks[link->to_block];
 	game->stage_link_to_block = link->to_block;
 	game->stage_link_to_x = to->x_min;
 	game->stage_link_to_y = to->y_min;
@@ -1912,11 +1908,9 @@ void continue_to_next_stage_slot(void)
    (stage_restart_points, stage_floor_blocks, stage_floor_block_bounds). */
 void load_stage_map_pointers(void)
 {
-	game->current_restart_point = record_at(stage_restart_points_data, stage_restart_points[game->stage]);
-	game->floor_blocks = record_at(stage_floor_blocks_data, stage_floor_blocks[game->stage]);
-	const uint32_t bounds_offset = stage_floor_block_bounds[game->stage];
-
-	game->floor_block_bounds = record_at(stage_floor_block_bounds_data, bounds_offset);
+	game->current_restart_point = stage_restart_points[game->stage]->points;
+	game->floor_blocks = stage_floor_blocks[game->stage];
+	game->floor_block_bounds = stage_floor_block_bounds[game->stage];
 }
 
 /* The stage's events: once scroll_position reaches the next (scroll position, game mode) record of
@@ -1927,7 +1921,7 @@ void run_stage_events(void)
 	const struct stage_event *event = NULL;
 
 	if (set_up_once(INIT_STAGE_EVENTS))
-		game->stage_event_cursor = record_at(stage_events_data, stage_events[game->stage]);
+		game->stage_event_cursor = stage_events[game->stage];
 	event = game->stage_event_cursor;
 	if (event->position > game->scroll_position)
 		return;
@@ -1955,7 +1949,7 @@ void update_restart_point(void)
    which reset_objects_from_list turns into player_resume or player_join, and the three shadows). */
 uint32_t restart_player_objects(void)
 {
-	game->player_handler_list = player_restart_objects_data;
+	game->player_handler_list = player_restart_objects;
 	return reset_objects_from_list();
 }
 
@@ -1963,7 +1957,7 @@ uint32_t restart_player_objects(void)
    shadows). */
 void start_player_objects(void)
 {
-	game->player_handler_list = player_objects_data;
+	game->player_handler_list = player_objects;
 	reset_objects_from_list();
 }
 
@@ -1975,14 +1969,12 @@ void start_player_objects(void)
 uint32_t reset_objects_from_list(void)
 {
 	const struct object_start_list *list = NULL;
-	const uint32_t *handlers = NULL;
 	uint32_t player_number = 0u;
 	const struct player *player = &game->players[0];
 	int32_t i = 0;
 
 	reset_objects();
 	list = game->player_handler_list;
-	handlers = record_at(list, sizeof *list);
 	/* the list's first object is made whatever its count says */
 	for (i = 0; i == 0 || i < list->count; i++)
 	{
@@ -1997,7 +1989,7 @@ uint32_t reset_objects_from_list(void)
 				break;
 			started = allocate_object();
 		}
-		started->handler = function_of(handlers[i]);
+		started->handler = list->starts[i].handler;
 		if (started->handler == player_start_stage)
 		{
 			/* the players come first in every list: each has the object it had, and goes on with its own members */

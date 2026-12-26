@@ -93,7 +93,6 @@ struct game
 	uint32_t camera_shake_base_y;
 	uint16_t camera_shake_step;
 	uint8_t camera_shake_frame;
-	uint8_t camera_shake_frame_pad;
 	uint8_t camera_shake_active;
 	uint16_t camera_shake_length;
 	uint16_t camera_shake_wave;
@@ -148,8 +147,7 @@ struct game
 	uint8_t bridge_slots[0x40];
 	uint16_t nearby_floor_block_count;
 	uint16_t nearby_floor_blocks[0x1f];
-	uint8_t recent_literals[0x1300];
-	uint32_t bitmap_draw_buffer;
+	union bitmap_work bitmap_work;
 	int16_t string_count;
 	struct queued_string queued_strings[0x2b];
 	struct palette_cycle palette_cycle_records[2];
@@ -238,7 +236,6 @@ struct game
 	uint16_t scroll_mode;
 	uint16_t scroll_mode_duration;
 	uint8_t scroll_ramp_speed;
-	uint8_t scroll_ramp_speed_pad;
 	uint16_t far_layer_block_column;
 	uint16_t far_layer_block_row;
 	uint16_t camera_origin_x;
@@ -318,7 +315,8 @@ struct game
 	uint8_t cage_bar_hit;
 	struct object *spiked_press_object;
 	struct object *propped_board_object;
-	const struct demo_header *demo_input;
+	const struct attract_demo *demo;
+	const int8_t *demo_input;    /* the next of its inputs */
 	uint8_t unused_title_byte_3;
 	uint8_t current_screen;
 	struct object *chaser_object;
@@ -450,7 +448,7 @@ struct game
 	uint8_t game_mode;
 	struct trackball_motion trackballs[3];    /* how much each player's moved in the frame */
 	uint16_t stage;
-	const void *floor_blocks;
+	const struct floor_block_list *floor_blocks;
 	const struct floor_outline_list *floor_block_bounds;
 	struct object *hitter_list;
 	struct object *touchable_list;
@@ -523,7 +521,7 @@ struct game
 	uint8_t pull_up_done;
 	const struct object_pair_template *catapult_pair_template;
 	const struct grate_debris_piece *grate_debris_record;
-	const void *player_handler_list;
+	const struct object_start_list *player_handler_list;
 	uint8_t boulder_flame_number;
 	int8_t grate_rows_to_build;
 	uint32_t slip_piece_speed;
@@ -577,7 +575,6 @@ struct game
 		};
 	};
 	uint8_t bitmap_8bpp;
-	uint8_t bitmap_8bpp_pad;
 	uint32_t bitmap_address;
 	int16_t bitmap_window_left;
 	int16_t bitmap_window_top;

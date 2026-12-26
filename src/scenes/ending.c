@@ -3,7 +3,7 @@
  *    Description: stage 0x11, the ending: the runners, the tower and the explosions, the flash to white, the credits (portraits, name plates, scrolling blocks), Eggman flying away and the three running across
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -123,8 +123,8 @@ static void set_up_ending_screen(void)
 	video_window_set(1, VIDEO_WINDOW_TOP, 0);
 	video_window_set(1, VIDEO_WINDOW_BOTTOM, 0);
 	{
-		const void *const scripts[6] = { blue_sky_script_data, aerial_city_script_data, sonic_head_pattern_script_data,
-			ending_eggman_machine_script_data, ending_logo_script_data, ending_bars_script_data };
+		const void *const scripts[6] = { blue_sky_script, aerial_city_script, sonic_head_pattern_script,
+			ending_eggman_machine_script, ending_logo_script, ending_bars_script };
 
 		for (i = 0; i < 6; i++)
 			run_layer_script(scripts[i]);
@@ -176,11 +176,11 @@ void init_ending_scene_object(struct object *object)
    list. */
 void ending_tower_animate(void)
 {
-	const struct ending_tower_frame *frame = ending_tower_frames_data;
+	const struct ending_tower_frame *frame = ending_tower_frames;
 
 	if (current_object->flags_low_byte == 0)
 	{
-		run_layer_script(cloudy_horizon_script_data);
+		run_layer_script(cloudy_horizon_script);
 		video_planes_show(VIDEO_PLANE_3);
 		game->far_layer_pages[0] = 0;
 		game->far_layer_pages[1] = 0;
@@ -227,20 +227,20 @@ static void fly_ending_debris(const struct debris_path_step *path, uint16_t flag
    then animate_ending_debris along ending_debris_1_path with sprite flags 9. */
 void ending_debris_1_fly(void)
 {
-	fly_ending_debris(ending_debris_1_path_data, 9);
+	fly_ending_debris(ending_debris_1_path, 9);
 }
 
 /* The second chunk: a rumble, then animate_ending_debris along ending_debris_2_path, hanging from its
    place. */
 void ending_debris_2_fly(void)
 {
-	fly_ending_debris(ending_debris_2_path_data, SPRITE_ANCHOR_HANGING);
+	fly_ending_debris(ending_debris_2_path, SPRITE_ANCHOR_HANGING);
 }
 
 /* The third chunk: a rumble, then animate_ending_debris along ending_debris_3_path with sprite flags 9. */
 void ending_debris_3_fly(void)
 {
-	fly_ending_debris(ending_debris_3_path_data, 9);
+	fly_ending_debris(ending_debris_3_path, 9);
 }
 
 /* A blast at the tower's base, at x, y: its sound on the first frame. */
@@ -361,7 +361,7 @@ void start_ending_blast(void)
 void ending_big_explosion(void)
 {
 	struct object *part = NULL;
-	const struct ending_explosion_frame *frames = ending_big_explosion_frames_data, *part_frames = ending_big_explosion_frames_2_data;
+	const struct ending_explosion_frame *frames = ending_big_explosion_frames, *part_frames = ending_big_explosion_frames_2;
 	const struct ending_explosion_frame *frame = NULL, *part_frame = NULL;
 
 	if (current_object->flags_low_byte == 0)
@@ -444,7 +444,7 @@ void ending_flash_to_white(void)
 /* Draws the next ending_horizon_blast_frames frame (draw_ending_blast_frame); removed at the list's end. */
 void animate_horizon_blast(void)
 {
-	const uint16_t *frames = ending_horizon_blast_frames_data;
+	const uint16_t *frames = ending_horizon_blast_frames;
 	const uint16_t *frame = &frames[current_object->ending.frame_index];
 
 	if (*frame == 0xFFFF)
@@ -458,7 +458,7 @@ void animate_horizon_blast(void)
 /* Draws the next ending_tower_blast_frames frame (draw_ending_blast_frame); removed at the list's end. */
 void animate_tower_blast(void)
 {
-	const uint16_t *frames = ending_tower_blast_frames_data;
+	const uint16_t *frames = ending_tower_blast_frames;
 	const uint16_t *frame = &frames[current_object->ending.frame_index];
 
 	if (*frame == 0xFFFF)
@@ -519,7 +519,7 @@ void animate_ending_debris(const struct debris_path_step *path)
 void run_tower_spawns(void)
 {
 	struct object *object = NULL;
-	const struct timed_spawn *spawns = timed_spawns_2_data;
+	const struct timed_spawn *spawns = timed_spawns_2;
 	const struct timed_spawn *spawn = &spawns[current_object->ending.list_index];
 
 	current_object->z = spawn->handler_offset;
@@ -571,7 +571,7 @@ void ending_dust_cloud_rise(void)
 
 	if (current_object->flags_low_byte == 0)
 	{
-		current_object->ending.frame = ending_dust_cloud_frames_data;
+		current_object->ending.frame = ending_dust_cloud_frames;
 		current_object->flags_low_byte = 1;
 		current_object->timer = 0;
 	}
@@ -622,7 +622,7 @@ static bool runner_forward_moves(void)
    ending_sonic_run_frames. */
 void ending_sonic_run_forward(void)
 {
-	const uint16_t *frames = ending_sonic_run_frames_data;
+	const uint16_t *frames = ending_sonic_run_frames;
 	const uint16_t *frame = NULL;
 
 	if (current_object->flags_low_byte == 0)
@@ -640,7 +640,7 @@ void ending_sonic_run_forward(void)
    frames, with ending_ray_run_frames. */
 void ending_ray_run_forward(void)
 {
-	const uint16_t *frames = ending_ray_run_frames_data;
+	const uint16_t *frames = ending_ray_run_frames;
 	const uint16_t *frame = NULL;
 
 	if (current_object->flags_low_byte == 0)
@@ -663,7 +663,7 @@ void ending_ray_run_forward(void)
    frames, with ending_mighty_run_frames. */
 void ending_mighty_run_forward(void)
 {
-	const uint16_t *frames = ending_mighty_run_frames_data;
+	const uint16_t *frames = ending_mighty_run_frames;
 	const uint16_t *frame = NULL;
 
 	if (current_object->flags_low_byte == 0)
@@ -784,14 +784,14 @@ void load_credits_palettes(void)
 	video_mode_set(VIDEO_MODE_TILE_BANK);
 	game->vblank_copies_pending = 0;
 	game->vblank_copy_count = 0;
-	load_palette_list(tile_bank_1_palette_list_data);
+	load_palette_list(tile_bank_1_palette_list);
 }
 
 /* Stops every sound and starts the ending music on its first frame, then the ending_music_cues sounds
    at their times; removed at the list's end. */
 void ending_music_play(void)
 {
-	const struct ending_music_cue *cues = ending_music_cues_data;
+	const struct ending_music_cue *cues = ending_music_cues;
 	const struct ending_music_cue *cue = NULL;
 
 	if (current_object->flags_low_byte == 0)
@@ -823,9 +823,9 @@ void ending_music_play(void)
    ending_portrait_backdrop_palettes) kept in a second object; at the end both are removed. */
 void ending_portrait_show(void)
 {
-	const struct ending_timed_frame *frame = ending_portrait_frames_data;
-	const struct ending_timed_palette *palette = ending_portrait_palettes_data;
-	const struct ending_timed_palette *backdrop_palette = ending_portrait_backdrop_palettes_data;
+	const struct ending_timed_frame *frame = ending_portrait_frames;
+	const struct ending_timed_palette *palette = ending_portrait_palettes;
+	const struct ending_timed_palette *backdrop_palette = ending_portrait_backdrop_palettes;
 
 	if (current_object->flags_low_byte == 0)
 	{
@@ -875,7 +875,7 @@ void ending_portrait_show(void)
    ending_name_plate_frames at 232,163, the ground layer scrolling 1 a frame; at the end ending_window_open. */
 void ending_name_plate_show(void)
 {
-	const struct ending_timed_frame *frame = ending_name_plate_frames_data;
+	const struct ending_timed_frame *frame = ending_name_plate_frames;
 
 	if (current_object->flags_low_byte == 0)
 	{
@@ -1005,7 +1005,7 @@ static void scroll_long_credits_page(uint16_t header_frame, const void *parts, i
 void ending_credits_team_logo_scroll(void)
 {
 	if (current_object->flags_low_byte == 0)
-		build_credits_page(0x9850, credits_team_logo_parts_data);
+		build_credits_page(0x9850, credits_team_logo_parts);
 	run_credits_page(1);
 }
 
@@ -1013,7 +1013,7 @@ void ending_credits_team_logo_scroll(void)
 void ending_credits_director_scroll(void)
 {
 	if (current_object->flags_low_byte == 0)
-		build_credits_page(0x97C8, credits_director_parts_data);
+		build_credits_page(0x97C8, credits_director_parts);
 	scroll_credits_block();
 }
 
@@ -1026,31 +1026,31 @@ void scroll_credits_block(void)
 /* The PROGRAM. credit block: header 0x97C0 and four credits_program_parts. */
 void ending_credits_program_scroll(void)
 {
-	scroll_long_credits_page(0x97C0, credits_program_parts_data, 4);
+	scroll_long_credits_page(0x97C0, credits_program_parts, 4);
 }
 
 /* The DESIGN. credit block: header 0x97E8 and five credits_design_parts. */
 void ending_credits_design_scroll(void)
 {
-	scroll_long_credits_page(0x97E8, credits_design_parts_data, 5);
+	scroll_long_credits_page(0x97E8, credits_design_parts, 5);
 }
 
 /* The SOUND. credit block: header 0x97E0 and four credits_sound_parts. */
 void ending_credits_sound_scroll(void)
 {
-	scroll_long_credits_page(0x97E0, credits_sound_parts_data, 4);
+	scroll_long_credits_page(0x97E0, credits_sound_parts, 4);
 }
 
 /* The VOICE ACTOR. credit block: header 0x97F0 and five credits_voice_actor_parts. */
 void ending_credits_voice_actor_scroll(void)
 {
-	scroll_long_credits_page(0x97F0, credits_voice_actor_parts_data, 5);
+	scroll_long_credits_page(0x97F0, credits_voice_actor_parts, 5);
 }
 
 /* The SPECIAL THANKS. credit block, the last: header 0x97D0 and eight credits_special_thanks_parts. */
 void ending_credits_special_thanks_scroll(void)
 {
-	scroll_long_credits_page(0x97D0, credits_special_thanks_parts_data, 8);
+	scroll_long_credits_page(0x97D0, credits_special_thanks_parts, 8);
 }
 
 /* Draws a credit sprite in its layer, 1 pixel higher when the block's (object_cursor's) timer has
@@ -1088,7 +1088,7 @@ void init_credits_sprite(void)
 void run_credits_spawns(void)
 {
 	struct object *object = NULL;
-	const struct timed_spawn *spawns = timed_spawns_3_data;
+	const struct timed_spawn *spawns = timed_spawns_3;
 	const struct timed_spawn *spawn = &spawns[current_object->ending.list_index];
 
 	current_object->z = spawn->handler_offset;
@@ -1206,7 +1206,7 @@ void ending_eggman_scene_fade_in(void)
 		return;
 	}
 	video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_3);
-	run_layer_script(ending_stripes_script_data);
+	run_layer_script(ending_stripes_script);
 	game->ground_layer_pages[0] = 0x303;
 	game->ground_layer_pages[1] = 0x303;
 	game->middle_layer_pages[0] = 0x202;
@@ -1233,7 +1233,7 @@ static void start_eggman_fly_in(void)
 	current_object->step = 0;
 	current_object->screen_y = 112;
 	current_object->screen_x = -32;
-	current_object->ending_eggman_fly_in.path = ending_eggman_flight_path_data;
+	current_object->ending_eggman_fly_in.path = ending_eggman_flight_path;
 	current_object->timer = 480;
 	object = allocate_piece();
 	current_object->ending_eggman_fly_in.exhaust_flame = object;
@@ -1364,7 +1364,7 @@ void init_eggman_smoke_puff(struct object *piece)
    fields come from the fly-in); at the list's end it starts ending_eggman_scene_fade_out and is removed. */
 void ending_eggman_turn(void)
 {
-	const struct ending_timed_frame *frames = ending_eggman_turn_frames_data;
+	const struct ending_timed_frame *frames = ending_eggman_turn_frames;
 	const struct ending_timed_frame *frame = NULL;
 
 	if (current_object->flags_low_byte == 0)
@@ -1581,7 +1581,7 @@ static void cycle_eggman_palette(void)
 		cycle->timer = cycle->delay - 1;
 		return;
 	}
-	cycle_palette(cycle, ending_eggman_cycle_palettes_data, dest, 1);
+	cycle_palette(cycle, ending_eggman_cycle_palettes, dest, 1);
 }
 
 /* Eggman's machine in close-up flying off, the palette cycling; once small: a sound, a twinkle growing
@@ -1691,8 +1691,8 @@ void ending_sonic_run_across(void)
 		return;
 	}
 	start_ending_runner_across(0xA810, 0xA820, 0x1220, 0x100, 1);
-	object_cursor->ending.body_frames = ending_sonic_body_frames_data;
-	object_cursor->ending.leg_frames = ending_sonic_leg_frames_data;
+	object_cursor->ending.body_frames = ending_sonic_body_frames;
+	object_cursor->ending.leg_frames = ending_sonic_leg_frames;
 	object_cursor->ending.run_frames = 0;
 }
 
@@ -1706,8 +1706,8 @@ void ending_ray_run_across(void)
 		return;
 	}
 	start_ending_runner_across(0xA7E0, 0xA7F0, 0x1210, 0xF0, 3);
-	object_cursor->ending.body_frames = ending_ray_body_frames_data;
-	object_cursor->ending.leg_frames = ending_ray_leg_frames_data;
+	object_cursor->ending.body_frames = ending_ray_body_frames;
+	object_cursor->ending.leg_frames = ending_ray_leg_frames;
 }
 
 /* Mighty crossing the screen last: body 0xA7B0 and legs 0xA7C0 (scale 0xE0, layers 4 and 3,
@@ -1720,8 +1720,8 @@ void ending_mighty_run_across(void)
 		return;
 	}
 	start_ending_runner_across(0xA7B0, 0xA7C0, 0x1200, 0xE0, 4);
-	object_cursor->ending.body_frames = ending_mighty_body_frames_data;
-	object_cursor->ending.leg_frames = ending_mighty_leg_frames_data;
+	object_cursor->ending.body_frames = ending_mighty_body_frames;
+	object_cursor->ending.leg_frames = ending_mighty_leg_frames;
 }
 
 /* Starts a runner across: the object's started set, timer and cycle_count 0; the current sprite (body or
@@ -1747,7 +1747,7 @@ void animate_ending_runner_across(void)
 	object_cursor->cycle_count++;
 	object_cursor->timer &= 7;
 	object_cursor->cycle_count &= 3;
-	leg_frame = (const uint16_t *)object_cursor->ending.leg_frames + object_cursor->cycle_count;
+	leg_frame = object_cursor->ending.leg_frames + object_cursor->cycle_count;
 	current_object->sprite_frame = object_cursor->ending.body_frames[object_cursor->timer >> 2];
 	queue_sprite_in_layer();
 	current_object = object_cursor->ending.parts[0];

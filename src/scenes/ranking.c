@@ -3,7 +3,7 @@
  *    Description: the ranking: entering initials at game over, loading and resetting the table, the TOP15 display
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -27,7 +27,7 @@ enum ranking_letter
 /* a piece of a player's ranking entry: the pieces are objects of the small size */
 static struct object *entry_piece(uint8_t player, int number)
 {
-	return (struct object *)(void *)&game->ranking_entries[player].pieces[number];
+	return &game->ranking_entries[player].pieces[number];
 }
 
 /* Starts a player's ranking entry at game over: rings below every record give OUT OF RANK! for 120
@@ -118,7 +118,7 @@ void enter_ranking_initials(void)
 			return;
 		}
 		if ((current_object->ranking_entry.out_of_rank_timer & 3) != 0)
-			queue_string_at(current_object->screen_x, 200, 0x8F70, 0x100, out_of_rank_text_data);
+			queue_string_at(current_object->screen_x, 200, 0x8F70, 0x100, out_of_rank_text);
 		return;
 	}
 	entry = current_object;
@@ -238,9 +238,9 @@ void enter_ranking_initials_count_down(struct object *entry)
 		return;
 	}
 	queue_string_at(current_object->screen_x, current_object->screen_y - 32, 0x8AD0, 0x100,
-	                record_at(countdown_second_texts_data, current_object->ranking_entry.time_left / 60 * 3));
+	                countdown_second_texts[current_object->ranking_entry.time_left / 60]);
 	queue_string_at(current_object->screen_x + 32, current_object->screen_y - 32, 0x8AD0, 0x100,
-	                record_at(ranking_rank_texts_data, current_object->ranking_entry.rank * 10));
+	                ranking_rank_texts[current_object->ranking_entry.rank]);
 	trackball = &game->trackballs[current_object->ranking_entry.player_number];
 	dx = trackball->x;
 	dy = trackball->y;
@@ -297,7 +297,7 @@ void enter_ranking_initials_save_record(struct object *entry)
 	records[place].first_initial = entry->ranking_entry.first_initial;
 	records[place].second_initial = entry->ranking_entry.second_initial;
 	records[place].third_initial = entry->ranking_entry.third_initial;
-	records[place].initials_pad = entry->ranking_entry.initials_pad;
+	records[place].initials_end = entry->ranking_entry.initials_end;
 	ranking_save();
 	current_object = object_cursor;
 	game->ranking_entry_players &= ~(1u << object_cursor->player);
@@ -319,7 +319,7 @@ void load_ranking(void)
    ascii_to_ranking_letter), then has the platform save it with its checksum. */
 void reset_ranking(void)
 {
-	const struct default_ranking_record *defaults = default_ranking_data;
+	const struct default_ranking_record *defaults = default_ranking;
 	struct ranking_record *records = game->ranking_records;
 	int i;
 
@@ -331,7 +331,7 @@ void reset_ranking(void)
 		records[i].first_initial = ascii_to_ranking_letter(defaults[i].first_letter);
 		records[i].second_initial = ascii_to_ranking_letter(defaults[i].second_letter);
 		records[i].third_initial = ascii_to_ranking_letter(defaults[i].third_letter);
-		records[i].initials_pad = defaults[i].letters_pad;
+		records[i].initials_end = defaults[i].letters_end;
 	}
 	ranking_save();
 }
@@ -381,7 +381,7 @@ void build_ranking_display(void)
 	struct object *made = NULL;
 	static const uint16_t title_frames[4] = { 0xA2A8, 0xA340, 0xA2D0, 0xA360 };
 	const struct ranking_record *records = game->ranking_records;
-	const struct ranking_row_number *numbers = ranking_row_numbers_data;
+	const struct ranking_row_number *numbers = ranking_row_numbers;
 	struct object *sprite = NULL;    /* where a spawn fails, the rows go on writing the last sprite */
 	int row, i;
 
@@ -554,7 +554,6 @@ void ranking_display_hold(void)
 		return;
 	}
 	current_object->ranking_display.rows_remove = 1;
-	current_object->ranking_display.rows_remove_pad = 0;
 	current_object->handler = ranking_display_end;
 	drift_ranking_background();
 }
@@ -626,7 +625,7 @@ static void queue_next_row_sprite(void)
 /* the portrait's frame at its step (the top row's second set) */
 static void set_portrait_frame(void)
 {
-	const uint16_t *frames = ranking_portrait_frame_list(current_object->character_portrait.character);
+	const uint16_t *frames = ranking_portrait_frames[current_object->character_portrait.character];
 	int step = (uint8_t)current_object->piece_frame;
 
 	if (object_cursor->ranking_row.row == 1)

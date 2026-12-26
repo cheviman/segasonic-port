@@ -55,6 +55,8 @@
 
 # Functions and labels
 0000  func  sound_reset          # DI; JP 0100 (name kept: runtime/src/sound_cpu.c calls it)
+0004  data  unused_after_reset      # FF up to the interrupt's address: nothing reads it
+0059  data  unused_after_interrupt  # FF up to 0100: nothing reads it
 0038  func  sound_irq            # IM 1: YM3438 #1's timer A (D0 = 0 maps it to vector 0); acknowledges every input (C1 = 0), rearms the timer (27 = 15), then 4645 (the players' tick); EXX and EX AF,AF' keep the main code's registers (name kept: sound_cpu.c calls it)
 0100  code  sound_main           # IM 1, SP = FEFF, clears E000-FEFF, maps the interrupt inputs (D0-D2), unmasks them (D3 = 0), sound_init, EI, then the loop
 012D  loop  sound_main_loop      # does nothing while sound_cpu_hold (FFFF) is not 0 (the original loops there; the C returns, to be called again); when YM3438 #2's timer A ran out (status bit 0) rearms it and streams one PCM track (0BF4); updates current_fm_track (61EF if its +0A is not 0) and moves it on (E490-E567, wrapping); poll_sound_command; handle_midi_message (name kept: sound_cpu.c calls it)
@@ -125,8 +127,8 @@
 46AA  func  playlist_command        # a playlist byte F0-FF (A): JP (HL) through playlist_command_table by its low nibble (46B3); hands back the playlist position (HL) and the song to start or 0 (A); called at 488F when step_player reaches the end of a sequence and the player has a playlist
 46B3  via    playlist_command_table       # replaces "via track_command_table" (same table, renamed)
 46B4  code  playlist_jump           # F0 (and F3-FD): HL = the 16-bit address after the command, A = the byte there (a song or 00), HL past it
-46BC  code  playlist_chosen_song_1  # F1: A = 90h | (E709 & 7) (a song number), HL kept; uncertain: songs has no songs at 90h-97h and nothing writes E709
-46C5  code  playlist_chosen_song_2  # F2: A = 90h | (E70A & 7); uncertain as F1
+46BC  code  playlist_chosen_song_1  # F1: A = 90h | (E709 & 7) (a song number), HL kept. No playlist has it, songs has no song at 90h-97h and nothing writes E709
+46C5  code  playlist_chosen_song_2  # F2: A = 90h | (E70A & 7), unused as F1
 46CE  code  playlist_clear_player   # FE: clears fields 00-30 of the player (IX), A = 0: it stops
 46DF  code  playlist_clear_all_players  # FF: clears E900-F0FF (all eight players, this one too), A = 0; with D = E2 (a second MIDI queue page; never: D is always E1 here) F100-F5FF instead
 4706  jumps  playlist_command_table 16    # replaces track_command_table: by the low nibble of a playlist byte F0-FF (46AA): F0 F3-FD 46B4, F1 46BC, F2 46C5, FE 46CE, FF 46DF
@@ -147,14 +149,14 @@
 484F  code  set_delta_time          # a delta byte not 0: bit 7 -> two bytes (14 bits: high 6 to field 07, low 7 + the high byte's bit 0 to field 06); stores the position and the queue index, sample bank back, returns
 487C  code  end_of_sequence         # FF 2F or a status byte F1-F6/F8-FE: flag 5 -> the playlist's next byte (commands through playlist_command), a song restarts the player (start_song, back to 4740); else stop_player
 48A7  code  stop_player             # flags = 0 (clear_player_end_flag first if flag 4), queue index stored, sample bank back on A0/B0
-48C0  func  clear_player_end_flag   # E70B = 0 when a player with flag 4 stops (48AB); uncertain: nothing sets flag 4 (48E0 stores only the priority nibble) and nothing reads E70B
+48C0  func  clear_player_end_flag   # E70B = 0 when a player with flag 4 stops (48AB). Nothing sets flag 4 (48E0 stores only the priority nibble) and nothing reads E70B
 48C5  code  meta_51                 # FF 51 len v: meta_51_value = v, or (-v) | 80 when v is negative (bit 7 set: sign and magnitude)
 48E0  func  poll_sound_command   # the V60's mailbox: when sound_command_group (E701) is not 0 clears it, sound_command (E700) = the number; group & 7F picks the list in table sound_groups (byte 0 the last number, then the sound headers); the header's first byte picks the player: bit 7 clear the music player E900 (bit 6: sequence inline; bit 5: song header inline; neither: a playlist of song numbers, bit 5 of E900 set, E920 its pointer), bit 7 set (low nibble the priority: taken only when not below the playing sound's, kept in the player's +00) EB00, or with bit 6 a channel player EC00-F000 (select_channel_player)
 4919  func  start_song           # song A from table songs, started on the player at DE (start_sequence); 48E0 and the playlist step at 48A0
 4937  func  start_sequence       # from a song header at DE (first byte the flags, skipped): bank -> player +1B, address -> +02/+03, +06 = 1 (the first event at once), +00 bit 7 (playing)
 49A9  func  select_channel_player  # H += (low nibble of the header's second byte, the MIDI status of the first event) - 0A: channels A-E -> players EC00-F000
 49B4  func  clear_player         # zeroes the 31h bytes of the player at HL, hands back HL at its +00
-49C3  func  fade_music_volume       # the music player's (E900) fade: every E918 calls (E919 counts) lowers E915 and sends it as controller 10h (master volume) on channel 14; at 0 clears its playing flag and E918 and sends BE 50 7E, BE 79 00; uncertain whether it ever runs: nothing sets E918
+49C3  func  fade_music_volume       # the music player's (E900) fade: every E918 calls (E919 counts) lowers E915 and sends it as controller 10h (master volume) on channel 14; at 0 clears its playing flag and E918 and sends BE 50 7E, BE 79 00; it never runs: nothing sets E918
 4A1C  func  fade_player_volume      # the fade of the player in HL (EA00): every field 18 calls (field 19 counts) lowers field 1A and sends it as controller 7 on channel 10 (BA 07 v); at 0 clears the player's flags and field 18 and sends BA 7B 00 (all notes off); nothing sets field 18
 4A64  func  next_sequence_byte      # HL + 1; at C000 (past the bank window) the next bank: the player's field 1B + 1 out to port A0, HL = A000
 61EF  func  step_fm_vibrato         # one YM3438 voice's vibrato (IY, from the main loop at 0151 when field 0A is not 0): delay (07), wait (08 from 0E), the offset (0F) moved by 0B up or 0C down between the note's F-number (fm_fnum_tables[note & 0F][E014]) +- the depth (09 & 7, 0A; 09/0D bits 4-6 octaves), block shifts (11) at 0269/04CE; writes registers A4 and A0 of the channel (E01F = field 01) through 022E
@@ -175,13 +177,13 @@
 0093  port  FM2_PART2_DATA       # YM3438 #2 part II data
 00A0  port  ROM_BANK_LOW         # low 6 bits of the 8 KB page of the sound ROM at A000-BFFF: sample data (0B9C, 0BF4) and sequence data (4729 from player +1B, 4A64 when the pointer reaches C000)
 00B0  port  ROM_BANK_HIGH        # the bank's high bits (bit 2 -> bank bit 6, bits 0-1 -> bits 7-8): 0 for sequences (4741), track +07 & 7 for samples (0C3E)
-00C0  port  IRQ_CONTROL          # uncertain: sound_main writes 0; an even port below C4 does nothing on the board (runtime/src/sound.c)
+00C0  port  IRQ_CONTROL          # sound_main writes 0 and it does nothing: an even port below C4 is nobody's on the board (tools/board/sound.c)
 00C1  port  IRQ_ACKNOWLEDGE      # an odd port: the value ANDs the pending interrupt inputs; 0 clears them all (sound_main, sound_irq)
 00D0  port  IRQ_VECTOR0_INPUT    # which interrupt input drives vector 0: 0 (YM3438 #1's timers), the RST 38 of sound_irq
 00D1  port  IRQ_VECTOR1_INPUT    # vector 1: input 1 (the V60's sound request), which the V60 never raises: the program polls the mailbox
 00D2  port  IRQ_VECTOR2_INPUT    # vector 2: input 2 (nothing on the board)
 00D3  port  IRQ_MASK             # masked inputs: 0, none
-00D8  port  IRQ_CONTROL_D8       # uncertain: sound_main writes 0B; the board ignores D8-DF
+00D8  port  IRQ_CONTROL_D8       # sound_main writes 0B and it does nothing: the board has nothing at D8-DF
 
 # Variables, tables and the RF5C68's registers
 0273  table fm_global_init       register_value_pair   # init_fm_chips: 11 pairs register, value (22=0A 24=E6 25=01 26=FF 28=00..06 2B=00) for part I of both chips
@@ -506,7 +508,7 @@ E000  var   midi_in_message_length  u8   # the length (status byte included) of 
 E002  var  midi_queue_read  u8              # low byte of the address of the last byte read from the MIDI queue E100-E1FF (0B92: one more, then reads E1xx); 040B puts it back for every part (0446); FF at init (0180)
 E008  var  midi_status  u8                  # the status byte of the message being played (running status: 040B keeps it when the first byte has bit 7 clear): high nibble the event (046F), low nibble the MIDI channel
 E00D  var  sample_or_patch  u8              # what the note plays: a sample (6429 headers, 0B9C) on the RF5C68 or an fm_patches entry (load_fm_patch) on a YM3438; instrument header byte 1 (051D, 102C) or drum kit byte 3 (04E4, FF: no sound, 04E9)
-E010  var   unread_e010      u16      # uncertain: sound_init sets 008C; nothing reads it
+E010  var   unread_start_value u16    # sound_init sets 008C; nothing reads it
 E012  var  note_code  u8                    # note_codes[note + the part's transpose] of the note on or off being played (04AA, 070D)
 E013  var  note_level  u8                   # velocity_levels[velocity] of the note on (04BC); on FM it then becomes the carriers' attenuation, 7F - level * volume / 2 (1107, 129B, 12F3)
 E014  var  pitch_bend  s16                  # the last pitch bend (07AF), in steps of the pitch tables (16 per semitone, negative below the middle); retune_voice and 61EF use it
@@ -543,16 +545,16 @@ E472  var  voice_6_allocation_order  u8     # sample_voice 6 (E46C)
 E484  var  voice_7_allocation_order  u8     # sample_voice 7 (E47E)
 E700  var   sound_command    u8       # mailbox from the V60 (its 700700): the number within the group; poll_sound_command reads it when sound_command_group is not 0
 E701  var   sound_command_group  u8   # mailbox from the V60 (its 700701, written after sound_command): the group 80-83; poll_sound_command clears it when it takes the command
-E709  var   playlist_song_choice_1  u8   # uncertain: playlist command F1 starts song 90h + (this & 7) (46BD); nothing writes it
-E70A  var   playlist_song_choice_2  u8   # uncertain: playlist command F2 starts song 90h + (this & 7) (46C6); nothing writes it
-E70B  var   player_end_flag  u8     # uncertain: cleared by clear_player_end_flag (48C1) when a player with flag 4 stops; nothing sets or reads it
+E709  var   playlist_song_choice_1  u8   # playlist command F1, which no playlist has, starts song 90h + (this & 7) (46BD); nothing writes it
+E70A  var   playlist_song_choice_2  u8   # playlist command F2, which no playlist has, starts song 90h + (this & 7) (46C6); nothing writes it
+E70B  var   player_end_flag  u8     # cleared by clear_player_end_flag (48C1) when a player with flag 4 stops; nothing sets or reads it
 E740  var   tick_countdown  u8      # counts the timer interrupts 4..1 (4648): at the wrap the EA00-F000 players step, at 2 the music player (4645); 1 from sound_init (0185)
 E758  var   midi_queue_write  u8    # low byte of where the next byte goes in midi_queue E100-E1FF (D = E1, E = this at 4677/4737/49CE), stored back after each step (486E, 48B2, 49E5, 4A18, 4A3D, 4A60); 0 from sound_init
 E759  var  midi_queue_count  u8             # how many messages the MIDI queue holds: 040B plays one a pass and takes one off (0411); the players add them (47B6 and others, IY = E700)
 E900  var   music_player_flags  u8  # the music player's (sequence_player 0) flags: bit 7 tested by sequence_tick (4663), cleared by fade_music_volume (49F4); playlist_command FF clears E900-F0FF from here (46E6); 48E0 starts sounds from E900 (48F7)
 E918  var   music_fade_speed  u8    # the music player's fade_speed: sequence_tick calls fade_music_volume while it is not 0 (4659); nothing sets it
 E919  var   music_fade_wait  u8     # the music player's fade_wait (49C3-49CA)
-F100  var   spare_players  u8       # uncertain: playlist_command FF clears F100-F5FF instead of the players when the queue pointer is in page E2 (46F6), which never happens; nothing else uses F100-F5FF
+F100  var   spare_players  u8       # unused: playlist_command FF clears F100-F5FF instead of the players when the queue pointer is in page E2 (46F6), which never happens; nothing else uses F100-F5FF
 FFFF  var   sound_cpu_hold   u8       # the V60's 701FFF: sound_main_loop waits at its top while it is not 0 (test_memory sets 1 while it tests the shared RAM, init_sound 0)
 
 # Structures
@@ -573,7 +575,7 @@ field fm_voice 03 midi_channel u8           # E008 & 0F of the note on (10E2); 0
 field fm_voice 05 level u8                  # E0 + velocity level / 8 (10E6-10F0): scaled by the part's effective_volume it gives the carriers' total level (10F1, 1279, 12D1)
 field fm_voice 07 vibrato_delay u8          # vibrato preset byte 0 (1080, 4571): 61EF counts it down before the vibrato starts
 field fm_voice 08 vibrato_wait u8           # vibrato preset byte 1: 61EF counts it down between steps and reloads it from vibrato_rate
-field fm_voice 09 vibrato_range u8          # vibrato preset byte 2: bits 0-2 the high bits of the depth (with vibrato_depth, 6302); uncertain: bits 4-6 how far the vibrato may cross into the next block (61EF tests them at 624B and clears them at 62F5); 0 when freed (11DE)
+field fm_voice 09 vibrato_range u8          # vibrato preset byte 2: bits 0-2 the high bits of the depth (with vibrato_depth, 6302); bits 4-6 how many octaves (blocks) from the note's the vibrato may cross into (61EF tests them at 624B, clears them at 62F5 and takes them back from vibrato_phase where it turns); 0 when freed (11DE)
 field fm_voice 0A vibrato_depth u8          # vibrato preset byte 3: the low byte of the most the F-number moves (6308); the main loop calls 61EF only while it is not 0 (014D); 0 when freed (11E1)
 field fm_voice 0B vibrato_rise u8           # vibrato preset byte 4: added to the vibrato offset every step going up (623E)
 field fm_voice 0C vibrato_fall u8           # vibrato preset byte 5: taken from the vibrato offset every step going down (6342)
@@ -598,15 +600,15 @@ field sample_voice 07 sample_bank_high u8   # sample header byte 0: its low 3 bi
 field sample_voice 08 sample_bank_low u8     # sample header byte 1: port A0 (0BBC, 0C43); one more each time the source passes BFFF (0BEC, 0C6D)
 field sample_voice 09 wave_page u8          # high byte of the next 256 bytes of wave RAM (window D000-DFFF) to fill: D0 at start and stop (058A, 0D3A, 039B), D0 again after DF (0C78)
 field sample_voice 0A source_page u8        # high byte of the next 256 sample bytes in the bank window A000-BFFF (0BEF, 0CEA): A0 again after BF, with the bank one more
-field sample_voice 0B header_bank_step u8   # uncertain: sample header byte 3 (0BD0, 00-02 in ROM), nothing reads it (maybe the bank of a loop or end point)
-field sample_voice 0C header_address_low u8   # uncertain: sample header byte 4 (0BD5), nothing reads it; with byte 5 an address in A000-BFFF in ROM
-field sample_voice 0D header_address_high u8  # uncertain: sample header byte 5 (0BDA), nothing reads it
+field sample_voice 0B header_bank_step u8   # sample header byte 3 (0BD0): the banks to its loop point; nothing reads it
+field sample_voice 0C header_address_low u8   # sample header byte 4 (0BD5): its loop point, low; nothing reads it
+field sample_voice 0D header_address_high u8  # sample header byte 5 (0BDA): its loop point, high; nothing reads it
 field sample_voice 0E pitch_step u16     # the note's RF5C68 FD (registers 2-3, 06BC-06BF); pitch bend rewrites it (0847-084A)
 field sample_voice 10 stream_position u16   # a counter that adds the pitch step every time 0BF4 visits the voice: past 0800 (bit 3 of the high byte) 2 pages of the sample are copied, past 1000 4 (0C0C-0C28); 07FF at start and stop (058E, 0D3E, 039B: the high byte alone); pitch bend adds the change of the pitch step (0850)
 field sequence_player 00 flags u8   # bit 7 playing (4726; set at 494B by start_sequence, at 496B and 498F by 48E0), bit 6 the event just read was chained (477F, cleared at 474E, tested at 4840), bit 5 has a playlist (487C, set at 4929), bit 4 clear E70B at the end (48AB), bits 0-3 priority (48E0 compares at 4950/4974); 0 when stopped (48AF)
 field sequence_player 02 position u16   # the read position in the sequence data (bank window A000-BFFF, or the program ROM below A000): read at 4748, stored back at 4868; set by start_sequence (493D) from the song header and by 48E0 (495F) to the sound header's own data
 field sequence_player 06 delta_time u16 # ticks to the next event: step_player counts it down (472B-4734) and sets it from the delta bytes (4862/4865); start_sequence sets 1 (4945)
-field sequence_player 0A meta_51_value u8   # written by meta event FF 51 (48D7, sign and magnitude); uncertain: nothing reads it (FF 51 is a MIDI file's tempo)
+field sequence_player 0A meta_51_value u8   # written by meta event FF 51 (48D7, sign and magnitude); nothing reads it (FF 51 is a MIDI file's tempo)
 field sequence_player 14 running_status u8  # the last status byte (4758), used when a data byte stands where a status should (481C)
 field sequence_player 15 fade_volume u8 # the music player's master volume: controller 10h's value (47A9) or, while the fade runs, what goes out instead (47A0); fade_music_volume lowers it (49D4)
 field sequence_player 18 fade_speed u8  # calls between fade steps, reloaded into fade_wait (49EB, 4A43); not 0 = a fade runs (4659 for E918, 4A1C, 4799); nothing sets it
@@ -1052,12 +1054,12 @@ local step_fm_vibrato 6265 t1 center_for_rise                # vibrato_center as
 local step_fm_vibrato 6265,6376 r11 center_high              # B: vibrato_center's high byte (LD BC,(E034) at 6265 going up, 6376 going down)
 local step_fm_vibrato 6265,6376 r12 center_low               # C: its low byte
 local step_fm_vibrato 6291 r11 rise_block                    # B: (vibrato_block & F8) + the note's block bits (H & 38), & F8: the block the vibrato reached going up
-local step_fm_vibrato 629C,62A3 r12 rise_limit               # uncertain: C: (vibrato_range & 70) / 2 + the note's block - 8, 28 when that is 30 or more (62A3): the block the rise may reach, compared with rise_block (62AC, 62B6)
+local step_fm_vibrato 629C,62A3 r12 rise_limit               # C: (vibrato_range & 70) / 2 + the note's block - 8, 28 when that is 30 or more (62A3): the block the rise may reach, compared with rise_block (62AC, 62B6)
 local step_fm_vibrato 6324 t1 rise_ceiling                   # vibrato_center + the depth (H 5 when its F-number part passed 4FF), & 7FF: the highest F-number, compared with the vibrato's (6324)
 local step_fm_vibrato 636F t1 fall_fnumber                   # the F-number with the offset, without the block (& 7FF), compared with 269 (SBC HL,BC at 636F)
 local step_fm_vibrato 6376 t1 center_for_fall                # vibrato_center as LD BC,(E034) reads it at 6376 (going down)
 local step_fm_vibrato 63A0 r12 fall_block                    # C: (vibrato_block & F8) + the note's block bits: the block the vibrato reached going down
-local step_fm_vibrato 63AB r11 fall_limit                    # uncertain: B: the note's block - (vibrato_range & 70) / 2: the block the fall may reach, compared with fall_block (63B7)
+local step_fm_vibrato 63AB r11 fall_limit                    # B: the note's block - (vibrato_range & 70) / 2: the block the fall may reach, compared with fall_block (63B7)
 local step_fm_vibrato 63AC t1 fall_limit_bits                # fall_limit & F8 (AND F8 at 63AC): 0 checks the block against 8 (63BE)
 local step_fm_vibrato 63FE t1 fall_floor                     # vibrato_center - the depth: the lowest F-number, compared with the vibrato's (63FE)
 local step_player 472B,472E r12 delta_time_low               # C: delta_time's low byte, then of delta_time - 1 (DEC BC at 472E)
@@ -1103,7 +1105,7 @@ local update_fm_modulation 1244 s10001 saved_count   # B of the PUSH BC: the cal
 # function it runs into.
 
 # ---- the drum kit note on's voice scan, jumped over ----
-04ED  func  scan_drum_note_voices    # unused: the drum kit note on (play_midi_message) jumps over it to allocate_sample_voice (04EA JP 052B) from right where it would run on, with the MIDI note number still in B (049D): for note 2Ch it walks the 8 sample voices for one whose note is CAh and tests its bit 6 (sounding), but both ways of the test go on (0505 JP Z,0508, the next instruction), so nothing changes; then the sample voice set-up (052B-06EE: in the C a copy of play_midi_message's). uncertain what it was for: note 2Ch is 44, General MIDI's pedal hi-hat, which cuts an open hi-hat off; whatever it did to the voice is gone
+04ED  func  scan_drum_note_voices    # unused: the drum kit note on (play_midi_message) jumps over it to allocate_sample_voice (04EA JP 052B) from right where it would run on, with the MIDI note number still in B (049D): for note 2Ch it walks the 8 sample voices for one whose note is CAh and tests its bit 6 (sounding), but both ways of the test go on (0505 JP Z,0508, the next instruction), so nothing changes; then the sample voice set-up (052B-06EE: in the C a copy of play_midi_message's). Its use is gone with what it did to the voice: note 2Ch is 44, General MIDI's pedal hi-hat, which cuts an open hi-hat off
 param scan_drum_note_voices bc note_and_velocity  # B the MIDI note number (049D), C the velocity (04AD), as the drum kit note on leaves them at 04EA
 param scan_drum_note_voices ix part midi_part     # the part the note is for, as in play_midi_message
 local scan_drum_note_voices 04F3,0509,050A r2 voice_field     # HL: the note of each sample voice (E402, then 12h further each)
@@ -1132,7 +1134,7 @@ local send_midi_byte 0DBD r6 status                     # A: the USART's status
 local send_midi_byte 0DBF r11 status_copy               # B: the status again; RR B moves its bit 0 (TxRDY) into the carry
 
 # ---- the lowest of three sequence players ----
-4993  func  find_lowest_player   # unused: of the byte at HL and the same byte one and two pages on (HL + 100h, + 200h: the same field of three sequence_players), hands back in HL the address of the lowest (the first of equal ones; C the byte), kept in lowest_player_field; uncertain what for: probably the choice of the player a sound takes by their flags (0 when free, the priority in the low nibble: poll_sound_command) before select_channel_player, right after it, picked them by channel
+4993  func  find_lowest_player   # unused: of the byte at HL and the same byte one and two pages on (HL + 100h, + 200h: the same field of three sequence_players), hands back in HL the address of the lowest (the first of equal ones; C the byte), kept in lowest_player_field; likely an earlier choice of the player a sound takes by their flags (0 when free, the priority in the low nibble: poll_sound_command) before select_channel_player, right after it, picked them by channel
 E770  var   lowest_player_field  u16   # find_lowest_player's: the address of the lowest byte so far (4996, 49A0), handed back from here (49A5)
 param find_lowest_player hl player_field     # in: the byte in the first of the three pages; handed back: the address of the lowest of the three
 result find_lowest_player hl player_field
@@ -1141,7 +1143,7 @@ local find_lowest_player 4995,499F r12 lowest         # C: the lowest byte so fa
 local find_lowest_player 499A r6 byte                 # A: the byte in the next page
 
 # ---- a fixed FM frequency ----
-62E0  func  load_fixed_fm_frequency   # unused; uncertain: hands back HL = 03AEh, in the form step_fm_vibrato writes to registers A4 (H: block 0 and the F-number's high bits) and A0 (L): the F-number 3AEh, one of fm_fnum_tables' (14BEh); between step_fm_vibrato's register writes (62DF) and its countdowns (62E5)
+62E0  func  load_fixed_fm_frequency   # unused: hands back HL = 03AEh, in the form step_fm_vibrato writes to registers A4 (H: block 0 and the F-number's high bits) and A0 (L): the F-number 3AEh, one of fm_fnum_tables' (14BEh); between step_fm_vibrato's register writes (62DF) and its countdowns (62E5)
 result load_fixed_fm_frequency hl fixed_frequency     # 03AEh
 local load_fixed_fm_frequency 62E4 r2 fixed_frequency # HL as the RET hands it back
 
@@ -1173,7 +1175,7 @@ field drum_note 03 sample u8            # the pcm_sample_headers number: sample_
 struct vibrato_preset 7 rom             # vibrato_presets[preset] (45E2, by CC 11's value: 11 presets 7 bytes apart, 45F8-4644): the FM note on (107F-1098) and CC 11 (4570-458F) copy the 7 bytes to the fm_voice's vibrato_delay..vibrato_phase
 field vibrato_preset 00 delay u8        # to vibrato_delay (107F-1080, 4570-4571)
 field vibrato_preset 01 wait u8         # to vibrato_wait (1083-1084, 4575-4576), which vibrato_rate then copies (10AA-10AD, 4593-4596)
-field vibrato_preset 02 range u8        # to vibrato_range (1087-1088, 457A-457B): bits 0-2 the depth's high bits; bits 4-6 uncertain (what the swing may cross, see fm_voice's vibrato_range)
+field vibrato_preset 02 range u8        # to vibrato_range (1087-1088, 457A-457B): bits 0-2 the depth's high bits; bits 4-6 the octaves the swing may cross into (fm_voice's vibrato_range)
 field vibrato_preset 03 depth u8        # to vibrato_depth (108B-108C, 457F-4580): the depth's low byte
 field vibrato_preset 04 rise u8         # to vibrato_rise (108F-1090, 4584-4585)
 field vibrato_preset 05 fall u8         # to vibrato_fall (1093-1094, 4589-458A)
@@ -1182,9 +1184,9 @@ struct pcm_sample_header 6 rom          # pcm_sample_headers[sample] (6429, by s
 field pcm_sample_header 00 bank_high u8     # the high bits of the sample's ROM bank: its low 3 bits to port B0 and rom_bank_high (0BB3-0BB8); whole to the voice's sample_bank_high (0BB0)
 field pcm_sample_header 01 bank_low u8      # the low bits of the bank: port A0 and rom_bank_low (0BBF-0BC2), the voice's sample_bank_low (0BBC)
 field pcm_sample_header 02 start_page u8    # the page of the bank window (A0-BF) where the sample starts: copy_sample_page copies its first 256 bytes from there (0BCA, 0BDD-0BDE)
-field pcm_sample_header 03 bank_step u8     # uncertain: copied to the voice's header_bank_step (0BCF-0BD0), which nothing reads; 0-7 in the data
-field pcm_sample_header 04 address_low u8   # uncertain: with byte 05 an address in A000-BFFF (in the data); copied to the voice's header_address_low (0BD4-0BD5), which nothing reads
-field pcm_sample_header 05 address_high u8  # uncertain: copied to header_address_high (0BD9-0BDA), which nothing reads
+field pcm_sample_header 03 bank_step u8     # with bytes 04-05 a point in the sample counted from its start in banks and from A000h: its loop point (the middle of most), unused: copied to the voice's header_bank_step (0BCF-0BD0), which nothing reads
+field pcm_sample_header 04 address_low u8   # the loop point's low byte, copied to the voice's header_address_low (0BD4-0BD5), which nothing reads
+field pcm_sample_header 05 address_high u8  # the loop point's high byte, copied to header_address_high (0BD9-0BDA), which nothing reads
 struct register_value_pair 2 rom        # a register number and the value written to it: fm_global_init and fm_operator_init (init_fm_chips: LD C,(HL); INC HL; LD A,(HL); INC HL at 01DA-01DD and 0203-0206), pcm_register_init (init_pcm_chip 0315-0318); census ROM 0273-0386
 field register_value_pair 00 register_number u8   # the chip's register (YM3438: 22-2B, 30-9E; RF5C68: 0-8)
 field register_value_pair 01 value u8             # what is written to it

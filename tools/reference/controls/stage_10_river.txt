@@ -3,7 +3,7 @@
 # - 22300: the propeller machine (202300), holding back at screen x -4C, moved 80 back along y: screen x
 #   below -80 (08D5A1). 22650: player_status 20E590 = 2 for one frame (no player in play) while it holds
 #   back (08D4B2).
-# - 23000: the geyser front (2024E0) gets floor attribute 0C for a frame (its own E0 and front 1's 00
+# - 23000: the geyser front (2024E0) gets floor attribute D0 for a frame (its own E0 and front 1's 00
 #   have a 0 sign byte in floor_types): its slope taken the other way (08C93D); 23001: back to E0.
 # - 23250: player 1 stops: the geyser line erupts on screen (08D2DB, 08D318); vitality refilled.
 # - 24725: no player in play for one frame while the waterfall and the geyser line hold back (08CDE8,
@@ -555,7 +555,7 @@
 22680  poke 204FDE 18
 22800  poke 204FDE 18
 22920  poke 204FDE 18
-23000  poke 20255A 0C
+23000  poke 20255A D0
 23001  poke 20255A E0
 23040  poke 204FDE 18
 23160  roll 1 12 -12

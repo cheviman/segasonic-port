@@ -27,11 +27,11 @@ This repository stays the faithful reference: the game to play, built on it, goe
 
 | | |
 |---|---|
-| Functions decompiled, named and commented | 2,394 of 2,394 |
+| Functions decompiled, named and commented | 2,437 of 2,451; the other 14 are the board's memory tests, kept as the original |
+| Functions with something of the CPU, the board or the ROM's layout left ([what is counted](docs/details.md#reading-the-c)) | none |
 | Bytes of the program ROMs accounted for | 786,432 of 786,432 |
 | Scenarios identical to the original (state, picture, sound) | 98 of 98, 1.5 million frames ([how it is checked](docs/details.md#how-it-is-verified)) |
-| The same scenarios on a big-endian processor (PowerPC) | 98 of 98 (picture and sound) |
-| Board, CPU or MAME left in the game's C | none |
+| The same scenarios on a big-endian processor (PowerPC) | 98 of 98 (state, picture, sound) |
 
 The arcade's own logic (`src/arcade/`: coins, the memory tests, the operator's menu) is kept as the original: it is the
 cabinet's, and a port does not have one. Video and sound go through layers (`runtime/include/video/layer.h`,

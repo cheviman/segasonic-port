@@ -3,7 +3,7 @@
  *    Description: the test mode's RAM tests of the board's chips (work, video, sprite, palette and sound RAM): they test the board
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -15,21 +15,23 @@
 #define RAM_TEST_RUN 249u
 
 /* the pattern of the value 'at' values into a test */
-static const void *test_pattern(uint32_t at)
+static const uint16_t *test_pattern(uint32_t at)
 {
-	return data_link(ram_test_patterns[4u - at / RAM_TEST_RUN % 4u]);
+	return ram_test_patterns[4u - at / RAM_TEST_RUN % 4u];
 }
 
 /* the byte a test writes 'at' bytes into it */
 static uint8_t test_pattern_byte(uint32_t at)
 {
-	return program_byte_at((const uint8_t *)test_pattern(at) + at % RAM_TEST_RUN);
+	const uint32_t place = at % RAM_TEST_RUN;
+
+	return test_pattern(at)[place / 2u] >> (place % 2u * 8u);
 }
 
 /* the colour the palette's test writes 'at' colours into a half */
 static uint16_t test_pattern_color(uint32_t at)
 {
-	return ((const uint16_t *)test_pattern(at))[at % RAM_TEST_RUN];
+	return test_pattern(at)[at % RAM_TEST_RUN];
 }
 
 /* the colours of a palette half the test reaches: 8 times round the four patterns */
@@ -115,6 +117,7 @@ void test_work_ram(void)
 #define VIDEO_SETTINGS_CELLS    0xFF80u      /* 72 cells that show the video's settings, which are all set again after the test */
 #define VIDEO_SETTINGS_END      (VIDEO_SETTINGS_CELLS + 72u)
 
+/* The tiles' memory as its test leaves it, all but the settings' cells. */
 static void leave_patterns_in_video_ram(void)
 {
 	for (uint32_t cell = 0; cell < VIDEO_CELLS; cell++)

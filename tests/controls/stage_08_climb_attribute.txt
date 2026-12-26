@@ -123,5 +123,5 @@
 8494  roll 1 30 -30
 8573  roll 1 40 0
 8596  set objects[127].x = 0xC080000
-+0    set objects[127].floor_attribute = 0xD0
++0    set objects[127].floor_attribute = 0x3
 8800  end

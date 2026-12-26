@@ -3,7 +3,7 @@
  *    Description: around the players: the skid dust, the HUD (gauge, portrait, ring count, start prompt, messages), the ride of stage 8, joining with a character select, the result bonus, the climb zone splash, the intro marker
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -27,7 +27,7 @@ static video_text_place player_text_place(const uint16_t *positions_2p, const ui
 /* Erases the player's HUD message lines. */
 static void erase_player_message(void)
 {
-	const uint8_t *text = hud_message_blank_text_data;
+	const uint8_t *text = hud_message_blank_text;
 	video_text_place text_position = player_text_place(hud_text_positions_2p, hud_text_positions_3p, current_object->player);
 
 	erase_text_lines(&text, &text_position);
@@ -46,7 +46,7 @@ void spawn_skid_dust(void)
 	dust->animation_frame = 0u;
 	dust->animation_speed = 3;
 	dust->animation_timer = 3;
-	dust->animation = skid_dust_animation_data;
+	dust->animation = skid_dust_animation;
 	dust->sprite_frame = dust->animation->frames[0];
 	dust->projected_x = current_object->projected_x;
 	dust->projected_y = current_object->projected_y;
@@ -94,7 +94,7 @@ void player_hud_init(void)
 	gauge->sprite_palette = 0x88E0u;
 	gauge->sprite_height = 8u;
 	current_player->hud_gauge = gauge;
-	gauge->animate_hud.anim = hud_gauge_hit_palettes_data;
+	gauge->animate_hud.anim = hud_gauge_hit_palettes;
 	gauge->animate_hud.anim_delay = 3;
 	gauge->animate_hud_frame = 0u;
 	gauge->hud_anim_repeats = -1;
@@ -111,11 +111,11 @@ void player_hud_init(void)
 	portrait->animate_hud.anim_delay = 3;
 	portrait->animate_hud_frame = 0u;
 	portrait->hud_anim_repeats = -1;
-	portrait->animate_hud.anim = character_table(hud_portrait_hurt_palettes_sonic_data, hud_portrait_hurt_palettes_ray_data, hud_portrait_hurt_palettes_mighty_data);
+	portrait->animate_hud.anim = character_table(hud_portrait_hurt_palettes_sonic, hud_portrait_hurt_palettes_ray, hud_portrait_hurt_palettes_mighty);
 
 	ring_effect->sprite_flags = 0x1000u;
 	ring_effect->sprite_palette = 0x1B0u;
-	ring_effect->animate_hud.anim = (const void *)ring_sparkle_animation_data;
+	ring_effect->animate_hud.frames = ring_sparkle_animation;
 	ring_effect->animate_hud_frame = 0xFFu;
 	ring_effect->animate_hud.anim_timer = 0;
 	ring_effect->animate_hud.anim_delay = 2;
@@ -199,25 +199,25 @@ static uint16_t draw_play_hud(void)
 		gauge->hud_anim_repeats = 0;
 		portrait->hud_anim_repeats = 0;
 		gauge->sprite_palette = gauge->animate_hud.anim->steps[0];
-		portrait->animate_hud.anim = kind_palettes(object_cursor->kind, hud_portrait_hurt_palettes_sonic_data, hud_portrait_hurt_palettes_ray_data, hud_portrait_hurt_palettes_mighty_data);
+		portrait->animate_hud.anim = kind_palettes(object_cursor->kind, hud_portrait_hurt_palettes_sonic, hud_portrait_hurt_palettes_ray, hud_portrait_hurt_palettes_mighty);
 		portrait->sprite_palette = portrait->animate_hud.anim->steps[0];
 	}
 	current_player->flags &= ~PLAYER_FLAG_GOT_RING;
 	if (rings_came)
 	{
-		start_hud_animation(gauge, hud_gauge_ring_palettes_data, 1);
+		start_hud_animation(gauge, hud_gauge_ring_palettes, 1);
 		current_player->hud_ring_effect->hud_sparkle_state = 0;
 	}
 	else if (object_cursor->health < (int8_t)gauge->hud_health_shown)
 	{
-		start_hud_animation(gauge, hud_gauge_hit_palettes_data, 3);
-		start_hud_animation(portrait, kind_palettes(object_cursor->kind, hud_portrait_hurt_palettes_sonic_data, hud_portrait_hurt_palettes_ray_data, hud_portrait_hurt_palettes_mighty_data), 3);
+		start_hud_animation(gauge, hud_gauge_hit_palettes, 3);
+		start_hud_animation(portrait, kind_palettes(object_cursor->kind, hud_portrait_hurt_palettes_sonic, hud_portrait_hurt_palettes_ray, hud_portrait_hurt_palettes_mighty), 3);
 	}
 	gauge->hud_health_shown = object_cursor->health;
 	if (object_cursor->health <= 8 && gauge->hud_anim_repeats <= 0)
 	{
-		start_hud_animation(gauge, hud_gauge_low_health_palettes_data, 3);
-		start_hud_animation(portrait, kind_palettes(object_cursor->kind, hud_portrait_low_health_palettes_sonic_data, hud_portrait_low_health_palettes_ray_data, hud_portrait_low_health_palettes_mighty_data), 3);
+		start_hud_animation(gauge, hud_gauge_low_health_palettes, 3);
+		start_hud_animation(portrait, kind_palettes(object_cursor->kind, hud_portrait_low_health_palettes_sonic, hud_portrait_low_health_palettes_ray, hud_portrait_low_health_palettes_mighty), 3);
 	}
 	if (game->game_in_progress != 0u)
 		health_limit = draw_ring_count();
@@ -247,7 +247,7 @@ static uint16_t draw_play_hud(void)
    ending nothing but the message erased. */
 static void show_out_of_play_message(void)
 {
-	const uint8_t *text = hud_no_continue_text_data;
+	const uint8_t *text = hud_no_continue_text;
 	video_text_place prompt_position = {0};
 
 	if (game->current_game_mode == GAME_MODE_ENDING)
@@ -310,18 +310,17 @@ bool animate_hud_palette(uint16_t *shown_index)
 {
 	const struct hud_step_list *palettes = NULL;
 	uint8_t index = 0;
-	bool wrapped = false;
 
 	if (current_object->animate_hud.anim_timer-- > 1)
 		return false;
 	current_object->animate_hud.anim_timer = current_object->animate_hud.anim_delay;
 	palettes = current_object->animate_hud.anim;
 	index = current_object->animate_hud_frame + 1u;
-	if ((int8_t)palettes->last_index < (int8_t)index)
-	{
-		wrapped = true;
+
+	const bool wrapped = (int8_t)index > (int8_t)palettes->last_index;
+
+	if (wrapped)
 		index = 0u;
-	}
 	current_object->animate_hud_frame = index;
 	current_object->sprite_palette = palettes->steps[index];
 	*shown_index = index;
@@ -334,20 +333,19 @@ bool animate_hud_tiles(uint16_t *shown_index)
 {
 	const struct frame_animation *frames = NULL;
 	uint8_t index = 0;
-	bool wrapped = false;
 
 	if (current_object->animate_hud.anim_timer-- > 1)
 		return false;
 	current_object->animate_hud.anim_timer = current_object->animate_hud.anim_delay;
-	frames = (const struct frame_animation *)(const void *)current_object->animate_hud.anim;
+	frames = current_object->animate_hud.frames;
 	index = current_object->animate_hud_frame + 1u;
-	if ((int8_t)index <= (int8_t)frames->last_frame)
-		current_object->sprite_frame = frames->frames[index];
-	else
-	{
-		wrapped = true;
+
+	const bool wrapped = (int8_t)index > (int8_t)frames->last_frame;
+
+	if (wrapped)
 		index = 0u;
-	}
+	else
+		current_object->sprite_frame = frames->frames[index];
 	current_object->animate_hud_frame = index;
 	*shown_index = index;
 	return wrapped;
@@ -357,7 +355,7 @@ bool animate_hud_tiles(uint16_t *shown_index)
    prompt position (hud_prompt_positions_2p/3p). */
 void blink_player_hud_message(void)
 {
-	const uint8_t *text = hud_wait_text_data;
+	const uint8_t *text = hud_wait_text;
 	video_text_place prompt_position = {0};
 
 	if (current_player->hud_blink_timer-- > 1)
@@ -446,7 +444,7 @@ void player_select_character(void)
 void give_result_bonus(struct player *player)
 {
 	struct object *avatar = player->object;
-	const int8_t max_health = max_health_by_setting[player->joined_health_setting * 2u];
+	const int8_t max_health = max_health_by_setting[player->joined_health_setting].max_health;
 
 	avatar->health += 8;
 	if (avatar->health > max_health)
@@ -469,7 +467,7 @@ void spawn_climb_zone_effect(void)
 	splash->sprite_offset_x = 0;
 	splash->sprite_offset_y = 0;
 	splash->handler = climb_zone_effect_start;
-	splash->animation = climb_zone_effect_animation_data;
+	splash->animation = climb_zone_effect_animation;
 	splash->animation_frame = 0u;
 	splash->animation_speed = 3;
 	splash->animation_timer = 0;
@@ -520,7 +518,7 @@ void spawn_intro_marker(void)
 	marker->sprite_offset_y = -80;
 	marker->sprite_offset_x = 8;
 	marker->handler = intro_marker_update;
-	marker->animation = intro_marker_animation_data;
+	marker->animation = intro_marker_animation;
 	marker->animation_frame = 0u;
 	marker->animation_speed = 3;
 	marker->animation_timer = 0;

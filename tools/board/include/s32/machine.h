@@ -112,7 +112,7 @@ typedef struct s32_machine
 {
 	const uint8_t *program;                        /* V60 program image (2 MB), owned by the caller */
 	/* a byte of the image as the chips hold it, where the game's loader put its values in a big-endian host's
-	   order (game/data_order.h); NULL: the image is the chips' */
+	   order; NULL: the image is the chips' */
 	uint8_t (*program_byte)(uint32_t address);
 	uint8_t work_ram[S32_WORK_RAM_SIZE];
 	uint8_t video_ram[S32_VIDEO_RAM_SIZE];          /* 16-bit words, little endian */

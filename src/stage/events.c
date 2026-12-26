@@ -3,7 +3,7 @@
  *    Description: the scripted game modes run_game_mode jumps into and what they spawn: platforms, rocks, lightning, message boxes, the escape alarm and countdown
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -83,7 +83,7 @@ void messages_mode_stop_scroll(void)
 	if (game->scene_timer >= 120)
 	{
 		game->scene_timer = 0;
-		game->messages_mode_next = messages_mode_list_data;
+		game->messages_mode_next = messages_mode_list;
 		game->scene_step++;
 	}
 }
@@ -113,11 +113,11 @@ void messages_mode_show(void)
    falling_rock_bounce its handler; stops when no object is free. */
 void spawn_falling_rocks(void)
 {
-	const struct falling_rock *rocks = falling_rocks_data;
+	const struct falling_rock *rocks = falling_rocks;
 	struct object *rock = NULL;
 	uint32_t i = 0;
 
-	for (i = 0; i < falling_rock_count; i++)
+	for (i = 0; i < falling_rock_count[0]; i++)
 	{
 		rock = allocate_object_outside_loop();
 		if (rock == NULL)
@@ -140,7 +140,7 @@ void spawn_falling_rocks(void)
 		rock->animation_frame = 0u;
 		rock->animation_speed = 4;
 		rock->animation_timer = 0;
-		rock->animation = data_link(rocks[i].animation);
+		rock->animation = rocks[i].animation;
 	}
 }
 
@@ -245,7 +245,7 @@ static void burst_stage_00_platform(void)
 {
 	struct object *geyser = NULL, *piece = NULL;
 	const struct object *platform = NULL;
-	const struct rock_debris_piece *pieces = stage_00_rock_pieces_data;
+	const struct rock_debris_piece *pieces = stage_00_rock_pieces;
 	uint16_t screen_x = 0, screen_y = 0;
 	uint32_t i = 0;
 
@@ -259,7 +259,7 @@ static void burst_stage_00_platform(void)
 	platform = object_or_first(game->stage_00_platform);
 	screen_x = platform->screen_x;
 	screen_y = platform->screen_y;
-	for (i = 0; i < stage_00_rock_count; i++)
+	for (i = 0; i < stage_00_rock_count[0]; i++)
 	{
 		piece = allocate_object_outside_loop();
 		if (piece == NULL)
@@ -269,7 +269,7 @@ static void burst_stage_00_platform(void)
 		piece->screen_y = screen_y + pieces[i].offset_y;
 		piece->rock_debris.speed_x_16 = pieces[i].speed_x;
 		piece->rock_debris.speed_y_16 = pieces[i].speed_y;
-		piece->animation = record_at(rock_debris_animations_data, pieces[i].animation_offset);
+		piece->animation = pieces[i].animation;
 		piece->sprite_palette = 0x8240u;
 		piece->rock_debris.x_16 = (uint32_t)piece->screen_x << 4;
 		piece->rock_debris.y_16 = (uint32_t)piece->screen_y << 4;
@@ -510,7 +510,7 @@ void stage_00_platform_stand(void)
 	current_object->animation_frame = 0u;
 	current_object->animation_speed = 2;
 	current_object->animation_timer = 0;
-	current_object->animation = stage_00_platform_break_animation_data;
+	current_object->animation = stage_00_platform_break_animation;
 	current_object->projected_x += 4;
 	current_object->projected_y_int -= 19;
 	current_object->handler = stage_00_platform_break;
@@ -557,10 +557,10 @@ void stage_00_geyser_rise(void)
 		current_object->animation_frame = 0u;
 		current_object->animation_speed = 2;
 		current_object->animation_timer = 2;
-		current_object->animation = stage_00_geyser_animation_data;
+		current_object->animation = stage_00_geyser_animation;
 		current_object->stage_00_geyser.rise_to_segment = 43;
 		current_object->stage_00_geyser.segments_left = 8u;
-		current_object->stage_00_geyser.speed_step = stage_00_geyser_speeds_data;
+		current_object->stage_00_geyser.speed_step = stage_00_geyser_speeds;
 		current_object->stage_00_geyser.step_frames = 0u;
 		current_object->speed_z = 0;
 	}
@@ -738,7 +738,7 @@ void spawn_stage_06_lightning(void)
 	struct object *bolt = NULL;
 
 	if ((game->stage_init_flags & INIT_LIGHTNING) == 0u)
-		game->stage_06_lightning_cursor = stage_06_lightning_strikes_data;
+		game->stage_06_lightning_cursor = stage_06_lightning_strikes;
 	game->stage_init_flags |= INIT_LIGHTNING;
 	strike = game->stage_06_lightning_cursor;
 	if (strike->strike_time > game->scene_timer)
@@ -752,7 +752,7 @@ void spawn_stage_06_lightning(void)
 	bolt->handler = stage_06_lightning_animate;
 	bolt->screen_x = strike->screen_x;
 	bolt->screen_y = strike->screen_y;
-	bolt->animation = data_link(strike->animation);
+	bolt->animation = strike->animation;
 	bolt->animation_frame = 0u;
 	bolt->animation_timer = 0;
 	bolt->animation_speed = 4;
@@ -795,7 +795,7 @@ void spawn_message_box_from_loop(uint16_t screen_x, uint16_t screen_y, uint16_t 
    width 0, handler message_box_show, and sprite_scale from its sprite frame's record. */
 void place_message_box(uint16_t screen_x, uint16_t screen_y, uint16_t kind, uint16_t frames, struct object *box)
 {
-	const struct message_box_kind *kinds = message_box_kinds_data;
+	const struct message_box_kind *kinds = message_box_kinds;
 	const struct message_box_kind *record = &kinds[kind];
 
 	box->screen_x = screen_x;

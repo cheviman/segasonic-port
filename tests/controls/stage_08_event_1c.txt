@@ -4,9 +4,9 @@
 # at 20726 they are 0: the game ends in mode 0x1C (095077).
 # Also at 20600 (a frame each): plank 1 of the collapsing bridge (2037A0) gets field 95 = 1, so it
 # reads the sag of bridge 1 (209550) instead of bridge 0 (086024; only type 3 group rows set it and
-# stage 8 has none for this bridge); and the ember emitter (203DE0) gets floor block offset 270, where
-# the floor data byte that gives its direction is 3 (stage 8's own floor blocks only have 0, 1 and 2):
-# it moves -x for that frame (08695E, 0869B1, 0869C5) before find_floor sets its block again.
+# stage 8 has none for this bridge); and the ember emitter (object 99) gets floor block 28.
+# (By address, tools/reference/controls, it gets the offset 270, inside a block: the byte that is its
+# direction there is 3, which no block of stage 8 has, and it moves -x for that frame. The picture is the same.)
 # Pokes: 20E590-20E592 are player_status (one byte per player: negative = in play); 0 = out of
 # the game, as after a death with no continue. The game mode's own check then ends the game
 # (game mode 7) inside the event. A poke at frame N acts on the game code of frame N + 1.
@@ -703,7 +703,7 @@
 20579 roll 2 0 11
 20579 press button2
 20600 set objects[89].row_projected_x = 0x100
-+0    set objects[99].floor_block = 0x270
++0    set objects[99].floor_block = 0x1C
 20601 set objects[89].row_projected_x = 0x0
 20612 roll 2 -6 6
 20612 press button2

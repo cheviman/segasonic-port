@@ -3,20 +3,22 @@
  *    Description: the sound program's frame: the reset, the timer interrupt (the players' tick), the main loop and sound_init; the sound layer opened and its tick started; the tracks' and MIDI parts' start values; multiply_bytes
  *    Version:     0.1.0
  *    Created:     13-10-2026
- *    Modified:    22-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
- *    SegaSonic The Hedgehog (arcade, Sega System 32): the Z80 sound program decompiled into C by
- *    tools/decompile_sound.py, with the names of sound_symbols.txt.
+ *    SegaSonic The Hedgehog (arcade, Sega System 32): its sound program in C.
  */
 #include "sound.h"
+
+static struct sound program_state;
+struct sound *sound = &program_state;
 
 /* The sound CPU's start: interrupts off, the shared RAM 0xE000-0xFEFF cleared, the tick's interrupt set
    up (sound_tick_connect), sound_init, then interrupts on. */
 void sound_reset(void)
 {
 	*sound = (struct sound){0};
-	sound_memory_reset();    /* the RAM shared with the game: 0xE000-0xFEFF cleared */
+	sound_requests_clear();
 	sound_tick_connect();
 	sound_init();
 }
@@ -35,24 +37,18 @@ void sound_irq(void)
    the 12 FM voices; poll_sound_command, handle_midi_message. */
 void sound_main_loop(void)
 {
-	struct voice *fm_track = NULL, *next_fm_track = NULL;
+	int ended_voice = 0;
 
 	if (sound_held())
 		return;
-	const int ended_voice = sampled_stream();
+	ended_voice = sampled_stream();
 	if (ended_voice >= 0)
 		stop_pcm_voice(&sound->voices[ended_voice]);
-	fm_track = sound->vibrato_voice;
-	if (fm_track->vibrato_depth != 0u)
-	{
-		step_fm_vibrato(fm_track);
-	}
-	next_fm_track = fm_track + 1;
-	sound->vibrato_voice = next_fm_track;
-	if (next_fm_track == &sound->voices[20])
-	{
-		sound->vibrato_voice = &sound->voices[8];
-	}
+	if (sound->vibrato_voice->vibrato_depth != 0u)
+		step_fm_vibrato(sound->vibrato_voice);
+	sound->vibrato_voice++;
+	if (sound->vibrato_voice == VOICES_END)
+		sound->vibrato_voice = FM_VOICES_START;
 	poll_sound_command();
 	handle_midi_message();
 }
@@ -67,13 +63,13 @@ void sound_init(void)
 	sound->midi_queue_write = 0u;
 	sound->midi_queue_read = 0xFFu;
 	sound->tick_countdown = 1u;
-	sound->unread_e010 = 0x8Cu;
-	sound->next_fm_voice = &sound->voices[8];
-	sound->fm_voices_to_end = 0xCu;
+	sound->unread_start_value = 0x8Cu;
+	sound->next_fm_voice = FM_VOICES_START;
+	sound->fm_voices_to_end = FM_VOICES;
 	sound->music_volume = 0xFFu;
 	sound->midi_status = 0x80u;
 	sound->midi_in_message_length = 2u;
-	sound->vibrato_voice = &sound->voices[8];
+	sound->vibrato_voice = FM_VOICES_START;
 	init_track_channels();
 	sampled_reset();
 	init_midi_parts();
@@ -84,52 +80,26 @@ void sound_init(void)
    FM voices after them). */
 void init_track_channels(void)
 {
-	uint8_t voice_index = 0;
-	struct voice *sample_voice = NULL;
+	uint32_t i = 0;
 
-	sample_voice = &sound->voices[0];
-	for (voice_index = 0u; voice_index < 0x14u; voice_index++)
-	{
-		sample_voice->number = voice_number(sample_voice);
-		sample_voice++;
-	}
+	for (i = 0; i < VOICES; i++)
+		sound->voices[i].number = i;
 }
 
-/* Starts the 13 MIDI parts: part_templates[1]'s 8 parts (0x48 bytes) to MIDI part 0 and the first 0x2D
-   bytes of part_templates[0] (5 parts) to part 8; then each part's effective_volume = volume *
-   (music_volume, or 0xFF for parts with flags bit 0) >> 8, + 1 when not 0. */
+/* Starts the 13 MIDI parts: the music's 8 as part_templates[1] has them and the effects' 5 as part_templates[0], each at
+   its volume (set_effective_volume). */
 void init_midi_parts(void)
 {
-	uint8_t value = 0, count = 0;
-	uint16_t volume_product = 0;
-	struct midi_part *part = NULL;
-	const uint8_t *part_template = NULL;
+	uint32_t i = 0;
 
-	part_template = part_templates[1];
-	copy_from_data(&sound->midi_parts[0], part_template, 0x48u);
-	part_template = part_templates[0];
-	copy_from_data(&sound->midi_parts[8], part_template, 0x2Du);
-	part = &sound->midi_parts[0];
-	for (count = 0u; count < 0xDu; count++)
+	for (i = 0; i < MIDI_PARTS; i++)
 	{
-		value = 0xFFu;
-		if ((part->flags & 1u) == 0u)
-		{
-			value = sound->music_volume;
-		}
-		volume_product = multiply_bytes(value, part->volume);
-		value = volume_product >> 8;
-		if (value != 0u)
-		{
-			value++;
-		}
-		part->effective_volume = value;
-		part++;
+		sound->midi_parts[i] = i < MUSIC_PARTS ? part_templates[1][i] : part_templates[0][i - MUSIC_PARTS];
+		set_effective_volume(&sound->midi_parts[i]);
 	}
 }
 
-/* Hands back value's high byte times factor's low byte, 8 by 8 bits by shift and add (the volume
-   scalings keep the product's high byte). */
+/* Two bytes' product (the volume scalings keep its high byte). */
 uint16_t multiply_bytes(uint8_t factor, uint8_t value)
 {
 	return (uint16_t)(value * factor);

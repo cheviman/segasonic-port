@@ -3,7 +3,7 @@
  *    Description: text: the text layer's font, printing and erasing text, lines, fractions and digits, and the strings drawn with sprites
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -17,9 +17,7 @@
 #define FRACTION_NUMERATOR_CHARACTER   0x80u
 #define FRACTION_DENOMINATOR_CHARACTER 0x90u
 
-/* load_text_font: the font's 4 bpp characters, copied as they are (32 bytes each), then those of 1 bit a
-   pixel */
-#define FONT_4BPP_CHARACTERS 154
+/* the characters of 1 bit a pixel, after the 4 bpp ones */
 #define FONT_1BPP_CHARACTERS 91
 
 /* What follows each run of characters of a formatted text. Any other value ends it. */
@@ -121,17 +119,16 @@ void draw_queued_strings(video_sprite_place sprite_entry)
 }
 
 /* Sets up the text layer: its map and characters set (video_text_source), copies the 4 bpp characters of
-   text_font into the text characters, expands the 1-bit ones that follow them in color 1 (expand_font) and
+   text_font into the text characters, expands the 1-bit ones (text_font_rows) in color 1 (expand_font) and
    clears the text map. Returns the last row expanded. */
 uint32_t load_text_font(void)
 {
-	const uint8_t *font = text_font_data;
 	video_cell_place end = {0};
 	uint32_t pixels = 0;
 
 	video_text_source(VIDEO_TEXT_SOURCE(31u, 7u));
-	end = video_program_cells(font, video_font_characters(), FONT_4BPP_CHARACTERS * 16);
-	pixels = expand_font(font + FONT_4BPP_CHARACTERS * 32, video_cell_number(end));
+	end = video_program_cells(text_font, video_font_characters(), FONT_4BPP_CHARACTERS * 16);
+	pixels = expand_font(text_font_rows, video_cell_number(end));
 	video_text_clear();
 	return pixels;
 }
@@ -206,25 +203,20 @@ void expand_font_2bpp_transparent(uint8_t color, uint16_t count, const uint16_t 
 }
 
 /* Writes a small fraction in two cells at place with attribute: the font's numerator and denominator digits
-   (0 to 15): the coins toward a credit over credit_coin_cost. Leaves the two cells written in numerator (its
-   low 16 bits) and denominator, and place at the second cell. */
-void draw_fraction(uint16_t attribute, uint32_t *numerator, uint32_t *denominator, video_text_place *place)
+   (0 to 15): the coins toward a credit over credit_coin_cost. Leaves place at the second cell. */
+void draw_fraction(uint16_t attribute, uint32_t numerator, uint32_t denominator, video_text_place *place)
 {
 	const uint16_t style = VIDEO_TEXT_STYLE(attribute);
-	const uint16_t top = style | (FRACTION_NUMERATOR_CHARACTER + (*numerator & 0xFu));
-	const uint16_t bottom = style | (FRACTION_DENOMINATOR_CHARACTER + (*denominator & 0xFu));
 
-	video_text_word(*place, top);
+	video_text_word(*place, style | (FRACTION_NUMERATOR_CHARACTER + (numerator & 0xFu)));
 	video_text_right(place);
-	video_text_word(*place, bottom);
-	*numerator = (*numerator & 0xFFFF0000u) | top;
-	*denominator = bottom;
+	video_text_word(*place, style | (FRACTION_DENOMINATOR_CHARACTER + (denominator & 0xFu)));
 }
 
 /* Prints each placed text from text until a position of 0; returns where that is. */
 const uint8_t *draw_text_list(const uint8_t *text)
 {
-	while (PLACED_TEXT_IN(text)->position != 0u)
+	while (!texts_end(text))
 		text = draw_text(text);
 	return text;
 }
@@ -233,12 +225,9 @@ const uint8_t *draw_text_list(const uint8_t *text)
    ends. */
 const uint8_t *draw_text(const uint8_t *text)
 {
-	const struct placed_text *placed = PLACED_TEXT_IN(text);
-	video_text_place place = video_text_named(placed->position);
-	const uint8_t *characters = placed->string;
+	video_text_place place = {0};
 
-	print_text_here(&characters, &place);
-	return characters;
+	return print_text_at(text, &place);
 }
 
 /* Writes *text, a style then characters up to a 0, at *place, a cell of that style each; leaves *text past
@@ -263,7 +252,7 @@ uint16_t print_text_here(const uint8_t **text, video_text_place *place)
 /* Unused: erase_text for each placed text from text until a position of 0. */
 void erase_text_list(const uint8_t *text)
 {
-	while (PLACED_TEXT_IN(text)->position != 0u)
+	while (!texts_end(text))
 		text = erase_text(text);
 }
 
@@ -271,12 +260,10 @@ void erase_text_list(const uint8_t *text)
    ends. */
 const uint8_t *erase_text(const uint8_t *text)
 {
-	const struct placed_text *placed = PLACED_TEXT_IN(text);
-	video_text_place place = video_text_named(placed->position);
-	const uint8_t *characters = placed->string;
+	video_text_place place = video_text_named(next_number(&text));
 
-	erase_text_here(0u, &characters, &place);
-	return characters;
+	erase_text_here(0u, &text, &place);
+	return text;
 }
 
 /* Writes cell over as many cells from *place as *text has characters (after its style, up to a 0); leaves
@@ -373,18 +360,15 @@ void print_formatted_text(const uint8_t *text)
 		case TEXT_AT_WIDTH_1:
 		case TEXT_AT_WIDTH_2:
 		case TEXT_AT_WIDTH_3:
-			text_position = video_text_named(PLACED_TEXT_IN(text)->position);
-			text = PLACED_TEXT_IN(text)->string;
+			text_position = video_text_named(next_number(&text));
 			cell = VIDEO_TEXT_STYLE(*text++);
 			width = (code - TEXT_WIDTH_3) / 6u;
 			break;
 		case TEXT_SKIP:
-			video_text_move(&text_position, TILEMAP_SKIP_IN(text)->cells);
-			text += sizeof(struct tilemap_skip);
+			video_text_move(&text_position, (int8_t)next_byte(&text));
 			break;
 		case TEXT_LONG_SKIP:
-			video_text_move(&text_position, TILEMAP_LONG_SKIP_IN(text)->cells);
-			text += sizeof(struct tilemap_long_skip);
+			video_text_move(&text_position, (int16_t)next_number(&text));
 			break;
 		default:
 			return;
@@ -436,13 +420,12 @@ void erase_formatted_text(uint16_t wide_cell, const uint8_t *text)
 		case TEXT_AT_WIDTH_1:
 		case TEXT_AT_WIDTH_2:
 		case TEXT_AT_WIDTH_3:
-			text_position = video_text_named(PLACED_TEXT_IN(text)->position);
-			text = PLACED_TEXT_IN(text)->string + 1;
+			text_position = video_text_named(next_number(&text));
+			text++;
 			width = (code - TEXT_WIDTH_3) / 6u;
 			break;
 		case TEXT_SKIP:
-			video_text_move(&text_position, TILEMAP_SKIP_IN(text)->cells);
-			text += sizeof(struct tilemap_skip);
+			video_text_move(&text_position, (int8_t)next_byte(&text));
 			break;
 		default:
 			return;

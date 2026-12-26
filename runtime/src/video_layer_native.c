@@ -3,7 +3,7 @@
  *    Description: the video layer (video/layer.h) on the picture's own state (video/native.h)
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -372,6 +372,11 @@ video_text_place video_text_named(uint32_t offset)
 	return video_text_place_of(video_text_named_number(offset));
 }
 
+video_sprite_place video_sprite_named(uint32_t offset)
+{
+	return video_sprite_place_of(video_sprite_named_number(offset));
+}
+
 video_sprite_place video_sprite_lists(void)
 {
 	video_sprite_place place = { 1u };
@@ -636,50 +641,35 @@ void video_colours_put(video_colour_place place, uint16_t first, uint16_t second
 	video_state_put_colour((colour_of(place) + 1u) & 0x7FFFu, second, 0xFFFFu);
 }
 
-void video_colour_pairs_from(video_colour_place *place, const uint32_t *pairs, uint32_t count)
-{
-	uint32_t index;
-
-	for (index = 0; index < count; index++, place->at += 2u)
-	{
-		const uint32_t pair = program_halves32(&pairs[index]);    /* two colours, each a halfword */
-
-		video_colours_put(*place, (uint16_t)pair, (uint16_t)(pair >> 16));
-	}
-}
-
 /* ---- the copies out of the program's data or work ---- */
 
-video_colour_place video_program_colours(const void *source, video_colour_place dest, uint32_t count)
+video_colour_place video_program_colours(const uint16_t *source, video_colour_place dest, uint32_t count)
 {
-	const uint16_t *values = (const uint16_t *)source;
 	uint32_t index;
 
 	for (index = 0; index < count; index++)
-		video_state_put_colour((colour_of(dest) + index) & 0x7FFFu, read_unaligned16(&values[index]), 0xFFFFu);
+		video_state_put_colour((colour_of(dest) + index) & 0x7FFFu, source[index], 0xFFFFu);
 	dest.at += count;
 	return dest;
 }
 
-video_cell_place video_program_cells(const void *source, video_cell_place dest, uint32_t count)
+video_cell_place video_program_cells(const uint16_t *source, video_cell_place dest, uint32_t count)
 {
-	const uint16_t *values = (const uint16_t *)source;
 	uint32_t index;
 
 	for (index = 0; index < count; index++)
-		video_state_put_cell(cell_of(dest) + index, read_unaligned16(&values[index]));
+		video_state_put_cell(cell_of(dest) + index, source[index]);
 	dest.at += count;
 	return dest;
 }
 
 /* (whole entries of eight words) */
-video_sprite_place video_program_sprites(const void *source, video_sprite_place dest, uint32_t count)
+video_sprite_place video_program_sprites(const uint16_t *source, video_sprite_place dest, uint32_t count)
 {
-	const uint16_t *values = (const uint16_t *)source;
 	uint32_t index;
 
 	for (index = 0; index < count; index++)
-		video_state_put_list(entry_number(dest) * 8u + index, read_unaligned16(&values[index]), 0xFFFFu);
+		video_state_put_list(entry_number(dest) * 8u + index, source[index], 0xFFFFu);
 	dest.at += count / 8u;
 	return dest;
 }

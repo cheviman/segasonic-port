@@ -3,7 +3,7 @@
  *    Description: contacts between objects and players: the zones, the hitter, touchable, rider, platform and wall lists, and the checks that pair them
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -69,11 +69,9 @@ static void skew_by_slope(const struct object *hitter, int16_t *dx, int16_t *dy)
 	const uint32_t length = along < 0 ? -along : along;
 	const uint32_t factor = slope->factor < 0 ? 0u - slope->factor : (uint32_t)slope->factor;
 	const int16_t skew = (((length * factor) >> 8) * COS_45) >> 16;
-	bool apart = false;
 
 	/* by the quadrant one centre is in from the other */
-	apart = *dx >= 0 || (*dy < 0 && *dy <= *dx);
-	if (apart)
+	if (*dx >= 0 || (*dy < 0 && *dy <= *dx))
 	{
 		*dx += skew;
 		*dy -= skew;
@@ -149,19 +147,22 @@ static bool is_character(const struct object *object)
 	return (int8_t)object->kind <= CHARACTER_MIGHTY;
 }
 
-/* Whether hitter and other overlap in x and y (each round or a box) and then in height. Two players
-   never do. */
+/* Whether hitter and other overlap in x and y, each round or a box. */
+static bool shapes_overlap(const struct object *other, const struct object *hitter, int16_t *distance)
+{
+	const bool other_round = (other->flags & FLAG_BOX) == 0u;
+
+	if ((hitter->flags & FLAG_BOX) == 0u)
+		return other_round ? circles_touch(other, hitter, distance) : point_in_box(other, hitter);
+	return other_round ? box_reaches_circle(other, hitter, distance) : boxes_meet(other, hitter, distance);
+}
+
+/* Whether hitter and other overlap in x and y and then in height. Two players never do. */
 static bool objects_touch(const struct object *other, const struct object *hitter, int16_t *distance)
 {
-	bool overlap = false;
-
 	if (is_character(other) && is_character(hitter))
 		return false;
-	if ((hitter->flags & FLAG_BOX) == 0u)
-		overlap = (other->flags & FLAG_BOX) == 0u ? circles_touch(other, hitter, distance) : point_in_box(other, hitter);
-	else
-		overlap = (other->flags & FLAG_BOX) == 0u ? box_reaches_circle(other, hitter, distance) : boxes_meet(other, hitter, distance);
-	return overlap && heights_meet(other, hitter);
+	return shapes_overlap(other, hitter, distance) && heights_meet(other, hitter);
 }
 
 /* Tests hitter against the list from other on: the first object it touches is marked hit, as hitter is,
@@ -253,7 +254,7 @@ static void empty_bridge_load(struct bridge_load *load, uint16_t plank_count)
    plank past the ends or the middle of a bridge longer than the curve, which the game has none of, does not sink. */
 static uint8_t sag_under(uint8_t plank, uint16_t plank_count)
 {
-	const uint8_t *depths = bridge_sag_curve_data;
+	const uint8_t *depths = bridge_sag_curve;
 	const uint16_t distance = (int16_t)(plank_count >> 1) < plank ? plank_count - plank : plank;
 
 	return distance < 33u ? depths[distance] : 0u;

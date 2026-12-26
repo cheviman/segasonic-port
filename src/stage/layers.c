@@ -3,7 +3,7 @@
  *    Description: the stage's background: the palettes animated per stage, the palette sets and the backdrop, and the four tilemap layers (pictures, mixing, per-stage scroll)
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -52,8 +52,8 @@ static void show_stage_06_forest(void)
 	game->ground_layer_scroll_x = 0u;
 	game->ground_layer_scroll_y = 0xFFA00000u;
 	video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_TEXT | VIDEO_PLANE_BITMAP);
-	run_layer_script(cloudy_horizon_script_data);
-	run_layer_script(stage_06_forest_script_data);
+	run_layer_script(cloudy_horizon_script);
+	run_layer_script(stage_06_forest_script);
 	game->far_layer_pages[0] = 0u;
 	game->far_layer_pages[1] = 0u;
 	game->ground_layer_pages[0] = 0x505u;
@@ -68,10 +68,10 @@ static void show_stage_06_jaws(void)
 
 	video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_TEXT | VIDEO_PLANE_BITMAP);
 	game->mixer_blend &= 0x1F00u;
-	run_layer_script(clear_tile_page_00_script_data);
-	run_layer_script(stage_06_upper_jaw_script_data);
-	run_layer_script(clear_tile_page_0a_script_data);
-	run_layer_script(stage_06_lower_jaw_script_data);
+	run_layer_script(clear_tile_page_00_script);
+	run_layer_script(stage_06_upper_jaw_script);
+	run_layer_script(clear_tile_page_0a_script);
+	run_layer_script(stage_06_lower_jaw_script);
 	game->ground_layer_pages[0] = 1u;
 	game->ground_layer_pages[1] = 0u;
 	game->far_layer_pages[0] = 6u;
@@ -81,8 +81,8 @@ static void show_stage_06_jaws(void)
 	game->ground_layer_scroll_y_int = 144u;
 	game->far_layer_scroll_x = 0u;
 	game->far_layer_scroll_y = -144;
-	video_plane_mixing(VIDEO_PLANE_0, mixer_default_ground_layer | VIDEO_MIXING(0xFu, 0u, 0u));
-	video_plane_mixing(VIDEO_PLANE_3, mixer_default_far_layer | VIDEO_MIXING(0xFu, 0u, 0u));
+	video_plane_mixing(VIDEO_PLANE_0, mixer_defaults->layer[1] | VIDEO_MIXING(0xFu, 0u, 0u));
+	video_plane_mixing(VIDEO_PLANE_3, mixer_defaults->layer[4] | VIDEO_MIXING(0xFu, 0u, 0u));
 	game->stage_06_background_step++;
 }
 
@@ -123,8 +123,8 @@ static void show_stage_06_island_tower(void)
 
 	game->mixer_blend &= 0x1F00u;
 	game->mixer_blend |= 0xA4u;
-	start_palette_set_cycle(&game->palette_set_cycles[0], 0x41Du, stage_06_cycle_palettes_0_data, 2u, 3u);
-	start_palette_set_cycle(&game->palette_set_cycles[1], 0x420u, stage_06_cycle_palettes_1_data, 7u, 2u);
+	start_palette_set_cycle(&game->palette_set_cycles[0], 0x41Du, stage_06_cycle_palettes_0, 2u, 3u);
+	start_palette_set_cycle(&game->palette_set_cycles[1], 0x420u, stage_06_cycle_palettes_1, 7u, 2u);
 	game->camera_x = 0;
 	game->camera_y = 0;
 	update_camera_view();
@@ -133,15 +133,15 @@ static void show_stage_06_island_tower(void)
 	game->ground_layer_scroll_x_int = 0u;
 	game->ground_layer_scroll_y_int = 0u;
 	video_planes_hide(VIDEO_PLANE_0 | VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_TEXT | VIDEO_PLANE_BITMAP);
-	run_layer_script(cloudy_horizon_script_data);
-	run_layer_script(stage_06_island_tower_script_data);
+	run_layer_script(cloudy_horizon_script);
+	run_layer_script(stage_06_island_tower_script);
 	game->far_layer_pages[0] = 0x100u;
 	game->far_layer_pages[1] = 0x302u;
 	game->ground_layer_pages[0] = 0x605u;
 	game->ground_layer_pages[1] = 0x807u;
 	video_planes_show(VIDEO_PLANE_0 | VIDEO_PLANE_3 | VIDEO_PLANE_TEXT | VIDEO_OUTSIDE_PLANE_0 | VIDEO_OUTSIDE_PLANE_1);
-	video_plane_mixing(VIDEO_PLANE_0, mixer_default_ground_layer);
-	video_plane_mixing(VIDEO_PLANE_3, mixer_default_far_layer);
+	video_plane_mixing(VIDEO_PLANE_0, mixer_defaults->layer[1]);
+	video_plane_mixing(VIDEO_PLANE_3, mixer_defaults->layer[4]);
 	game->stage_06_background_step++;
 }
 
@@ -282,48 +282,48 @@ static void animate_palette_cycle(uint32_t record, uint8_t delay, int8_t frames,
    stage_10_cycle_palettes_1, 8 of 1 row every 4. */
 void animate_palette_stage_10(void)
 {
-	animate_palette_cycle(0, 6, 8, stage_10_cycle_palettes_0_data, 0x45Au, 6);
-	animate_palette_cycle(1, 4, 8, stage_10_cycle_palettes_1_data, 0x44Au, 1);
+	animate_palette_cycle(0, 6, 8, stage_10_cycle_palettes_0, 0x45Au, 6);
+	animate_palette_cycle(1, 4, 8, stage_10_cycle_palettes_1, 0x44Au, 1);
 }
 
 /* Stage 12's palette animation: stage_0c_cycle_palettes, 8 frames of 1 row every 6. */
 void animate_palette_stage_0c(void)
 {
-	animate_palette_cycle(0, 6, 8, stage_0c_cycle_palettes_data, 0x440u, 1);
+	animate_palette_cycle(0, 6, 8, stage_0c_cycle_palettes, 0x440u, 1);
 }
 
 /* The palette animation of stages 13 and 14: stage_0d_0e_cycle_palettes, 8 frames of 1 row every 6. */
 void animate_palette_stage_0d_0e(void)
 {
-	animate_palette_cycle(0, 6, 8, stage_0d_0e_cycle_palettes_data, 0x446u, 1);
+	animate_palette_cycle(0, 6, 8, stage_0d_0e_cycle_palettes, 0x446u, 1);
 }
 
 /* Stage 15's palette animation: stage_0f_cycle_palettes_0, 6 frames of 3 rows every 12, and
    stage_0f_cycle_palettes_1, 6 of 1 row every 6. */
 void animate_palette_stage_0f(void)
 {
-	animate_palette_cycle(0, 12, 6, stage_0f_cycle_palettes_0_data, 0x449u, 3);
-	animate_palette_cycle(1, 6, 6, stage_0f_cycle_palettes_1_data, 0x448u, 1);
+	animate_palette_cycle(0, 12, 6, stage_0f_cycle_palettes_0, 0x449u, 3);
+	animate_palette_cycle(1, 6, 6, stage_0f_cycle_palettes_1, 0x448u, 1);
 }
 
 /* Stage 10's palette animation: stage_0a_cycle_palettes_0, 6 frames of 1 row every 5, and
    stage_0a_cycle_palettes_1, 10 of 9 rows every 5. */
 void animate_palette_stage_0a(void)
 {
-	animate_palette_cycle(0, 5, 6, stage_0a_cycle_palettes_0_data, 0x452u, 1);
-	animate_palette_cycle(1, 5, 10, stage_0a_cycle_palettes_1_data, 0x453u, 9);
+	animate_palette_cycle(0, 5, 6, stage_0a_cycle_palettes_0, 0x452u, 1);
+	animate_palette_cycle(1, 5, 10, stage_0a_cycle_palettes_1, 0x453u, 9);
 }
 
 /* Stage 9's palette animation: stage_09_cycle_palettes, 7 frames of 2 rows every 3. */
 void animate_palette_stage_09(void)
 {
-	animate_palette_cycle(0, 3, 7, stage_09_cycle_palettes_data, 0x445u, 2);
+	animate_palette_cycle(0, 3, 7, stage_09_cycle_palettes, 0x445u, 2);
 }
 
 /* Stage 4's palette animation: stage_04_cycle_palettes, 8 frames every 4, each to 2 rows. */
 void animate_palette_stage_04(void)
 {
-	animate_palette_cycle(0, 4, 8, stage_04_cycle_palettes_data, 0x428u, 2);
+	animate_palette_cycle(0, 4, 8, stage_04_cycle_palettes, 0x428u, 2);
 }
 
 /* Steps the palette cycle at cycle: every delay frames it queues the next 16-colour frame of palettes
@@ -390,13 +390,13 @@ void load_stage_palette_set(void)
    0x200 in stages 3 and 7, 0x6212 in 9 and 19, else 0. */
 void load_palette_set_and_backdrop(uint32_t set)
 {
-	const uint8_t *banks = stage_tile_bank_bits_data;
+	const uint8_t *banks = stage_tile_bank_bits;
 
 	video_mode_clear(VIDEO_MODE_TILE_BANK);
 	video_mode_set(banks[set] << 10);
 	game->vblank_copies_pending = 0u;
 	game->vblank_copy_count = 0u;
-	load_palette_list(data_link(stage_palette_sets[set]));
+	load_palette_list(stage_palette_sets[set]);
 	video_backdrop_table_set(VIDEO_BACKDROP_BANK(1u));
 	switch (game->stage)
 	{
@@ -448,7 +448,7 @@ void init_ground_layer_picture_screen(void)
 	video_mode_set(VIDEO_MODE_TILE_BANK);
 	game->vblank_copies_pending = 0u;
 	game->vblank_copy_count = 0u;
-	load_palette_list(tile_bank_1_palette_list_data);
+	load_palette_list(tile_bank_1_palette_list);
 	video_planes_set_hidden(VIDEO_PLANE_1 | VIDEO_PLANE_2 | VIDEO_PLANE_3 | VIDEO_PLANE_BITMAP);
 	game->ground_layer_scroll_x_int = 0u;
 	game->ground_layer_scroll_y_int = 0u;
@@ -462,7 +462,7 @@ void show_winners_dont_use_drugs_screen(void)
 {
 	init_ground_layer_picture_screen();
 
-	run_layer_script(winners_dont_use_drugs_script_data);
+	run_layer_script(winners_dont_use_drugs_script);
 }
 
 /* Unused: init_ground_layer_picture_screen, then recycle_it_script on page 0: the "RECYCLE IT, DON'T TRASH IT!"
@@ -471,7 +471,7 @@ void show_recycle_it_screen(void)
 {
 	init_ground_layer_picture_screen();
 
-	run_layer_script(recycle_it_script_data);
+	run_layer_script(recycle_it_script);
 }
 
 /* init_ground_layer_picture_screen, then the ground layer on page 1 with a repeating pattern of Sonic heads
@@ -482,15 +482,15 @@ void show_ground_layer_picture(void)
 
 	game->ground_layer_pages[0] = 0x101u;
 	game->ground_layer_pages[1] = 0x101u;
-	run_layer_script(sonic_head_pattern_script_data);
-	queue_vblank_copy(ground_layer_picture_palette_data, video_colour_of(0x45Fu, 0u));
+	run_layer_script(sonic_head_pattern_script);
+	queue_vblank_copy(ground_layer_picture_palette, video_colour_of(0x45Fu, 0u));
 }
 
 /* The stage's layer mixing: the four tile layers' priorities (stage_layer_priorities), which of them are
    hidden (stage_layer_disables) and their line scrolling (stage_rowscroll_settings). */
 void set_stage_layer_mixing(void)
 {
-	const uint8_t *priorities = record_at(stage_layer_priorities_data, game->stage * 4);
+	const uint8_t *priorities = stage_layer_priorities[game->stage];
 	uint32_t i = 0;
 
 	for (i = 0; i < 4; i++)
@@ -507,10 +507,10 @@ void init_middle_layer(void)
 
 	game->middle_layer_pages[0] = 0x100Fu;
 	game->middle_layer_pages[1] = 0x1211u;
-	run_layer_script(clear_tile_page_0f_script_data);
-	run_layer_script(clear_tile_page_10_script_data);
-	run_layer_script(clear_tile_page_11_script_data);
-	run_layer_script(clear_tile_page_12_script_data);
+	run_layer_script(clear_tile_page_0f_script);
+	run_layer_script(clear_tile_page_10_script);
+	run_layer_script(clear_tile_page_11_script);
+	run_layer_script(clear_tile_page_12_script);
 	switch (game->stage)
 	{
 	case 0:
@@ -609,10 +609,10 @@ void init_front_layer(void)
 
 	game->front_layer_pages[0] = 0xB0Au;
 	game->front_layer_pages[1] = 0xD0Cu;
-	run_layer_script(clear_tile_page_0a_script_data);
-	run_layer_script(clear_tile_page_0b_script_data);
-	run_layer_script(clear_tile_page_0c_script_data);
-	run_layer_script(clear_tile_page_0d_script_data);
+	run_layer_script(clear_tile_page_0a_script);
+	run_layer_script(clear_tile_page_0b_script);
+	run_layer_script(clear_tile_page_0c_script);
+	run_layer_script(clear_tile_page_0d_script);
 	switch (game->stage)
 	{
 	case 0:
@@ -732,52 +732,52 @@ void init_far_layer(void)
 	case 7:
 	case 17:
 	case 18:
-		run_layer_script(default_far_layer_script_data);
+		run_layer_script(default_far_layer_script);
 		show_far_layer_pages(0x505u, 0x606u);
 		set_far_layer_page_5_flags();
 		return;
 	case 4:
-		run_layer_script(stage_04_far_layer_script_data);
-		run_layer_script(stage_04_far_layer_fill_script_data);
+		run_layer_script(stage_04_far_layer_script);
+		run_layer_script(stage_04_far_layer_fill_script);
 		show_far_layer_pages(0x505u, 0x606u);
 		return;
 	case 8:
 	case 19:
-		run_layer_script(stage_08_far_layer_script_data);
+		run_layer_script(stage_08_far_layer_script);
 		show_far_layer_pages(0x505u, 0x505u);
 		return;
 	case 9:
 	case 11:
-		run_layer_script(clear_tile_page_05_script_data);
-		run_layer_script(clear_tile_page_06_script_data);
-		run_layer_script(clear_tile_page_07_script_data);
-		run_layer_script(clear_tile_page_08_script_data);
+		run_layer_script(clear_tile_page_05_script);
+		run_layer_script(clear_tile_page_06_script);
+		run_layer_script(clear_tile_page_07_script);
+		run_layer_script(clear_tile_page_08_script);
 		game->far_layer_pages[0] = 0x605u;
 		game->far_layer_pages[1] = 0x807u;
 		game->video_layer_opaque_shadow = 0u;
 		return;
 	case 10:
-		run_layer_script(stage_0a_far_layer_script_data);
+		run_layer_script(stage_0a_far_layer_script);
 		show_far_layer_pages(0x707u, 0x707u);
 		return;
 	case 12:
-		run_layer_script(stage_0c_far_layer_script_data);
+		run_layer_script(stage_0c_far_layer_script);
 		show_far_layer_pages(0x505u, 0x505u);
 		return;
 	case 13:
-		run_layer_script(stage_0d_far_layer_script_data);
+		run_layer_script(stage_0d_far_layer_script);
 		show_far_layer_pages(0x505u, 0x505u);
 		return;
 	case 14:
-		run_layer_script(stage_0e_far_layer_script_data);
+		run_layer_script(stage_0e_far_layer_script);
 		show_far_layer_pages(0x505u, 0x505u);
 		return;
 	case 15:
-		run_layer_script(stage_0f_far_layer_script_data);
+		run_layer_script(stage_0f_far_layer_script);
 		show_far_layer_pages(0x505u, 0x505u);
 		return;
 	case 16:
-		run_layer_script(stage_10_far_layer_script_data);
+		run_layer_script(stage_10_far_layer_script);
 		show_far_layer_pages(0x505u, 0x505u);
 		return;
 	}
@@ -787,10 +787,10 @@ void init_far_layer(void)
    and puts the far layer on them, scroll 0, then set_far_layer_page_5_flags. */
 void init_far_layer_cleared_pages(void)
 {
-	run_layer_script(clear_tile_page_0a_script_data);
-	run_layer_script(clear_tile_page_0b_script_data);
-	run_layer_script(clear_tile_page_0c_script_data);
-	run_layer_script(clear_tile_page_0d_script_data);
+	run_layer_script(clear_tile_page_0a_script);
+	run_layer_script(clear_tile_page_0b_script);
+	run_layer_script(clear_tile_page_0c_script);
+	run_layer_script(clear_tile_page_0d_script);
 	show_far_layer_pages(0xC0Du, 0xA0Bu);
 	set_far_layer_page_5_flags();
 }
@@ -877,11 +877,11 @@ void select_far_layer_pages(void)
 
 	get_far_layer_block();
 	game->far_layer_block_row *= game->far_layer_block_map_width;
-	map = data_link(stage_far_layer_block_maps[game->stage]);
+	map = stage_far_layer_block_maps[game->stage];
 	map += (int16_t)game->far_layer_block_row + (int16_t)game->far_layer_block_column;
 	get_far_layer_block();
 	game->far_layer_block_row *= game->far_layer_block_map_width - 1;
-	grid = &far_layer_quadrant_grid_data[(game->far_layer_block_row & 1) * 3 + (game->far_layer_block_column & 1)];
+	grid = &far_layer_quadrant_grid[game->far_layer_block_row & 1][game->far_layer_block_column & 1];
 	game->far_layer_scroll_x &= 0x3FFu;
 	game->far_layer_scroll_y &= 0x1FFu;
 	block_pages = block_of_bytes(map, game->far_layer_block_map_width);
@@ -904,5 +904,5 @@ void load_stage_palette(void)
 {
 	const struct stage_palette *palette = &stage_palettes[game->stage];
 
-	video_program_colours(data_link(palette->source), video_colour_of(0x5C0u, 0u), palette->palette_colour_count);
+	video_program_colours(palette->colours, video_colour_of(0x5C0u, 0u), palette->colour_count);
 }

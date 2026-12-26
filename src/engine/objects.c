@@ -3,7 +3,7 @@
  *    Description: the object system: the object list, the free objects and pieces, allocating, linking and deleting objects, spawning them from the stage lists (by type, by handler, in groups led by a leader), and what the stage objects share
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -24,31 +24,6 @@ enum object_clearing
 	CLEAR_OBJECT = 0,
 	CLEAR_PIECE = 1,
 	CLEAR_SPEEDS = 2
-};
-
-/* the size of a spawn record of one object: a group's row takes a whole group_spawn_record */
-#define SHORT_RECORD_BYTES 14u
-
-/* a group_spawn_record's kind in object_group_spawns */
-enum group_spawn_kind
-{
-	GROUP_SPAWN_ROW = 0,
-	GROUP_SPAWN_LEADER = 1,
-	GROUP_SPAWN_ROW_STEPPED = 2,
-	GROUP_SPAWN_SLOT_TRIGGER = 3,
-	GROUP_SPAWN_ICE_LEADER = 4,
-	GROUP_SPAWN_SAND_LEADER = 5,
-	GROUP_SPAWN_ROW_SILENT = 6,
-	GROUP_SPAWN_WATERFALL = 7,
-	GROUP_SPAWN_LEADER_TOO = 8
-};
-
-/* and in bridge_spawns, where any other kind is a group leader */
-enum bridge_spawn_kind
-{
-	BRIDGE_SPAWN_FREE_BRIDGE = 0,
-	BRIDGE_SPAWN_BRIDGE_0 = 2,
-	BRIDGE_SPAWN_BRIDGE_1 = 3
 };
 
 enum crumbling_floor_state
@@ -256,7 +231,7 @@ void spawn_objects_by_handler(void)
 
 	game->stage_init_flags = init_flags | INIT_HANDLER_SPAWNS;
 	if ((init_flags & INIT_HANDLER_SPAWNS) == 0u)
-		game->handler_spawn_cursor = record_at(stage_spawns_by_handler_data, stage_spawns_by_handler[game->stage]);
+		game->handler_spawn_cursor = stage_spawns_by_handler[game->stage];
 	record = game->handler_spawn_cursor;
 	if (record->position > game->scroll_position)
 		return;
@@ -273,7 +248,7 @@ void spawn_objects_by_handler(void)
 	object->y_int = record->y;
 	object->y_fraction = 0u;
 	object->sprite_frame = record->handler_arg;
-	object->handler = function_of(record->handler);
+	object->handler = record->handler;
 	game->handler_spawn_cursor = record + 1;
 }
 
@@ -288,7 +263,7 @@ void reset_electric_fence(void)
 void start_spawns_by_type(void)
 {
 	game->type_spawn_stage = game->stage;
-	game->type_spawn_cursor = data_link(stage_spawns_by_type[game->stage]);
+	game->type_spawn_cursor = stage_spawns_by_type[game->stage];
 	game->unused_type_spawn_byte = 0u;
 	game->string_count = 0;
 	game->stage_trigger_bits = 0u;
@@ -311,7 +286,7 @@ void spawn_objects_by_type(void)
 	record = game->type_spawn_cursor;
 	if (record->position != 0xFFFFu && record->position < game->scroll_position)
 	{
-		type = record_at(object_types_data, record->object_type * 8u);
+		type = &object_types[record->object_type];
 		game->spawn_count = type->part_count;
 		made = spawn_object_with_pieces(NULL);
 		game->type_spawn_cursor = record + 1;
@@ -322,7 +297,7 @@ void spawn_objects_by_type(void)
 			current_object->projected_y = (uint32_t)record->projected_y << 16;
 			current_object->z = (uint32_t)record->z << 16;
 			current_object->flags = 0u;
-			current_object->handler = function_of(type->handler);
+			current_object->handler = type->handler;
 			current_object->spawn_arg_1 = record->spawn_arg_1;
 			current_object->spawn_arg_2 = record->spawn_arg_2;
 			unproject_object();
@@ -422,43 +397,47 @@ bool add_object_pieces(struct object *head, uint16_t piece_count, struct object 
 	return fits;
 }
 
-/* Spawns spawn_count objects chained as children (parent = object_cursor). False when
+/* Takes spawn_count free objects chained as children (parent = object_cursor). */
+static void take_child_chain(void)
+{
+	struct object *object = allocate_object();
+
+	game->spawn_first = object;
+	game->spawn_last = object;
+	object->parent = object_cursor;
+	object->child = NULL;
+	init_object(object);
+	for (;;)
+	{
+		game->spawn_last = object;
+		if (--game->spawn_count == 0u)
+			return;
+		object = allocate_object();
+		init_object(object);
+		game->spawn_last->child = object;
+		object->parent = object_cursor;
+		object->child = NULL;
+	}
+}
+
+/* Spawns spawn_count objects chained as children (take_child_chain). False when
    spawn_count <= 0 or fewer objects are free. *first is spawn_first either way: callers that do not test the
    result go on with what the last spawn left there. */
 bool spawn_objects(struct object **first)
 {
-	struct object *object = NULL;
-	bool spawned = false;
+	const bool asked = (int16_t)game->spawn_count > 0;
+	const bool enough = game->spawn_count <= game->free_object_count;
 
-	if ((int16_t)game->spawn_count > 0)
+	if (asked)
 	{
 		first_object = game->first_object;
 		last_object = game->last_object;
-		if (game->spawn_count <= game->free_object_count)
-		{
-			object = allocate_object();
-			game->spawn_first = object;
-			game->spawn_last = object;
-			object->parent = object_cursor;
-			object->child = NULL;
-			init_object(object);
-			for (;;)
-			{
-				game->spawn_last = object;
-				if (--game->spawn_count == 0u)
-					break;
-				object = allocate_object();
-				init_object(object);
-				game->spawn_last->child = object;
-				object->parent = object_cursor;
-				object->child = NULL;
-			}
-			spawned = true;
-		}
+		if (enough)
+			take_child_chain();
 	}
 	*first = game->spawn_first;
 	current_object = object_cursor;
-	return spawned;
+	return asked && enough;
 }
 
 /* Unused: breaks up the chain of children from object. */
@@ -1136,20 +1115,18 @@ void debris_fly(void)
 void spawn_object_groups(void)
 {
 	const struct group_spawn_record *record = NULL;
-	const void *body = NULL;
 	struct object *made = NULL;
 	uint32_t init_flags = game->stage_init_flags;
 
 	game->stage_init_flags = init_flags | INIT_GROUPS;
 	if ((init_flags & INIT_GROUPS) == 0u)
-		game->group_spawn_cursor = record_at(object_group_spawns_data, object_group_spawns[game->stage]);
+		game->group_spawn_cursor = object_group_spawns[game->stage];
 	for (;;)
 	{
 		record = game->group_spawn_cursor;
 		if (game->scroll_position < record->position)
 			return;
 		game->group_silent = 0u;
-		body = &record->leader;    /* what follows the type, as the spawners of one object read it */
 		switch (record->kind)
 		{
 		case GROUP_SPAWN_ROW_SILENT:
@@ -1165,28 +1142,28 @@ void spawn_object_groups(void)
 			return;
 		case GROUP_SPAWN_LEADER:
 		case GROUP_SPAWN_LEADER_TOO:
-			made = spawn_group_leader(body);
+			made = spawn_group_leader(&record->leader);
 			break;
 		case GROUP_SPAWN_SLOT_TRIGGER:
-			made = spawn_group_slot_trigger(body);
+			made = spawn_group_slot_trigger(&record->leader);
 			break;
 		case GROUP_SPAWN_ICE_LEADER:
-			made = spawn_ice_platform_leader(body);
+			made = spawn_ice_platform_leader(&record->ice_leader);
 			break;
 		case GROUP_SPAWN_SAND_LEADER:
-			made = spawn_sand_block_leader(body);
+			made = spawn_sand_block_leader(&record->leader);
 			break;
 		case GROUP_SPAWN_WATERFALL:
-			if (!spawn_waterfall(body))
+			if (!spawn_waterfall(&record->leader))
 				return;
-			game->group_spawn_cursor = record_at(record, SHORT_RECORD_BYTES);
+			game->group_spawn_cursor = record + 1;
 			continue;
 		default:
 			return;
 		}
 		if (made == NULL)
 			return;
-		game->group_spawn_cursor = record_at(record, SHORT_RECORD_BYTES);
+		game->group_spawn_cursor = record + 1;
 	}
 }
 
@@ -1200,9 +1177,9 @@ static void init_group_member(struct object *member, const struct stage_object_r
 	member->y_int = game->group_member_y;
 	member->y_fraction = 0u;
 	game->group_member_y += game->group_step_y;
-	set_sprite_of_table(member, &member_record->sprite_flags);
-	member->handler = function_of(member_record->handler);
-	member->animation = data_link(member_record->animation);
+	set_sprite_of_record(member, &member_record->sprite);
+	member->handler = member_record->handler;
+	member->animation = member_record->animation;
 	member->hitbox_size_x = member_record->hitbox_size_x;
 	member->hitbox_size_y = member_record->hitbox_size_y;
 	member->sprite_offset_x = member_record->sprite_offset_x;
@@ -1226,7 +1203,7 @@ static void init_group_member(struct object *member, const struct stage_object_r
    group_depth_step. */
 static void set_group_member_floor(struct object *member)
 {
-	const struct floor_block *block = floor_block_at_offset(member->floor_block);
+	const struct floor_block *block = floor_block_numbered(member->floor_block);
 	const struct floor_slope *slope = NULL;
 	uint32_t along = 0;
 
@@ -1254,6 +1231,7 @@ static void set_group_member_floor(struct object *member)
    slot when the record asks. */
 void build_group_row(const struct group_spawn_record *record)
 {
+	const struct group_row_spawn *row = &record->row;
 	const struct stage_object_record *member_record = NULL;
 	struct object *member = NULL;
 	uint16_t slot = 0;
@@ -1263,18 +1241,18 @@ void build_group_row(const struct group_spawn_record *record)
 		game->group_spawn_cursor = record + 1;
 		return;
 	}
-	game->group_leader = game->group_leaders[record->leader];
-	game->group_takes_slot = record->takes_slot;
-	game->group_floor_block = record->floor_block;
-	game->group_member_count = record->member_count;
+	game->group_leader = game->group_leaders[row->leader];
+	game->group_takes_slot = row->takes_slot;
+	game->group_floor_block = row->floor_block;
+	game->group_member_count = row->member_count;
 	if (game->group_member_count > game->free_object_count)
 		return;
-	game->group_step_x = record->step_x;
-	game->group_step_y = record->step_y;
-	game->group_direction = record->direction;
-	game->group_member_x = record->member_x;
-	game->group_member_y = record->member_y;
-	member_record = record_at(stage_object_records_data, record->member_template);
+	game->group_step_x = row->step_x;
+	game->group_step_y = row->step_y;
+	game->group_direction = row->direction;
+	game->group_member_x = row->member_x;
+	game->group_member_y = row->member_y;
+	member_record = row->member;
 	game->group_record = member_record;
 	game->group_member_number = 0u;
 	if (game->group_takes_slot != 0u)
@@ -1296,12 +1274,54 @@ void build_group_row(const struct group_spawn_record *record)
 	game->group_spawn_cursor = record + 1;
 }
 
+/* Whether leader, going along heading (enum heading), has passed the current object, or will within margin. */
+bool is_passed_by(const struct object *leader, uint32_t heading, int16_t margin)
+{
+	switch (heading)
+	{
+	case HEADING_MINUS_Y:
+		return (int16_t)(leader->y_int - margin) <= current_object->y_int;
+	case HEADING_PLUS_X:
+		return current_object->x_int <= (int16_t)(leader->x_int + margin);
+	case HEADING_MINUS_X:
+		return (int16_t)(leader->x_int - margin) <= current_object->x_int;
+	default:
+		return current_object->y_int <= (int16_t)(leader->y_int + margin);
+	}
+}
+
+/* Whether object has got to coordinate going toward quarter (enum quarter): a y or an x, down to it or up to it.
+   A full turn is QUARTER_Y_DOWN again. */
+bool has_reached(const struct object *object, uint32_t quarter, int16_t coordinate)
+{
+	switch (quarter)
+	{
+	case QUARTER_X_UP:
+		return object->x_int >= coordinate;
+	case QUARTER_Y_UP:
+		return object->y_int >= coordinate;
+	case QUARTER_X_DOWN:
+		return object->x_int <= coordinate;
+	default:
+		return object->y_int <= coordinate;
+	}
+}
+
+/* Whether the current object, a chaser, is on its side of screen_threshold: left of it going down y or x, else right. */
+bool chaser_past_threshold(void)
+{
+	const uint32_t quarter = current_object->direction >> 8;
+
+	if (quarter == QUARTER_Y_DOWN || quarter == QUARTER_X_DOWN)
+		return current_object->screen_x <= current_object->chaser.screen_threshold;
+	return current_object->screen_x >= current_object->chaser.screen_threshold;
+}
+
 /* A crumbling floor block that has not started to fall: it cracks as its leader comes near and falls once
    the leader passes it. While the screen is grey it is only drawn, greyed. */
 static void crumbling_floor_stand(void)
 {
 	struct object *leader = NULL;
-	bool passed = false, near = false;
 
 	update_screen_position();
 	if (game->grey_screen_active != 0u)
@@ -1321,31 +1341,11 @@ static void crumbling_floor_stand(void)
 	}
 	leader = current_object->parent;
 	reflection_owner = leader;
-	switch (current_object->direction)
-	{
-	case HEADING_PLUS_Y:
-	case HEADING_PLUS_Y_TOO:
-		passed = current_object->y_int <= leader->y_int;
-		near = current_object->y_int <= (int16_t)(leader->y_int + 96);
-		break;
-	case HEADING_MINUS_Y:
-		passed = leader->y_int <= current_object->y_int;
-		near = (int16_t)(leader->y_int - 96) <= current_object->y_int;
-		break;
-	case HEADING_PLUS_X:
-		passed = current_object->x_int <= leader->x_int;
-		near = current_object->x_int <= (int16_t)(leader->x_int + 96);
-		break;
-	case HEADING_MINUS_X:
-		passed = leader->x_int <= current_object->x_int;
-		near = (int16_t)(leader->x_int - 96) <= current_object->x_int;
-		break;
-	default:
+	if (current_object->direction > HEADING_PLUS_Y_TOO)
 		return;
-	}
-	if (passed)
+	if (is_passed_by(leader, current_object->direction, 0))
 		crumbling_floor_start_falling();
-	else if (near)
+	else if (is_passed_by(leader, current_object->direction, 96))
 		crumbling_floor_crack();
 	else
 		crumbling_floor_draw();
@@ -1490,7 +1490,7 @@ struct object *spawn_group_leader(const struct leader_spawn *record)
 	leader->z_fraction = 0u;
 	leader->floor_z = leader->z;
 	leader->direction = record->direction;
-	leader->group_leader_move.path = record_at(group_leader_data_data, record->path);
+	leader->group_leader_move.path = record->path;
 	leader->handler = group_leader_move;
 	leader->flags = 0u;
 	leader->sprite_offset_x = 0;
@@ -1685,7 +1685,7 @@ void spawn_bridge_groups(void)
 		game->unused_group_spawn_word_2 = 0u;
 		game->unused_group_spawn_word = 0u;
 		game->unused_group_spawn_word_3 = 1u;
-		game->bridge_spawn_cursor = record_at(bridge_spawns_data, bridge_spawns[game->stage]);
+		game->bridge_spawn_cursor = bridge_spawns[game->stage];
 		game->bridge_0_plank_count = 0u;
 		game->bridge_1_plank_count = 0u;
 		memset(game->bridge_slots, 0, sizeof game->bridge_slots);
@@ -1710,21 +1710,19 @@ void spawn_bridge_groups(void)
 			build_bridge(record, &game->bridge_1_plank_count);
 			return;
 		}
-		leader = spawn_group_leader((const void *)&record->leader);
+		leader = spawn_group_leader(&record->leader);
 		if (leader == NULL)
 			return;
-		game->bridge_spawn_cursor = record_at(record, SHORT_RECORD_BYTES);
+		game->bridge_spawn_cursor = record + 1;
 	}
 }
 
 /* The planks go to bridge 0 if it has none, else to bridge 1 if that has none, else the record waits.
-   The original's bug: its wait for free objects reads the wrong member of the record, so it never waits. */
+   The original's bug: it means to wait for free objects too, but compares their count with 0, so it never does. */
 void spawn_group_on_free_bridge(const struct group_spawn_record *record)
 {
 	uint16_t *plank_count = NULL;
 
-	if (game->free_object_count < (int16_t)(record->floor_block >> 16))
-		return;
 	if (game->bridge_0_plank_count == 0u)
 	{
 		game->group_bridge_number = 0u;
@@ -1747,7 +1745,7 @@ void spawn_group_on_free_bridge(const struct group_spawn_record *record)
    (previous_member). */
 static void init_bridge_plank(struct object *plank)
 {
-	const struct bridge_plank_record *plank_record = record_at(bridge_plank_records_data, game->bridge_plank_record);
+	const struct bridge_plank_record *plank_record = &bridge_plank_records[game->bridge_plank_record];
 	const struct floor_block *block = NULL;
 	const struct floor_block_type *block_type = NULL;
 
@@ -1758,11 +1756,11 @@ static void init_bridge_plank(struct object *plank)
 	plank->y_fraction = 0u;
 	game->group_member_y += game->group_step_y;
 	plank->kind = game->bridge_plank_record;
-	set_sprite_of_table(plank, &plank_record->sprite_flags);
-	plank->handler = function_of(plank_record->handler);
-	plank->animation = data_link(plank_record->animation);
+	set_sprite_of_record(plank, &plank_record->sprite);
+	plank->handler = plank_record->handler;
+	plank->animation = plank_record->animation;
 	if ((game->group_member_number & 1u) != 0u)
-		plank->animation = data_link(plank_record->odd_member_animation);
+		plank->animation = plank_record->odd_member_animation;
 	plank->hitbox_size_x = plank_record->hitbox_size_x;
 	plank->hitbox_size_y = plank_record->hitbox_size_y;
 	plank->group_member.depth_offset = plank_record->depth_offset;
@@ -1777,7 +1775,7 @@ static void init_bridge_plank(struct object *plank)
 	plank->parent = game->group_leader;
 	plank->group_member.previous_member = game->group_previous_member;
 	game->group_previous_member = plank;
-	block = floor_block_at_offset(plank->floor_block);
+	block = floor_block_numbered(plank->floor_block);
 	plank->z_int = block->height;
 	plank->z_fraction = 0u;
 	plank->floor_z = plank->z;
@@ -1798,6 +1796,7 @@ static void init_bridge_plank(struct object *plank)
    writing over the last plank made. */
 void build_bridge(const struct group_spawn_record *record, uint16_t *plank_count)
 {
+	const struct group_row_spawn *row = &record->row;
 	struct object *plank = NULL;
 	uint32_t slot = 0;
 
@@ -1805,18 +1804,18 @@ void build_bridge(const struct group_spawn_record *record, uint16_t *plank_count
 		return;
 	if ((uint16_t)(game->scroll_position - record->position) < 256u)
 	{
-		game->group_leader = game->group_leaders[record->leader];
-		game->group_takes_slot = record->takes_slot;
-		game->group_floor_block = record->floor_block;
-		game->group_member_count = record->member_count;
+		game->group_leader = game->group_leaders[row->leader];
+		game->group_takes_slot = row->takes_slot;
+		game->group_floor_block = row->floor_block;
+		game->group_member_count = row->member_count;
 		game->group_previous_member = NULL;
 		*plank_count += game->group_member_count;
-		game->group_step_x = record->step_x;
-		game->group_step_y = record->step_y;
-		game->group_direction = record->direction;
-		game->group_member_x = record->member_x;
-		game->group_member_y = record->member_y;
-		game->bridge_plank_record = record->member_template;
+		game->group_step_x = row->step_x;
+		game->group_step_y = row->step_y;
+		game->group_direction = row->direction;
+		game->group_member_x = row->member_x;
+		game->group_member_y = row->member_y;
+		game->bridge_plank_record = row->plank;
 		if (game->group_takes_slot != 0u)
 		{
 			/* the first free bridge slot, or the last one */

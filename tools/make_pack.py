@@ -26,8 +26,9 @@ data_links.txt lists, the piece's place it leads to or the function. The loader 
 writes there what the C follows.
 
 Format (little endian): "SSAP", u16 version, u16 0, u32 bytes of the program's data, u32 entries, u32 names,
-u32 links, u32 functions; each entry: u8 kind (0 bytes, 1 fill), u8 region (0 program, 1 tiles, 2 sprites,
-3 sound, 4 synth), u16 name length, u32 place, u32 size, the name, then the bytes (kind 0) or the fill byte
+u32 links, u32 functions; each entry: u8 kind (0 bytes, 1 fill, 2 bytes that
+go on from the piece before: a block of data_links.txt), u8 region (0 program, 1 tiles, 2 sprites,
+3 sound, 4 synth), u16 name length, u32 place, u32 size, the name, then the bytes (kinds 0 and 2) or the fill byte
 (kind 1); each name: u32 place, u16 length, the name; each link: u32 place, u32 the place it leads to; each
 function: u32 place, u16 length, the function's name.
 
@@ -54,8 +55,8 @@ import fm_samples  # noqa: E402
 import sonic_rom  # noqa: E402
 
 MAGIC = b"SSAP"
-VERSION = 3
-KIND_BYTES, KIND_FILL = 0, 1
+VERSION = 4
+KIND_BYTES, KIND_FILL, KIND_MORE = 0, 1, 2
 REGIONS = {"program": 0, "tiles": 1, "sprites": 2, "sound": 3, "synth": 4}
 REGION_SIZES = {"program": 0x200000, "tiles": 0x200000, "sprites": 0x1000000, "sound": 0x400000, "synth": 0x80000}
 SPRITE_BLANK = 0xFF    # the sprite chips' bytes where no frame is
@@ -69,6 +70,7 @@ MIRRORS = [
 LINKS = ROOT / "data_links.txt"
 SYMBOLS = ROOT / "symbols.txt"
 TABLES = ROOT / "src" / "table.c"    # the tables the game asks for by name
+RECORDS = ROOT / "src" / "records.c"    # what their records are
 UPPER_HALF = 0x100000    # what an 'upper' link is short of
 NO_LINK = (0, 0xFFFFFFFF)
 
@@ -142,9 +144,9 @@ def pack_entries(manifest):
 # ---- the program's data by name ----
 
 def asked_names():
-    """The names src/table.c asks the pack for."""
+    """The names src/table.c asks the pack for, and those the records of src/records.c have their places in."""
     rows = TABLES.read_text(encoding="utf-8").split("game_tables[] =", 1)[1].split("\n};", 1)[0]
-    return set(re.findall(r'\{ "(\w+)",', rows))
+    return set(re.findall(r'"(\w+)"', rows)) | set(re.findall(r'\bPLACE\([^"\n]*"(\w+)"', RECORDS.read_text(encoding="utf-8")))
 
 
 def read_entries(entries):
@@ -297,8 +299,9 @@ def regions_from_entries(entries):
 def placed_entries(entries, program):
     """[(kind, region, name, place, data, offset in the ROM set's region)]: the program's after the others."""
     placed = [(*entry, entry[3]) for entry in entries if entry[1] != "program"]
-    placed += [(kind, region, name, place, data, offset)
-               for (kind, region, name, offset, data), place in zip(program.entries, program.places)]
+    more = {index for first, last in program.blocks for index in range(first + 1, last + 1)}
+    placed += [(KIND_MORE if index in more else kind, region, name, place, data, offset)
+               for index, ((kind, region, name, offset, data), place) in enumerate(zip(program.entries, program.places))]
     return placed
 
 

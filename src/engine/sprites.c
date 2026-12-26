@@ -3,7 +3,7 @@
  *    Description: animation and the sprite list: animation steps (frames, flips, moves, offsets, multi-part sprites), part palette cycles, the depth buckets, build_sprite_list and the buffer swap at VBLANK
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -18,18 +18,17 @@ static const struct frame_animation *current_animation(void)
 	return current_object->animation;
 }
 
-/* The part list of the current object. Taken by its address: a list of the program's data comes as a
-   copy, so that writing to it changes nothing. */
+/* The part list of the current object. The objects whose parts are written hold a list of their own (hold_part_list). */
 static struct sprite_part_list *current_part_list(void)
 {
-	return (struct sprite_part_list *)(uintptr_t)current_object->part_list;
+	return part_list_of(current_object);
 }
 
 /* Every palette_delay frames (palette_timer) the next palette of palette_list (it starts with the
    last index; it wraps) goes into every part of the object's part_list. */
 void cycle_part_palettes(void)
 {
-	const struct hud_palette_cycle *cycle = NULL;
+	const struct sprite_palette_cycle *cycle = NULL;
 	struct sprite_part_list *list = NULL;
 	const int8_t timer = current_object->cycle_sprite_palette.palette_timer;
 	uint16_t palette = 0, count = 0;
@@ -45,7 +44,7 @@ void cycle_part_palettes(void)
 	if ((int8_t)index > (int8_t)cycle->last_index)
 		index = 0u;
 	current_object->cycle_sprite_palette.palette_index = index;
-	palette = ((const uint16_t *)(cycle + 1))[index];
+	palette = cycle->palettes[index];
 	list = current_part_list();
 	count = list->count;
 	for (i = 0; i < count; i++)
@@ -65,50 +64,23 @@ static bool animation_timer_ran_out(void)
 }
 
 /* Moves animation_frame on (back with backwards) through an animation whose last step is last_frame,
-   wrapping round. wrapped says it went round; at_last_step that the new step is the last (0 going back).
-   Returns the new step. */
-static uint8_t advance_animation_frame(int8_t last_frame, bool backwards, bool *wrapped, bool *at_last_step)
+   wrapping round. progress says whether it went round (wrapped) and whether the new step is the last one
+   (at_last_step: 0 going back). Returns the new step. */
+static uint8_t advance_animation_frame(int8_t last_frame, bool backwards, struct animation_progress *progress)
 {
-	int8_t frame = current_object->animation_frame;
+	const int8_t before = current_object->animation_frame, moved = backwards ? before - 1 : before + 1;
+	const int8_t first = backwards ? last_frame : 0, last = backwards ? 0 : last_frame;
+	const bool wrapped = backwards ? moved < 0 : moved > last_frame;
 
-	*wrapped = false;
-	*at_last_step = false;
-	if (!backwards)
-	{
-		frame++;
-		if (frame > last_frame)
-		{
-			frame = 0;
-			*wrapped = true;
-		}
-		else if (frame == last_frame)
-			*at_last_step = true;
-	}
-	else
-	{
-		frame--;
-		if (frame < 0)
-		{
-			frame = last_frame;
-			*wrapped = true;
-		}
-		else if (frame == 0)
-			*at_last_step = true;
-	}
-	current_object->animation_frame = frame;
-	return frame;
+	*progress = (struct animation_progress){ .stepped = true, .wrapped = wrapped, .at_last_step = !wrapped && moved == last };
+	current_object->animation_frame = wrapped ? first : moved;
+	return current_object->animation_frame;
 }
 
 /* advance_animation_frame for the current object's animation, backwards while FLAG_BACKWARD is set. */
-static uint8_t next_step(const struct frame_animation *animation, bool *wrapped, bool *at_last_step)
+static uint8_t next_step(int16_t last_frame, struct animation_progress *progress)
 {
-	return advance_animation_frame(animation->last_frame, (current_object->flags & FLAG_BACKWARD) != 0u, wrapped, at_last_step);
-}
-
-/* The steps of an animation whose steps are a frame, dx and dy. */
-static const struct animation_step *moving_steps(const struct frame_animation *animation)
-{
-	return (const struct animation_step *)animation->frames;
+	return advance_animation_frame(last_frame, (current_object->flags & FLAG_BACKWARD) != 0u, progress);
 }
 
 /* The animation timer (animation_timer, reloaded from animation_speed when it runs out), then
@@ -126,11 +98,11 @@ struct animation_progress animate_flagged_step(void)
 {
 	const struct frame_animation *animation = current_animation();
 	const struct flagged_step *step = NULL;
-	struct animation_progress progress = {.stepped = true};
+	struct animation_progress progress = {0};
 	uint8_t frame = 0;
 
-	frame = advance_animation_frame(animation->last_frame, false, &progress.wrapped, &progress.at_last_step);
-	step = (const struct flagged_step *)animation->frames + frame;
+	frame = advance_animation_frame(animation->last_frame, false, &progress);
+	step = &flagged_steps(animation)[frame];
 	current_object->sprite_flags = (current_object->sprite_flags & ~SPRITE_FLIPS) | step->flags;
 	current_object->sprite_frame = step->frame;
 	return progress;
@@ -149,8 +121,8 @@ struct animation_progress animate(void)
 struct animation_progress animate_step(void)
 {
 	const struct frame_animation *animation = current_animation();
-	struct animation_progress progress = {.stepped = true};
-	const uint8_t frame = next_step(animation, &progress.wrapped, &progress.at_last_step);
+	struct animation_progress progress = {0};
+	const uint8_t frame = next_step(animation->last_frame, &progress);
 
 	current_object->sprite_frame = animation->frames[frame];
 	return progress;
@@ -168,16 +140,16 @@ bool animate_and_move(void)
 {
 	const struct frame_animation *animation = NULL;
 	const struct animation_step *step = NULL;
-	bool wrapped = false, at_last_step = false;
+	struct animation_progress progress = {0};
 
 	if (!animation_timer_ran_out())
 		return false;
 	animation = current_animation();
-	step = &moving_steps(animation)[next_step(animation, &wrapped, &at_last_step)];
+	step = &moving_steps(animation)[next_step(animation->last_frame, &progress)];
 	current_object->sprite_frame = step->frame;
 	current_object->projected_x += flipped(step->dx, SPRITE_FLIP_X);
 	current_object->projected_y_int += flipped(step->dy, SPRITE_FLIP_Y);
-	return at_last_step;
+	return progress.at_last_step;
 }
 
 /* The same steps of frame, dx, dy, but placing the object at anchor_x, anchor_y plus dx, dy
@@ -186,14 +158,14 @@ bool animate_around_anchor(void)
 {
 	const struct frame_animation *animation = NULL;
 	uint8_t frame = 0;
-	bool wrapped = false, at_last_step = false;
+	struct animation_progress progress = {0};
 
 	if (!animation_timer_ran_out())
 		return false;
 	animation = current_animation();
-	frame = next_step(animation, &wrapped, &at_last_step);
+	frame = next_step(animation->last_frame, &progress);
 	set_step_around_anchor(frame, moving_steps(animation));
-	return at_last_step;
+	return progress.at_last_step;
 }
 
 /* Puts the current object on step frame of the steps at steps (a frame, dx, dy): sprite_frame = the
@@ -222,7 +194,7 @@ bool animate_with_screen_offset(void)
 {
 	const struct frame_animation *animation = NULL;
 	const struct animation_step *step = NULL;
-	bool wrapped = false, at_last_step = false;
+	struct animation_progress progress = {0};
 
 	if (!animation_timer_ran_out())
 	{
@@ -230,10 +202,10 @@ bool animate_with_screen_offset(void)
 		return false;
 	}
 	animation = current_animation();
-	step = &moving_steps(animation)[next_step(animation, &wrapped, &at_last_step)];
+	step = &moving_steps(animation)[next_step(animation->last_frame, &progress)];
 	current_object->sprite_frame = step->frame;
 	add_step_screen_offset(step);
-	return at_last_step;
+	return progress.at_last_step;
 }
 
 /* Adds the current animation step's dx, dy to screen_x and screen_y again, without moving on
@@ -254,14 +226,14 @@ void animate_part_list(void)
 }
 
 /* animate_step for multi-part sprites: animation_frame moves on (backwards with FLAG_BACKWARD,
-   wrapping) and part_list = the next part list, as far past the animation as the step says. */
+   wrapping) and part_list = the next part list. */
 void animate_part_list_step(void)
 {
-	const struct frame_animation *animation = current_animation();
-	bool wrapped = false, at_last_step = false;
-	const uint8_t frame = next_step(animation, &wrapped, &at_last_step);
+	const struct part_list_animation *animation = current_object->part_animation;
+	struct animation_progress progress = {0};
+	const uint8_t frame = next_step(animation->last_frame, &progress);
 
-	current_object->part_list = record_at(animation, animation->frames[frame]);
+	current_object->part_list = animation->steps[frame].list;
 }
 
 /* animate for a multi-part sprite: on each new step (backwards with FLAG_BACKWARD, wrapping) the step's
@@ -271,18 +243,18 @@ bool animate_all_parts(void)
 	const struct frame_animation *animation = NULL;
 	struct sprite_part_list *list = NULL;
 	uint16_t sprite_frame = 0, count = 0;
-	bool wrapped = false, at_last_step = false;
+	struct animation_progress progress = {0};
 	uint32_t i = 0;
 
 	if (!animation_timer_ran_out())
 		return false;
 	animation = current_animation();
-	sprite_frame = animation->frames[next_step(animation, &wrapped, &at_last_step)];
+	sprite_frame = animation->frames[next_step(animation->last_frame, &progress)];
 	list = current_part_list();
 	count = list->count;
 	for (i = 0; i < count; i++)
 		list->parts[i].frame = sprite_frame;
-	return at_last_step;
+	return progress.at_last_step;
 }
 
 /* The three set-ups: the hook, how many frames each wait takes, then init_sprite_hardware. */
@@ -323,8 +295,8 @@ void init_sprite_hardware(void)
 	uint32_t i = 0;
 
 	video_sprites_flip(game->setting_monitor_flip);
-	video_sprites_set_up(sprite_control_init_data);
-	list_start = video_program_sprites(sprite_list_header_data, video_sprite_lists(), 16u);
+	video_sprites_set_up(sprite_control_init);
+	list_start = video_program_sprites(sprite_list_header, video_sprite_lists(), 16u);
 	game->sprite_jump_init = 0xA400u;
 	game->sprite_buffer_flip = 0u;
 	game->sprite_back_buffer = video_sprite_number(list_start);
@@ -336,18 +308,18 @@ void init_sprite_hardware(void)
 	clear_sprite_buckets();
 }
 
-/* An object's sprite as a table's record gives it: its flags, then a frame and its palette or, for a sprite of
-   several parts, where its part list is. */
-void set_sprite_of_table(struct object *object, const uint16_t *sprite)
+/* An object's sprite as a record gives it: its flags, then a frame and its palette or, for a sprite of several parts,
+   its part list. */
+void set_sprite_of_record(struct object *object, const struct record_sprite *sprite)
 {
-	const uint16_t flags = sprite[0];
+	const uint16_t flags = sprite->flags;
 	const bool parts = (flags & VIDEO_SPRITE_KIND) == VIDEO_SPRITE_PARTS || (flags & VIDEO_SPRITE_KIND) == VIDEO_SPRITE_PARTS_UNZOOMED;
 
 	object->sprite_flags = flags;
 	if (parts)
-		object->part_list = data_link_at(&sprite[1]);
-	object->sprite_frame = parts ? 0u : sprite[1];
-	object->sprite_palette = parts ? 0u : sprite[2];
+		object->part_list = sprite->part_list;
+	object->sprite_frame = parts ? 0u : sprite->frame;
+	object->sprite_palette = parts ? 0u : sprite->palette;
 }
 
 /* Empties the 256 depth buckets. */
@@ -482,7 +454,7 @@ void swap_sprite_buffers_now(void)
 
 	game->sprite_buffer_flip += 2u;
 	swap = &sprite_buffer_swaps[(game->sprite_buffer_flip >> 1) & 3u];
-	game->sprite_back_buffer = (game->sprite_back_buffer & 0xFFFF0000u) | swap->back_buffer_offset;
+	game->sprite_back_buffer = video_sprite_number(video_sprite_named(swap->back_buffer_offset));
 	video_sprite_list_show(swap->list_jump);
 }
 
@@ -493,6 +465,12 @@ void cancel_sprite_buffer_swap(void)
 	game->sprite_list_ready = 0u;
 }
 
+/* the number at values, or past an odd tile the one in the middle of two */
+static uint16_t value_across(const uint16_t *values, uint16_t tile)
+{
+	return (tile & 1u) != 0u ? values[0] >> 8 | values[1] << 8 : values[0];
+}
+
 /* What the original reads as a frame's record at an odd place, the high half of a value and the low half of
    the next: the icon map_stage_icon has in a stage without one. The two records asked for last are kept. */
 const struct sprite_frame_record *sprite_frame_record_across(uint16_t tile)
@@ -500,12 +478,12 @@ const struct sprite_frame_record *sprite_frame_record_across(uint16_t tile)
 	static struct sprite_frame_record across[2];
 	static uint32_t last;
 	struct sprite_frame_record *record = &across[last ^= 1u];
-	const uint16_t *values = (const uint16_t *)sprite_frame_records_data + (tile >> 1);
+	const uint16_t *values = &sprite_frame_records[0].width + tile / 2u;
 
-	record->width = values[0] >> 8 | values[1] << 8;
-	record->height = values[1] >> 8 | values[2] << 8;
-	record->bank_bits = values[2] >> 8 | values[3] << 8;
-	record->address = values[3] >> 8 | values[4] << 8;
+	record->width = value_across(values, tile);
+	record->height = value_across(values + 1, tile);
+	record->bank_bits = value_across(values + 2, tile);
+	record->address = value_across(values + 3, tile);
 	return record;
 }
 

@@ -3,7 +3,7 @@
  *    Description: rings: the stage rows, spinning, carried and scattered rings, sparkles; the unused gauge ring and template spawner
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -68,8 +68,8 @@ static void init_ring_from_template(struct object *ring, const struct stage_obje
 	ring->animation_timer = model->animation_timer;
 	ring->animation_frame = model->animation_frame;
 	ring->kind = model->kind;
-	ring->animation = data_link(model->animation);
-	ring->handler = function_of(model->handler);
+	ring->animation = model->animation;
+	ring->handler = model->handler;
 	ring->sprite_offset_x = model->sprite_offset_x;
 	ring->sprite_offset_y = model->sprite_offset_y;
 	ring->hitbox_height = model->hitbox_height;
@@ -87,7 +87,7 @@ static void init_ring_shadow(struct object *shadow)
    shadow. */
 static void spawn_row_ring(void)
 {
-	const struct stage_object_template *model = record_at(stage_object_templates_data, game->ring_row_template);
+	const struct stage_object_template *model = &stage_object_templates[game->ring_row_template];
 	struct object *ring = allocate_object_outside_loop(), *shadow = NULL;
 
 	init_ring_from_template(ring, model);
@@ -126,7 +126,7 @@ void spawn_ring_rows(void)
 
 	game->stage_init_flags = init_flags | INIT_RING_ROWS;
 	if ((init_flags & INIT_RING_ROWS) == 0u)
-		game->ring_spawn_cursor = record_at(stage_template_spawns_data, stage_template_spawns[game->stage]);
+		game->ring_spawn_cursor = stage_template_spawns[game->stage];
 	row = game->ring_spawn_cursor;
 	if (row->position <= game->scroll_position)
 	{
@@ -134,7 +134,7 @@ void spawn_ring_rows(void)
 			game->ring_spawn_cursor = row + 1;
 		else if (row->ring_count <= game->free_object_count && row->ring_count <= game->free_piece_count)
 		{
-			game->ring_row_template = row->template_offset;
+			game->ring_row_template = row->ring_template;
 			game->ring_row_rings_left = row->ring_count;
 			game->ring_row_x = row->x;
 			game->ring_row_y = row->y;
@@ -311,7 +311,7 @@ static void init_thrown_ring(struct object *ring)
 	ring->animation_speed = 2;
 	ring->animation_timer = 2;
 	ring->animation_frame = 0u;
-	ring->animation = ring_animation_data;
+	ring->animation = ring_animation;
 	ring->flags = FLAG_NO_CONTACT | FLAG_TOUCHED;
 	ring->scattered_ring.lifetime = 300;
 	ring->scattered_ring.pickup_delay = 30;
@@ -508,7 +508,7 @@ void spawn_ring_sparkle(void)
 
 	if (sparkle == NULL)
 		return;
-	sparkle->animation = ring_sparkle_animation_data;
+	sparkle->animation = ring_sparkle_animation;
 	sparkle->sprite_offset_x = 0;
 	sparkle->sprite_offset_y = -16;
 	init_sparkle_object(sparkle);
@@ -521,7 +521,7 @@ void spawn_ring_glint(void)
 
 	if (glint == NULL)
 		return;
-	glint->animation = ring_glint_animation_data;
+	glint->animation = ring_glint_animation;
 	glint->sprite_offset_x = 16;
 	glint->sprite_offset_y = -8;
 	init_sparkle_object(glint);
@@ -581,7 +581,7 @@ void spawn_gauge_ring(void)
 	ring->handler = gauge_ring_update;
 	ring->flags = 0u;
 	ring->sprite_scale = 0x100;
-	ring->animation = ring_animation_data;
+	ring->animation = ring_animation;
 	ring->animation_speed = 4;
 	ring->animation_timer = 0;
 	ring->animation_frame = 0u;
@@ -695,7 +695,7 @@ void spawn_first_stage_template(uint16_t x, uint16_t y, uint16_t z)
 		ring = allocate_object();
 		if (ring != NULL)
 		{
-			init_ring_from_template(ring, stage_object_templates_data);
+			init_ring_from_template(ring, stage_object_templates);
 			place_template_ring(ring);
 		}
 	}
@@ -716,7 +716,7 @@ void spawn_stage_template(uint16_t template_index, uint16_t x, uint16_t y, uint1
 		ring = allocate_object();
 		if (ring != NULL)
 		{
-			init_ring_from_template(ring, record_at(stage_object_templates_data, game->template_spawn_index * sizeof(struct stage_object_template)));
+			init_ring_from_template(ring, &stage_object_templates[game->template_spawn_index]);
 			place_template_ring(ring);
 		}
 	}

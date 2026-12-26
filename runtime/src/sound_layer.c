@@ -4,7 +4,7 @@
  *                 sample's end
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -18,14 +18,13 @@
 #include "game/port.h"
 #include "sound/events_log.h"
 #include "sound/sampler.h"
+#include "sound/samples.h"
 #include "sound/schedule.h"
 
 #include <stdbool.h>
 #include <string.h>
 
 #define PAGE_BYTES    0x100u
-#define BANK_BYTES    0x2000u
-#define VOICES        8u
 #define REWOUND       0x7FFu    /* a voice's place with no page asked for */
 #define OUTPUT_PAIRS  4096u     /* rendered and not yet taken: a port takes them every frame (545) */
 
@@ -78,7 +77,7 @@ size_t sound_layer_samples(uint64_t time, int16_t *samples, size_t max)
 /* the synthesizer's voice of the program's voice number (8-19), or -1 */
 static int synth_of(uint8_t voice)
 {
-	return voice >= VOICES && voice < VOICES + SAMPLER_SYNTH ? (int)(voice - VOICES) : -1;
+	return voice >= SAMPLED_VOICES && voice < SAMPLED_VOICES + SAMPLER_SYNTH ? (int)(voice - SAMPLED_VOICES) : -1;
 }
 
 static void all_notes_off(void)
@@ -94,8 +93,8 @@ static struct
 	{
 		uint16_t pitch;
 		uint16_t position;    /* adds the pitch every turn: every 0x800 it passes are 2 pages more */
-		uint32_t next_page;   /* in the sound ROM */
-	} voice[VOICES];
+		uint32_t next_page;   /* its place in game_sound */
+	} voice[SAMPLED_VOICES];
 	uint8_t turn;
 	uint64_t next_turn;
 } streaming;
@@ -136,7 +135,7 @@ void sampled_reset(void)
 	render_until(sound_time);
 	sampler_sounding(0);
 	streaming.turn = 0;
-	for (unsigned voice = 0; voice < VOICES; voice++)
+	for (unsigned voice = 0; voice < SAMPLED_VOICES; voice++)
 		streaming.voice[voice].position = REWOUND;
 }
 
@@ -152,19 +151,14 @@ void sampled_prepare(uint8_t voice)
 
 void sampled_load(uint8_t voice, uint8_t sample, uint8_t sounding)
 {
-	const struct pcm_sample_header *const header = pcm_sample_headers[sample];
-	/* (the header's bank as the two bank ports take it) */
-	const uint32_t bank = (header->bank_low & 0x3Fu) | (header->bank_high & 4u) << 4 | (header->bank_high & 3u) << 7;
+	const uint32_t start = sound_samples[sample];
 
 	SOUND_EVENT(voice, sample, sounding);
 	render_until(sound_time);
 	sampler_sounding(sounding);
-	sampler_load(voice & 7u, game_sound
-		+ (bank * BANK_BYTES + ((uint32_t)header->start_page << 8 & (BANK_BYTES - 1u))) % GAME_SOUND_SIZE,
-		game_sound + GAME_SOUND_SIZE);
+	sampler_load(voice & 7u, game_sound + start, game_sound + GAME_SOUND_SIZE);
 	/* (the first page is loaded here, and its end is not looked at) */
-	streaming.voice[voice & 7u].next_page = bank * BANK_BYTES + ((uint32_t)header->start_page << 8 & (BANK_BYTES - 1u))
-		+ PAGE_BYTES;
+	streaming.voice[voice & 7u].next_page = start + PAGE_BYTES;
 }
 
 void sampled_pitch(uint8_t voice, uint16_t pitch)
@@ -254,7 +248,7 @@ int sampled_stream(void)
 			}
 		}
 	}
-	streaming.turn = (uint8_t)((number + 1u) % VOICES);
+	streaming.turn = (uint8_t)((number + 1u) % SAMPLED_VOICES);
 	return -1;
 }
 
@@ -288,11 +282,10 @@ void synth_level(uint8_t voice, uint8_t patch, uint8_t attenuation)
 	sampler_synth_level((unsigned)synth, attenuation);
 }
 
-/* 'code' as the original's byte for a voice (80-8E) */
-void synth_modulation_by_code(uint8_t code, uint8_t sides_and_depth)
+void synth_modulation(uint8_t voice, uint8_t sides_and_depth)
 {
-	SOUND_EVENT(code, sides_and_depth);
-	const int synth = (code & 3u) == 3u ? -1 : (int)(((code >> 2) & 3u) * 3u + (code & 3u));
+	SOUND_EVENT(voice, sides_and_depth);
+	const int synth = synth_of(voice);
 	if (synth < 0)
 		return;
 	render_until(sound_time);
@@ -318,9 +311,4 @@ void synth_pedal_off(uint8_t voice)
 {
 	SOUND_EVENT(voice);
 	synth_off(voice);
-}
-
-void song_close(void)
-{
-	/* a position is a pointer into the whole ROM: no window to map back */
 }

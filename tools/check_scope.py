@@ -25,13 +25,20 @@ def plain(text):
 
 def pasted(text):
     """The names a header's macros make by pasting (name##part##name), from the uses of those macros in it."""
-    found = set()
+    found, uses = set(), []
+    definitions = [each.group() for each in re.finditer(r"^#define \w+\([\w, ]+\)(?:[^\n]*\\\n)*[^\n]*", text, re.M)]
     for macro, parameters, body in re.findall(r"^#define (\w+)\(([\w, ]+)\)((?:[^\n]*\\\n)*[^\n]*)", text, re.M):
         parameters = [each.strip() for each in parameters.split(",")]
         made = re.findall(r"\w+(?:##\w+)+", body)
-        for arguments in re.findall(rf"^{macro}\(([^)\n]*)\)", text, re.M):
+        for arguments in re.findall(rf"^(?:static |const )*{macro}\(([^)\n]*)\)", text, re.M):
             values = dict(zip(parameters, (each.strip() for each in arguments.split(","))))
             found.update("".join(values.get(part, part) for part in name.split("##")) for name in made)
+            # (and those of a macro its body uses, on a line of its own)
+            for inner, inside in re.findall(r"^\s*(?:static |const )*([A-Z]\w*)\(([^()\n]*)\)", body, re.M):
+                given = ", ".join(values.get(each.strip(), each.strip()) for each in inside.split(","))
+                uses.append(f"{inner}({given})")
+    if uses:
+        found |= pasted("\n".join(definitions) + "\n" + "\n".join(uses))
     return found
 
 
@@ -61,7 +68,7 @@ def check(path, names, types):
     """(line, function, name) of each use of an undeclared name."""
     text = plain(path.read_text(encoding="utf-8", errors="ignore"))
     # the file's own macros and the variables declared where their struct's body closes; offsetof's member is none
-    names = names | set(re.findall(r"(?m)^[ \t]*#define (\w+)", text)) | set(re.findall(r"(?m)^\} (\w+)[;\[=]", text))
+    names = names | set(re.findall(r"(?m)^[ \t]*#define (\w+)", text)) | set(re.findall(r"(?m)^\} (\w+)[;\[=]", text)) | pasted(text)
     for body in re.findall(r"\benum\b[^{};]*\{([^{}]*)\}", text):
         names |= set(re.findall(r"(?:^|,)\s*(\w+)", body))
     text = re.sub(r"\b(offsetof\(\s*struct \w+\s*),[^()]*\)", r"\1)", text)
@@ -73,6 +80,8 @@ def check(path, names, types):
         tokens.append((match.group(), line))
     # the file's own globals and functions
     names = names | set(re.findall(r"^(?:static |const )*[A-Za-z_][\w \t\*]*?\b(\w+)\s*(?:\(|\[|=|;)", text, re.M))
+    for listed in re.findall(r"^static [\w \t\*]+,[^;({]*;", text, re.M):    # (several of one type)
+        names.update(re.findall(r"(\w+)\s*[,;]", listed))
     found, scopes, function, parameters = [], [], None, None
     index, depth, declaring = 0, 0, None
     while index < len(tokens):

@@ -3,7 +3,7 @@
  *    Description: the objects of stages B to F: the chasers (the brick wall that bursts, the biting head, the fire front) and the flames that spread ahead of it, the spike gate, the falling grates, the rising saws and the steps they cut, the puffs, the checkered pad, the static triangle, the railing
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -383,7 +383,7 @@ void spreading_flame_start(void)
 	current_object->sprite_offset_x = 0;
 	current_object->sprite_offset_y = 0;
 	current_object->flags = 0u;
-	current_object->animation = flame_animation_data;
+	current_object->animation = flame_animation;
 	current_object->animation_frame = 0u;
 	current_object->animation_speed = 2;
 	current_object->animation_timer = 0;
@@ -482,12 +482,12 @@ void brick_wall_wait(void)
 
 	const uint16_t screen_x = current_object->screen_x;
 	const uint16_t screen_y = current_object->screen_y;
-	const struct brick_wall_brick *brick = brick_wall_brick_records_data;
-	const struct brick_dust_puff *puff = brick_wall_dust_records_data;
+	const struct brick_wall_brick *brick = brick_wall_brick_records;
+	const struct brick_dust_puff *puff = brick_wall_dust_records;
 	struct object *piece = NULL;
 	uint32_t pieces_left = 0;
 
-	for (pieces_left = brick_wall_bricks; pieces_left != 0u; pieces_left--, brick++)
+	for (pieces_left = brick_wall_bricks[0]; pieces_left != 0u; pieces_left--, brick++)
 	{
 		if (game->free_object_count == 0)
 		{
@@ -501,10 +501,10 @@ void brick_wall_wait(void)
 		piece->rock_debris.speed_x_16 = brick->speed_x;
 		piece->rock_debris.speed_y_16 = brick->speed_y;
 
-		const struct brick_look *look = record_at(brick_animations_data, brick->look);
+		const struct brick_look *look = brick->look;
 
 		piece->sprite_palette = look->palette;
-		piece->animation = (const void *)(look + 1);
+		piece->animation = look->animation;
 		piece->rock_debris.x_16 = piece->screen_x * 16;
 		piece->rock_debris.y_16 = piece->screen_y * 16;
 		piece->animation_frame = 0u;
@@ -514,7 +514,7 @@ void brick_wall_wait(void)
 		piece->sprite_scale = 0x100;
 		piece->handler = rock_debris_fly;
 	}
-	for (pieces_left = brick_wall_dust; pieces_left != 0u; pieces_left--, puff++)
+	for (pieces_left = brick_wall_dust[0]; pieces_left != 0u; pieces_left--, puff++)
 	{
 		if (game->free_object_count == 0)
 			break;
@@ -523,7 +523,7 @@ void brick_wall_wait(void)
 		piece->screen_x = screen_x + puff->offset_x;
 		piece->screen_y = screen_y + puff->offset_y;
 		piece->brick_dust.wait_timer = puff->delay;
-		piece->animation = brick_dust_animation_data;
+		piece->animation = brick_dust_animation;
 		piece->sprite_palette = 0x10E0u;
 		piece->animation_frame = 0u;
 		piece->animation_speed = 4;
@@ -554,13 +554,13 @@ void brick_dust_animate(void)
    and a second box as its child; then it waits (biting_head_wait). */
 void biting_head_init(void)
 {
-	const struct biting_head_path_start *start = record_at(biting_head_paths_data, biting_head_paths[current_object->sprite_frame]);
+	const struct biting_head_path_start *start = biting_head_paths[current_object->sprite_frame];
 
 	current_object->x_int = start->x;
 	current_object->x_fraction = 0u;
 	current_object->y_int = start->y;
 	current_object->y_fraction = 0u;
-	current_object->biting_head_view.path = (const void *)(start + 1);
+	current_object->biting_head_view.path = start->path;
 	current_object->sprite_flags = 0xD004u;
 	current_object->flags = FLAG_SENDS_ITS_WAY;
 	current_object->chaser.holding_back = 0u;
@@ -582,12 +582,12 @@ void biting_head_init(void)
 	current_object->animation_timer = 0;
 	current_object->biting_head_view.bite_step = 0u;
 	current_object->biting_head_view.bite_timer = 0;
-	current_object->biting_head_view.bob_counter = current_object->animation == skid_dust_animation_data ? 1u : 0u;    /* by what was there last */
+	current_object->biting_head_view.bob_counter = current_object->animation == skid_dust_animation ? 1u : 0u;    /* by what was there last */
 	struct object *part_block = take_free_object();
 
 	if (part_block == NULL)
 		return;
-	current_object->part_list = hold_part_list(part_block, biting_head_parts_data, 50u);
+	current_object->part_list = hold_part_list(part_block, biting_head_parts);
 	set_clip_entry(&game->biting_head_clips[0]);
 	set_clip_entry(&game->biting_head_clips[1]);
 
@@ -795,7 +795,7 @@ void biting_head_catch_up_speed(void)
 	uint32_t slope_factor = 0;
 
 	if ((current_object->floor_slope | current_object->floor_type) != 0u)
-		slope_factor = floor_slope_factors[current_object->floor_slope * 2u];
+		slope_factor = floor_slopes[current_object->floor_slope].factor;
 	compute_camera_slope_speed(slope_factor);
 
 	biting_head_move_at_speed(chaser_speed_behind(game->camera_slope_speed_int));
@@ -804,7 +804,7 @@ void biting_head_catch_up_speed(void)
 /* The biting head's parts and clip entries, held in a free object. */
 static struct sprite_part_list *biting_head_part_block(void)
 {
-	return (struct sprite_part_list *)(uintptr_t)current_object->part_list;
+	return part_list_of(current_object);
 }
 
 /* While the head moves: parts 0 and 4 take the next of biting_head_move_frames every other frame, and it bobs
@@ -813,12 +813,12 @@ static void cycle_biting_head_frames(void)
 {
 	if (current_object->animation_timer-- <= 1)
 	{
-		const uint16_t *move_frames = biting_head_move_frames_data;
+		const uint16_t *move_frames = biting_head_move_frames;
 		struct sprite_part_list *block = biting_head_part_block();
 		uint8_t next_frame = current_object->animation_frame + 1u;
 
 		current_object->animation_timer = 2;
-		if ((int8_t)biting_head_frames < (int8_t)next_frame)
+		if ((int8_t)biting_head_frames[0] < (int8_t)next_frame)
 			next_frame = 0u;
 		current_object->animation_frame = next_frame;
 		block->parts[0].frame = move_frames[next_frame];
@@ -835,10 +835,10 @@ static void bite_with_biting_head(void)
 	if (current_object->biting_head_view.bite_timer-- > 1)
 		return;
 
-	const struct biting_head_bite_step *bite_steps = biting_head_bite_step_records_data;
+	const struct biting_head_bite_step *bite_steps = biting_head_bite_step_records;
 	uint8_t next_step = current_object->biting_head_view.bite_step + 1u;
 
-	if ((int8_t)biting_head_bite_steps < (int8_t)next_step)
+	if ((int8_t)biting_head_bite_steps[0] < (int8_t)next_step)
 		next_step = 0u;
 	current_object->biting_head_view.bite_step = next_step;
 	biting_head_part_block()->parts[3].frame = bite_steps[next_step].jaw_frame;
@@ -927,7 +927,7 @@ void biting_head_move_at_speed(uint16_t move_speed)
    with objects free, four flames across it. */
 void fire_front_init(void)
 {
-	const struct fire_front_path_start *start = record_at(fire_front_paths_data, fire_front_paths[current_object->sprite_frame]);
+	const struct fire_front_path_start *start = fire_front_paths[current_object->sprite_frame];
 
 	current_object->x_int = start->x;
 	current_object->x_fraction = 0u;
@@ -937,7 +937,7 @@ void fire_front_init(void)
 	current_object->floor_z_fraction = 0u;
 	current_object->z = current_object->floor_z;
 	current_object->direction = start->direction;
-	current_object->fire_front.path = (const void *)(start + 1);
+	current_object->fire_front.path = start->path;
 	current_object->flags = FLAG_SENDS_ITS_WAY;
 	current_object->chaser.holding_back = 0u;
 	current_object->sprite_offset_x = 0;
@@ -1184,7 +1184,7 @@ static void start_falling_grate(void)
 	current_object->animation_speed = 6;
 	current_object->animation_timer = 0;
 	current_object->animation_frame = 0xFFu;
-	current_object->animation = falling_grate_animation_data;
+	current_object->animation = falling_grate_animation;
 	play_sound(SOUND_CRUMBLE);
 }
 
@@ -1295,7 +1295,7 @@ void rising_saw_init(void)
 	if (game->scroll_position < 14208u && game->biting_head_done == 0u)
 		return;
 
-	const struct rising_saw_path_start *start = record_at(rising_saw_paths_data, rising_saw_paths[current_object->sprite_frame]);
+	const struct rising_saw_path_start *start = rising_saw_paths[current_object->sprite_frame];
 
 	current_object->x_int = start->x;
 	current_object->x_fraction = 0u;
@@ -1303,7 +1303,7 @@ void rising_saw_init(void)
 	current_object->y_fraction = 0u;
 	current_object->z_int = start->z;
 	current_object->z_fraction = 0u;
-	current_object->rising_saw.path = (const void *)(start + 1);
+	current_object->rising_saw.path = start->path;
 	game->rising_saws[current_object->sprite_frame] = current_object;
 	find_floor();
 	current_object->previous_floor_z_int = current_object->z_int;
@@ -1338,7 +1338,7 @@ void rising_saw_init(void)
 	blade->saw_blade.state = 0u;
 	blade->saw_blade.sound_timer = 0;
 	blade->handler = saw_blade_update;
-	blade->animation = saw_blade_animation_data;
+	blade->animation = saw_blade_animation;
 	blade->animation_frame = 0u;
 	blade->animation_speed = 1;
 	blade->animation_timer = 0;
@@ -1353,7 +1353,7 @@ void rising_saw_init(void)
 	sparks->sprite_offset_y = -48;
 	sparks->flags = 0u;
 	sparks->handler = saw_sparks_update;
-	sparks->animation = saw_sparks_animation_data;
+	sparks->animation = saw_sparks_animation;
 	sparks->animation_frame = 0u;
 	sparks->animation_speed = 2;
 	sparks->animation_timer = 0;
@@ -1386,10 +1386,10 @@ static void climb_rising_saw(void)
 {
 	current_object->z -= (uint32_t)current_object->speed_fraction << 12;
 
-	const struct floor_attribute_record *attribute = record_at(floor_types_data, current_object->floor_attribute);
-	const uint32_t slope_step = ((uint32_t)attribute->x_per_rise * current_object->speed_fraction) >> 4;
+	const struct climb_wall *wall = climb_wall_under(current_object);
+	const uint32_t slope_step = ((uint32_t)wall->x_per_rise * current_object->speed_fraction) >> 4;
 
-	if (attribute->axis != 0u)
+	if (wall->axis != 0u)
 		current_object->rising_saw.fixed_projected_x -= slope_step;
 	else
 		current_object->rising_saw.fixed_projected_x += slope_step;
@@ -1501,7 +1501,7 @@ static void leave_saw_shaft_piece(void)
 	shaft->sprite_offset_y = -28;
 	shaft->flags = 0u;
 	shaft->saw_shaft_update.state = 0u;
-	shaft->animation = saw_shaft_animation_data;
+	shaft->animation = saw_shaft_animation;
 	shaft->animation_frame = 1u;
 	shaft->projected_x = current_object->projected_x;
 	shaft->projected_y = current_object->projected_y;
@@ -1705,7 +1705,7 @@ void build_grate_steps(void)
 		step->screen_y = 0;
 		step->kind = game->grate_step_number;
 		step->handler = grate_step_update;
-		step->animation = grate_step_cut_animation_data;
+		step->animation = grate_step_cut_animation;
 		step->animation_frame = 0u;
 		step->projected_x = current_object->projected_x;
 		step->projected_y = current_object->projected_y;
@@ -1717,8 +1717,8 @@ void build_grate_steps(void)
 		current_object->projected_y -= 0x1A8000;
 	}
 	game->grate_rows_to_build = 0; /* one row a frame */
-	const struct floor_attribute_record *attribute = record_at(floor_types_data, current_object->floor_attribute);
-	const uint32_t slope_shift = attribute->x_per_rise * 30u;
+	const struct climb_wall *wall = climb_wall_under(current_object);
+	const uint32_t slope_shift = wall->x_per_rise * 30u;
 
 	current_object->row_projected_x += slope_shift;
 	current_object->grate_steps.row_projected_y += slope_shift >> 1;
@@ -1767,13 +1767,13 @@ void grate_step_update(void)
    a random part, and its animation. */
 void spawn_grate_step_debris(void)
 {
-	const struct grate_step_debris_list *list = grate_step_debris_data;
+	const struct grate_step_debris_list *list = grate_step_debris;
 	struct object *debris = NULL;
 
-	if (game->free_object_count < (int16_t)grate_step_debris)
+	if (game->free_object_count < list->count)
 		return;
 	game->grate_debris_left = list->count;
-	game->grate_debris_record = (const void *)(list + 1);
+	game->grate_debris_record = list->pieces;
 	do
 	{
 		debris = object_or_held(allocate_object(), debris);
@@ -1799,7 +1799,7 @@ void spawn_grate_step_debris(void)
 
 		debris->speed_x += (int16_t)scatter;
 		debris->speed_z += (int32_t)scatter >> 16;
-		debris->animation = record_at(grate_step_debris_animations_data, record->animation);
+		debris->animation = record->animation;
 		debris->animation_frame = 0xFFu;
 		debris->animation_speed = 3;
 		debris->animation_timer = 0;
@@ -1867,8 +1867,8 @@ void build_saw_shaft_base(void)
 		piece->z = current_object->z;
 		current_object->z_int += 29;
 
-		const struct floor_attribute_record *attribute = record_at(floor_types_data, current_object->floor_attribute);
-		const uint32_t slope_shift = attribute->x_per_rise * 29u;
+		const struct climb_wall *wall = climb_wall_under(current_object);
+		const uint32_t slope_shift = wall->x_per_rise * 29u;
 
 		current_object->build_saw_shaft_base.fixed_projected_x += slope_shift;
 		current_object->projected_y += slope_shift >> 1;

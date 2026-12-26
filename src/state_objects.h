@@ -14,7 +14,11 @@ struct object
 {
 	struct object *draw_next;
 	uint16_t sprite_flags;
-	const void *part_list;
+	union
+	{
+		const struct sprite_part_list *part_list;
+		const uint16_t *whirlwinds;    /* a tornado's: up to the end of the list */
+	};
 	uint16_t sprite_frame;
 	uint16_t sprite_palette;
 	int16_t sprite_scale;
@@ -103,7 +107,14 @@ struct object
 	int8_t animation_timer;
 	uint8_t animation_frame;
 	uint8_t kind;
-	const struct frame_animation *animation;
+	/* its animation, or what some have in its place */
+	union
+	{
+		const struct frame_animation *animation;
+		const struct part_list_animation *part_animation;
+		const struct propeller_machine_animation *propeller_animation;
+		const struct tornado_hazard *next_hazard;
+	};
 	WHOLE_AND_HALVES(int32_t x, uint16_t x_fraction, int16_t x_int);
 	WHOLE_AND_HALVES(int32_t y, uint16_t y_fraction, int16_t y_int);
 	WHOLE_AND_HALVES(int32_t floor_z, uint16_t floor_z_fraction, int16_t floor_z_int);
@@ -270,7 +281,7 @@ struct object
 	} fireball;
 	struct
 	{
-		const void *palette_list;
+		const struct sprite_palette_cycle *palette_list;
 		uint8_t palette_index;
 		uint8_t palette_delay;
 		uint8_t palette_timer;
@@ -311,7 +322,11 @@ struct object
 		{
 			uint8_t anim_delay;
 			int8_t anim_timer;
-			const struct hud_step_list *anim;
+			union
+			{
+				const struct hud_step_list *anim;
+				const struct frame_animation *frames;
+			};
 		} animate_hud;
 		struct
 		{
@@ -846,7 +861,6 @@ struct object
 		{
 			uint16_t timer;
 			uint8_t frame_step;
-			uint8_t frame_step_pad;
 		} map_eggman_hands;
 		struct
 		{
@@ -965,7 +979,6 @@ struct object
 		{
 			uint8_t rows_animate;
 			uint8_t rows_remove;
-			uint8_t rows_remove_pad;
 			int16_t hold_timer;
 		} ranking_display;
 		struct
@@ -992,7 +1005,7 @@ struct object
 					{
 						LOW_HIGH(
 						uint8_t third_initial,
-						uint8_t initials_pad)
+						uint8_t initials_end)
 					})
 				};
 			};
@@ -1180,7 +1193,7 @@ struct object
 		} scenery_sprite;
 		struct
 		{
-			const void *palette_list;
+			const struct sprite_palette_cycle *palette_list;
 			uint8_t palette_index;
 			uint8_t palette_delay;
 			uint8_t palette_timer;
@@ -1255,7 +1268,7 @@ struct object
 		} spiked_press;
 		struct
 		{
-			uint16_t event_offset;
+			uint16_t event_number;
 			uint16_t roller_kind;
 			WHOLE_AND_HALVES(uint16_t state_word, uint8_t state, uint8_t holding_back);
 			struct object *leader;

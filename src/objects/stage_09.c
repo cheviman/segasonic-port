@@ -3,7 +3,7 @@
  *    Description: stage 9's objects, the ice: the handle rod between two posts, the spear traps, the ice cube launcher, the padded wall, the snow mound, the ice blocks and the moving ice platform, the crumbling ice floor, the icicles
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -37,10 +37,10 @@ static void handle_rod_add_posts(void)
 	current_object->handler = handle_rod_post_init;
 	current_object->sprite_scale = 0x100;
 	length = current_object->handle_rod_handle.index * HANDLE_SPACING;
-	offset_x = sine_of_300 * 4u * length;
+	offset_x = sine_of_300[0] * 4u * length;
 	current_object->projected_x += offset_x >> 16;
 	current_object->projected_y -= offset_x >> 1;
-	current_object->z += cosine_of_300 * 4u * length;
+	current_object->z += cosine_of_300[0] * 4u * length;
 	game->spawn_count = 1u;
 	spawn_objects(&far_post);
 	copy_position_to(far_post);
@@ -979,7 +979,7 @@ void ice_platform_piece_update(void)
 		current_object->speed_z = 0;
 		project_object();
 		if (current_object->member_number == 3u)
-			current_object->part_list = ice_platform_falling_piece_parts_data;
+			current_object->part_list = ice_platform_falling_piece_parts;
 		return;
 	default: /* every other value too, so the one after ICE_PIECE_START_AGAIN is carried */
 	case ICE_PIECE_CARRIED:
@@ -991,7 +991,7 @@ void ice_platform_piece_update(void)
 		if (current_object->icicle_landed != 0u)
 		{
 			current_object->member_state++;
-			current_object->part_list = ice_platform_falling_piece_parts_data;
+			current_object->part_list = ice_platform_falling_piece_parts;
 		}
 		leader = current_object->parent;
 		current_object->x = leader->x;
@@ -1029,7 +1029,7 @@ void ice_floor_start(void)
 	if (game->free_object_count < 9)
 		return;
 	game->ice_row_start_x = current_object->x;
-	game->ice_cube_floor_block = ice_floor_floors[current_object->sprite_frame];
+	game->ice_cube_floor_block = ice_floors[current_object->sprite_frame].floor_block;
 	for (row = 0; row < 5; row++)
 	{
 		for (column = 0; column < 7; column++)
@@ -1055,7 +1055,7 @@ void ice_floor_start(void)
 			cube->x = current_object->x;
 			cube->y = current_object->y;
 			current_object->x_int += 46u;
-			floor = floor_block_at_offset(cube->floor_block);
+			floor = floor_block_numbered(cube->floor_block);
 			cube->floor_z_int = floor->height;
 			cube->floor_z_fraction = 0u;
 			cube->z = cube->floor_z;
@@ -1175,7 +1175,7 @@ void icicle_dropper_start(void)
 	if (game->icicle_dropper_ready == 0u)
 		return;
 	game->icicle_dropper_ready = 0u;
-	dropper_record = record_at(icicle_dropper_records_data, icicle_dropper_records[current_object->sprite_frame]);
+	dropper_record = icicle_dropper_records[current_object->sprite_frame];
 	current_object->x_int = dropper_record->x;
 	current_object->x_fraction = 0u;
 	current_object->y_int = dropper_record->y;
@@ -1185,7 +1185,7 @@ void icicle_dropper_start(void)
 	current_object->floor_z = current_object->z;
 	current_object->direction = dropper_record->direction;
 	current_object->icicle_dropper.record_flags = dropper_record->flags;
-	current_object->icicle_dropper.path = record_at(icicle_dropper_scripts_data, dropper_record->script);
+	current_object->icicle_dropper.path = dropper_record->path;
 	current_object->handler = icicle_dropper_move;
 	current_object->sprite_offset_x = 0;
 	current_object->sprite_offset_y = 0;
@@ -1215,8 +1215,7 @@ static void icicle_dropper_end_path(void)
    of its path once the scroll or its own place reaches it. */
 void icicle_dropper_move(void)
 {
-	bool reached = false;
-	uint32_t flags = 0;
+	uint32_t flags = 0, quarter = 0;
 	const struct icicle_dropper_step *path = NULL;
 
 	flags = current_object->flags;
@@ -1259,25 +1258,11 @@ void icicle_dropper_move(void)
 			icicle_dropper_end_path();
 		return;
 	}
-	switch (current_object->direction >> 8)
-	{
-	case QUARTER_Y_DOWN:
-		reached = current_object->y_int <= path[-1].end_coordinate;
-		break;
-	case QUARTER_X_UP:
-		reached = path[-1].end_coordinate <= current_object->x_int;
-		break;
-	case QUARTER_Y_UP:
-	case QUARTER_FULL_TURN:
-		reached = path[-1].end_coordinate <= current_object->y_int;
-		break;
-	case QUARTER_X_DOWN:
-		reached = path[-1].end_coordinate >= current_object->x_int;
-		break;
-	default:
+	quarter = current_object->direction >> 8;
+	if (quarter > QUARTER_FULL_TURN)
 		return;
-	}
-	if (reached)
+	/* (a full turn is taken as QUARTER_Y_UP here) */
+	if (has_reached(current_object, quarter == QUARTER_FULL_TURN ? QUARTER_Y_UP : quarter, path[-1].end_coordinate))
 		icicle_dropper_load_record(path);
 	else
 		icicle_dropper_check_scroll_position(path);
@@ -1362,23 +1347,9 @@ void icicle_dropper_move_step(void)
 /* base_speed once the dropper is past screen_threshold; else it stops waiting and catches up. */
 void icicle_dropper_choose_speed(void)
 {
-	bool past_threshold = false;
-
-	switch (current_object->direction >> 8)
-	{
-	case QUARTER_Y_DOWN:
-	case QUARTER_X_DOWN:
-		past_threshold = current_object->screen_x <= current_object->chaser.screen_threshold;
-		break;
-	case QUARTER_X_UP:
-	case QUARTER_Y_UP:
-	case QUARTER_FULL_TURN:
-		past_threshold = current_object->chaser.screen_threshold <= current_object->screen_x;
-		break;
-	default:
+	if (current_object->direction >> 8 > QUARTER_FULL_TURN)
 		return;
-	}
-	if (past_threshold)
+	if (chaser_past_threshold())
 	{
 		icicle_dropper_move_at_speed(current_object->chaser.base_speed);
 		return;
@@ -1396,7 +1367,7 @@ void icicle_dropper_catch_up_speed(void)
 	uint32_t slope_factor = 0;
 
 	if ((current_object->floor_slope | current_object->floor_type) != 0u)
-		slope_factor = floor_slope_factors[current_object->floor_slope * 2u];
+		slope_factor = floor_slopes[current_object->floor_slope].factor;
 	compute_camera_slope_speed(slope_factor);
 	/* the product is cut to 16 bits before the shift */
 	move_speed = (uint16_t)((uint32_t)game->camera_slope_speed_int * current_object->chaser.catch_up_factor) >> 8;
@@ -1516,47 +1487,37 @@ static void icicle_place(struct object *icicle)
 /* Near the end of a leg of the path an icicle lines up short of it, to make a wall there. */
 static void icicle_line_up(struct object *icicle)
 {
-	bool lined_up = false;
-	int16_t end_coordinate = current_object->icicle_dropper.path[-1].end_coordinate;
+	const int16_t end_coordinate = current_object->icicle_dropper.path[-1].end_coordinate;
 
 	switch (current_object->direction >> 8)
 	{
 	case QUARTER_Y_DOWN:
-		if ((int16_t)(end_coordinate - current_object->y_int) >= -64)
-		{
-			icicle->y_int = end_coordinate + 32u;
-			lined_up = true;
-		}
+		if ((int16_t)(end_coordinate - current_object->y_int) < -64)
+			return;
+		icicle->y_int = end_coordinate + 32u;
 		break;
 	case QUARTER_X_UP:
-		if ((int16_t)(end_coordinate - current_object->x_int) <= 64)
-		{
-			icicle->x_int = end_coordinate - 32u;
-			lined_up = true;
-		}
+		if ((int16_t)(end_coordinate - current_object->x_int) > 64)
+			return;
+		icicle->x_int = end_coordinate - 32u;
 		break;
 	case QUARTER_Y_UP:
 	case QUARTER_FULL_TURN:
-		if ((int16_t)(end_coordinate - current_object->y_int) <= 64)
-		{
-			icicle->y_int = end_coordinate - 32u;
-			lined_up = true;
-		}
+		if ((int16_t)(end_coordinate - current_object->y_int) > 64)
+			return;
+		icicle->y_int = end_coordinate - 32u;
 		break;
 	case QUARTER_X_DOWN:
-		if ((int16_t)(end_coordinate - current_object->x_int) >= -64)
-		{
-			icicle->x_int = end_coordinate + 32u;
-			lined_up = true;
-		}
+		if ((int16_t)(end_coordinate - current_object->x_int) < -64)
+			return;
+		icicle->x_int = end_coordinate + 32u;
 		break;
+	default:
+		return;
 	}
-	if (lined_up)
-	{
-		icicle->flags |= ROW_LINED_UP;
-		current_object->flags |= ROW_LINED_UP;
-		icicle->icicle_update.line_coordinate = end_coordinate;
-	}
+	icicle->flags |= ROW_LINED_UP;
+	current_object->flags |= ROW_LINED_UP;
+	icicle->icicle_update.line_coordinate = end_coordinate;
 }
 
 /* The shadow that follows an icicle on the floor. */
@@ -1670,7 +1631,7 @@ static void icicle_stab(void)
 	cracks->sprite_offset_x = 0;
 	cracks->sprite_offset_y = 0;
 	cracks->parent = current_object;
-	cracks->animation = icicle_crack_animation_data;
+	cracks->animation = icicle_crack_animation;
 	cracks->animation_frame = 0xFFu;
 	cracks->animation_speed = 0;
 	cracks->animation_timer = 0;
@@ -1912,7 +1873,7 @@ void icicle_buried_part_draw(void)
 	point_y = current_object->y;
 	project_point(current_object->floor_z, &point_x, &point_y);
 	current_object = current_object->child;
-	current_object->sprite_flags = (current_object->sprite_flags & ~0xFFFu) | (point_y & 0xFFFu);
+	current_object->sprite_flags = (current_object->sprite_flags & 0xF000u) | (point_y & 0xFFFu);
 	queue_sprite_at_depth(game->buried_part_depth);
 }
 

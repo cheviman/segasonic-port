@@ -3,7 +3,7 @@
  *    Description: the first run: the player's ROM set into the game's assets pack (game/extract.h)
  *    Version:     0.1.0
  *    Created:     20-10-2026
- *    Modified:    20-10-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -18,7 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define PACK_VERSION   3u
+#define PACK_VERSION   4u
 
 static const uint8_t *region_of(uint32_t region)
 {

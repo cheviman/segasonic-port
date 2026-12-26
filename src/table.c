@@ -3,12 +3,13 @@
  *    Description: the variables the whole program shares, the functions the state names by number, and the game's first function
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
  */
 #include "game.h"
+#include "records.h"
 
 /* the game's state */
 static struct game state;
@@ -239,1815 +240,1769 @@ const handler_function timed_spawns_3_handlers[9] =
 	ending_credits_special_thanks_scroll,
 };
 
-const void *attract_sequence_data;
-const void *mixer_defaults_data;
-const void *mixer_default_ground_layer_data;
-const void *mixer_default_far_layer_data;
-const struct object_start_list *player_objects_data;
-const struct object_start_list *player_restart_objects_data;
-const uint8_t *bridge_sag_curve_data;
-const void *stage_events_data;
-const void *stage_link_points_data;
-const uint8_t *stage_select_mode_text_data;
-const uint8_t *stage_number_text_data;
-const uint8_t *continue_text_data;
-const struct string_record *game_over_string_data;
-const struct string_record *you_failed_string_data;
-const void *stage_order_data;
-const void *stage_select_cleared_values_data;
-const void *stage_start_sounds_data;
-const void *stage_layer_blending_data;
-const void *stage_name_banners_data;
-const void *cleared_banner_x_data;
-const void *cleared_banner_y_data;
-const struct frame_animation *cleared_banner_animation_data;
-const struct frame_animation *banner_letter_animation_data;
-const struct frame_animation *banner_sparkle_animation_data;
-const void *slow_floor_run_steps_data;
-const struct frame_animation *player_effect_animation_data;
-const struct frame_animation *floor_8_idle_animation_sonic_data;
-const struct frame_animation *floor_8_escape_animation_sonic_data;
-const struct frame_animation *floor_8_idle_animation_ray_data;
-const struct frame_animation *floor_8_escape_animation_ray_data;
-const struct frame_animation *floor_8_idle_animation_mighty_data;
-const struct frame_animation *floor_8_escape_animation_mighty_data;
-const struct frame_animation *flail_animation_sonic_data;
-const struct frame_animation *flail_animation_ray_data;
-const struct frame_animation *flail_animation_mighty_data;
-const struct frame_animation *object_climb_animation_sonic_data;
-const struct frame_animation *object_climb_animation_ray_2_data;
-const struct frame_animation *object_climb_animation_ray_data;
-const struct frame_animation *object_climb_animation_mighty_data;
-const void *hud_name_positions_3p_data;
-const void *hud_name_positions_2p_data;
-const uint8_t *hud_mighty_name_text_data;
-const struct hud_step_list *hud_gauge_ring_palettes_data;
-const struct hud_step_list *hud_gauge_hit_palettes_data;
-const struct hud_step_list *hud_gauge_low_health_palettes_data;
-const struct hud_step_list *hud_portrait_hurt_palettes_sonic_data;
-const struct hud_step_list *hud_portrait_hurt_palettes_ray_data;
-const struct hud_step_list *hud_portrait_hurt_palettes_mighty_data;
-const struct hud_step_list *hud_portrait_low_health_palettes_sonic_data;
-const struct hud_step_list *hud_portrait_low_health_palettes_ray_data;
-const struct hud_step_list *hud_portrait_low_health_palettes_mighty_data;
-const uint8_t *hud_no_continue_text_data;
-const void *sink_depth_limits_data;
-const struct frame_animation *climb_zone_effect_animation_data;
-const struct frame_animation *intro_marker_animation_data;
-const void *spike_panel_frame_sequence_data;
-const void *spike_panel_step_durations_data;
-const void *spike_panel_head_offsets_data;
-const void *spike_panel_head_sprites_data;
-const void *spike_panel_part_1_offsets_data;
-const void *spike_panel_part_1_sprite_flags_data;
-const void *spike_panel_part_1_sprites_data;
-const void *spike_panel_part_2_offsets_data;
-const void *spike_panel_part_2_sprites_data;
-const void *electric_pole_rise_frames_data;
-const void *electric_pole_sprites_data;
-const void *electric_pole_front_spark_sprites_data;
-const void *electric_pole_side_spark_sprites_data;
-const void *electric_pole_side_spark_offsets_x_data;
-const void *metal_wall_part_tables_data;
-const void *metal_wall_sprites_data;
-const void *metal_wall_dust_sprites_data;
-const void *metal_wall_damage_frames_data;
-const void *flame_machine_capsule_sprites_data;
-const void *flame_machine_hit_palettes_data;
-const void *flame_machine_rod_sprites_data;
-const void *flame_machine_back_wall_offsets_data;
-const void *flame_machine_back_wall_frames_data;
-const void *flame_machine_arm_sprites_data;
-const void *flame_machine_arm_part_sprites_data;
-const void *flame_machine_arm_frames_data;
-const void *flame_machine_arm_sway_offsets_data;
-const void *flame_machine_cannon_hit_palettes_data;
-const void *flame_machine_flame_offsets_data;
-const void *flame_machine_flame_frames_data;
-const void *flame_machine_flame_sprites_data;
-const void *flame_machine_flame_shadow_sprites_data;
-const void *flame_machine_flame_directions_data;
-const void *spiked_disc_sprites_data;
-const void *spiked_disc_hold_offsets_data;
-const void *treadmill_belt_sprites_data;
-const void *treadmill_lift_forces_data;
-const void *treadmill_roller_sprites_data;
-const void *treadmill_roller_part_sprites_data;
-const void *flame_jet_nozzle_sprites_data;
-const void *flame_jet_flame_sprites_data;
-const void *push_crate_break_sprites_data;
-const void *push_crate_push_angles_data;
-const void *ice_launcher_sprites_data;
-const void *ice_launcher_frame_durations_data;
-const void *ice_cube_speeds_data;
-const void *ice_launcher_frames_data;
-const void *ice_launcher_hitbox_sizes_data;
-const void *ice_launcher_hitbox_offsets_data;
-const void *wall_pad_frames_data;
-const void *wall_pad_sprites_data;
-const void *wall_pad_frame_durations_data;
-const void *whirlwind_sprites_data;
-const void *whirlwind_vanish_sprites_data;
-const void *centipede_head_frames_data;
-const void *sand_puff_frames_data;
-const void *centipede_tail_frames_data;
-const void *crawler_head_frames_data;
-const void *crawler_tail_frames_data;
-const void *crawler_walk_steps_data;
-const void *crawler_segment_frames_data;
-const void *crawler_collision_boxes_data;
-const void *crawler_segment_offsets_data;
-const void *crawler_tail_offsets_data;
-const void *crawler_head_offsets_data;
-const void *eggman_booth_frames_data;
-const void *eggman_booth_frame_durations_data;
-const void *eggman_booth_steps_data;
-const void *wall_piece_frames_data;
-const void *wall_piece_boxes_data;
-const void *shaking_block_frames_data;
-const void *shaking_block_boxes_data;
-const void *sand_rock_crumble_frames_data;
-const void *snow_mound_burst_frames_data;
-const void *rock_wall_break_frames_data;
-const void *rock_wall_sparkle_frames_data;
-const void *rock_wall_glint_steps_data;
-const void *rock_wall_glint_frames_data;
-const void *eggman_teleport_steps_data;
-const void *eggman_teleport_frames_data;
-const void *eggman_teleport_durations_data;
-const void *sand_arch_spray_frames_data;
-const void *fence_post_offsets_data;
-const void *fence_post_boxes_data;
-const void *fence_post_box_offsets_data;
-const void *fence_arc_flags_data;
-const void *fence_arc_offsets_data;
-const void *fence_arc_frames_data;
-const void *mine_bubble_frames_data;
-const void *mine_bubble_frames_middle_data;
-const void *mine_sink_steps_data;
-const void *mine_frames_data;
-const void *underwater_explosion_frames_data;
-const void *underwater_explosion_durations_data;
-const void *mine_flash_steps_data;
-const void *mine_flash_palettes_data;
-const void *mine_splash_frames_data;
-const void *mine_splash_spray_frames_data;
-const void *eggman_talk_steps_data;
-const void *eggman_press_durations_data;
-const void *eggman_talk_frames_data;
-const void *eggman_press_frames_data;
-const void *eggman_run_frames_data;
-const void *eggman_scene_texts_data;
-const void *eggman_scene_text_durations_data;
-const void *eggman_scene_sounds_data;
-const void *button_box_steps_data;
-const void *button_box_durations_data;
-const void *button_box_frames_data;
-const void *lid_trap_close_steps_data;
-const void *lid_trap_lid_frames_data;
-const void *turtle_swim_frames_data;
-const void *turtle_head_steps_data;
-const void *turtle_head_frames_data;
-const void *turtle_swim_speeds_data;
-const void *eel_head_frames_data;
-const void *eel_head_retract_frames_data;
-const void *eel_head_extend_frames_data;
-const void *eel_part_frames_data;
-const void *eel_part_steps_data;
-const void *eel_inner_part_frames_data;
-const void *breakable_panel_break_frames_data;
-const void *breakable_panel_glow_steps_data;
-const void *breakable_panel_glow_palettes_data;
-const void *white_puff_frames_data;
-const void *checker_pad_frames_data;
-const void *static_triangle_frames_data;
-const void *eel_den_collapse_frames_data;
-const void *stage_block_map_widths_data;
-const void *stage_block_maps_data;
-const void *stage_section_directions_x_data;
-const void *stage_section_directions_y_data;
-const void *stage_section_limits_x_data;
-const void *stage_section_limits_y_data;
-const void *stage_section_ends_data;
-const void *stage_scroll_ends_data;
-const void *stage_initial_tile_sets_data;
-const void *stage_camera_origins_x_data;
-const void *stage_camera_origins_y_data;
-const void *stage_view_offsets_x_data;
-const void *stage_view_offsets_y_data;
-const void *stage_scroll_modes_data;
-const void *stage_fast_scroll_ranges_data;
-const void *stage_section_speeds_data;
-const void *stage_section_follow_speeds_data;
-const void *stage_tile_sets_data;
-const uint8_t *scroll_skip_panel_text_data;
-const uint8_t *scroll_skip_blank_text_data;
-const void *scroll_skip_value_lists_data;
-const void *scroll_skip_last_points_data;
-const void *ground_layer_picture_palette_data;
-const void *stage_palette_sets_data;
-const void *stage_tile_bank_bits_data;
-const void *stage_layer_priorities_data;
-const void *stage_layer_disables_data;
-const void *stage_rowscroll_settings_data;
-const void *stage_far_layer_widths_data;
-const void *stage_far_layer_block_maps_data;
-const uint8_t *far_layer_quadrant_grid_data;
-const struct timed_spawn *timed_spawns_2_data;
-const struct ending_tower_frame *ending_tower_frames_data;
-const struct dust_cloud_frame *ending_dust_cloud_frames_data;
-const void *ending_road_frames_data;
-const struct ending_music_cue *ending_music_cues_data;
-const struct credit_part *credits_team_logo_parts_data;
-const struct credit_part *credits_director_parts_data;
-const struct credit_part *credits_program_parts_data;
-const struct credit_part *credits_design_parts_data;
-const struct credit_part *credits_sound_parts_data;
-const struct credit_part *credits_voice_actor_parts_data;
-const struct credit_part *credits_special_thanks_parts_data;
-const struct ending_timed_frame *ending_portrait_frames_data;
-const struct ending_timed_frame *ending_name_plate_frames_data;
-const struct ending_timed_palette *ending_portrait_palettes_data;
-const struct ending_timed_palette *ending_portrait_backdrop_palettes_data;
-const struct timed_spawn *timed_spawns_3_data;
-const struct ending_timed_frame *ending_eggman_turn_frames_data;
-const uint16_t *ending_sonic_run_frames_data;
-const uint16_t *ending_ray_run_frames_data;
-const uint16_t *ending_mighty_run_frames_data;
-const uint16_t *ending_sonic_body_frames_data;
-const uint16_t *ending_sonic_leg_frames_data;
-const uint16_t *ending_ray_body_frames_data;
-const uint16_t *ending_ray_leg_frames_data;
-const uint16_t *ending_mighty_body_frames_data;
-const uint16_t *ending_mighty_leg_frames_data;
-const struct debris_path_step *ending_debris_1_path_data;
-const struct debris_path_step *ending_debris_2_path_data;
-const struct debris_path_step *ending_debris_3_path_data;
-const uint16_t *ending_tower_blast_frames_data;
-const uint16_t *ending_horizon_blast_frames_data;
-const struct ending_explosion_frame *ending_big_explosion_frames_data;
-const struct ending_explosion_frame *ending_big_explosion_frames_2_data;
-const void *stage_template_spawns_data;
-const void *stage_object_templates_data;
-const struct frame_animation *ring_animation_data;
-const struct frame_animation *ring_glint_animation_data;
-const struct frame_animation *ring_sparkle_animation_data;
-const void *stage_spawns_by_handler_data;
-const void *spiked_roller_kinds_data;
-const void *spiked_roller_layouts_data;
-const void *spiked_roller_part_frames_data;
-const void *catapult_launch_delays_data;
-const struct object_pair_template *object_pair_templates_data;
-const void *stage_03_floor_block_kinds_data;
-const struct frame_animation *spiked_roller_animation_data;
-const void *spiked_roller_frames_data;
-const void *spiked_roller_animation_speeds_data;
-const void *spiked_roller_events_data;
-const void *roller_wall_fragment_count_data;
-const void *roller_wall_fragments_data;
-const void *spiked_roller_rumble_delays_data;
-const struct frame_animation *flame_animation_data;
-const struct frame_animation *fireball_animation_data;
-const void *fireball_emitter_lists_data;
-const void *fireball_types_data;
-const struct frame_animation *blank_fireball_animation_data;
-const struct frame_animation *boulder_animation_data;
-const void *door_fragments_data;
-const void *door_roller_layout_data;
-const void *object_steps_data;
-const void *floor_sign_sprites_data;
-const void *screen_sign_kinds_data;
-const struct sign_kind *object_kinds_data;
-const struct sprite_palette_cycle *sign_palette_lists_data;
-const struct frame_animation *cage_bar_animation_data;
-const struct frame_animation *bubble_animation_data;
-const void *bubble_heights_data;
-const void *pacer_end_positions_data;
-const struct frame_animation *opening_ground_animation_data;
-const struct frame_animation *opening_machine_landed_animation_data;
-const struct frame_animation *opening_machine_fly_away_animation_data;
-const struct frame_animation *opening_machine_leap_animation_data;
-const struct frame_animation *how_to_play_button_hand_animation_data;
-const struct sprite_part_list *how_to_play_button_hand_parts_data;
-const struct frame_animation *how_to_play_trackball_animation_data;
-const struct how_to_play_button_press *how_to_play_button_presses_data;
-const struct frame_animation *machine_animation_data;
-const struct frame_animation *machine_flame_animation_data;
-const struct machine_fire_script_step *machine_fire_script_data;
-const void *machine_fireball_count_data;
-const struct fire_vent_spawn *fire_vent_list_data;
-const struct frame_animation *fire_vent_blast_animation_data;
-const struct sprite_palette_cycle *fire_vent_glow_palettes_data;
-const void *fire_vent_blast_palettes_data;
-const void *scenery_sprite_kinds_data;
-const void *eggman_speech_scripts_data;
-const struct sprite_part_list *ram_target_part_list_2_data;
-const struct sprite_part_list *ram_target_part_list_3_data;
-const struct sprite_palette_cycle *scenery_sprite_palettes_data;
-const void *ram_target_damage_script_data;
-const struct frame_animation *ram_target_animation_data;
-const void *ram_target_debris_count_data;
-const void *ram_target_debris_data;
-const struct frame_animation *ram_target_debris_animations_data;
-const void *group_leader_hold_records_data;
-const struct frame_animation *collapsing_bridge_plank_animation_data;
-const struct burning_boulder_flame_offset *burning_boulder_flame_layout_data;
-const struct frame_animation *burning_boulder_flame_animations_data;
-const struct frame_animation *burning_boulder_roll_animation_data;
-const struct falling_ember_speed *falling_ember_speeds_data;
-const struct frame_animation *falling_ember_animation_data;
-const struct frame_animation *falling_ember_slope_burst_animation_data;
-const struct frame_animation *falling_ember_burst_animation_data;
-const struct burning_boulder_record *burning_boulder_records_data;
-const void *burning_boulder_roll_rates_data;
-const uint8_t *seesaw_parts_data;
-const struct frame_animation *seesaw_animation_data;
-const void *scene_carrier_records_data;
-const uint8_t *fire_wall_parts_data;
-const void *fire_trench_flame_heights_data;
-const struct frame_animation *fire_trench_flame_animation_data;
-const void *ember_emitter_end_positions_data;
-const struct bridge_fire_script_entry *bridge_fire_script_data;
-const struct frame_animation *lava_flow_animation_data;
-const uint8_t *lava_flow_parts_data;
-const struct chase_step_with_limit *lava_flow_script_data;
-const struct frame_animation *lava_steam_animation_data;
-const void *lava_steam_puff_count_data;
-const struct lava_steam_puff_offset *lava_steam_puff_offsets_data;
-const struct frame_animation *lava_flame_animation_data;
-const struct frame_animation *lava_flame_animation_2_data;
-const struct frame_animation *fire_wall_animation_data;
-const void *icicle_dropper_records_data;
-const void *icicle_dropper_scripts_data;
-const void *ice_floor_floors_data;
-const struct frame_animation *icicle_crack_animation_data;
-const struct frame_animation *sand_face_animation_data;
-const struct frame_animation *sand_face_fall_animation_data;
-const void *sand_stream_frames_data;
-const uint16_t *sand_face_parts_data;
-const uint16_t *sand_stream_parts_data;
-const struct frame_animation *sinkhole_animation_data;
-const struct frame_animation *rimmed_sinkhole_animation_data;
-const struct sinkhole_growth *sinkhole_growth_records_data;
-const struct sprite_palette_cycle *quicksand_palettes_data;
-const struct frame_animation *tornado_column_animation_data;
-const void *tornado_column_top_frames_data;
-const void *tornado_records_data;
-const struct tornado_path_step *tornado_kind_0_end_record_data;
-const struct tornado_hazard *tornado_hazard_lists_data;
-const uint16_t *quicksand_parts_data;
-const struct frame_animation *quicksand_animation_data;
-const uint16_t *tornado_whirlwind_lists_data;
-const void *sink_swirl_effects_data;
-const void *fire_front_paths_data;
-const void *biting_head_paths_data;
-const void *biting_head_frames_data;
-const void *biting_head_move_frames_data;
-const void *biting_head_bite_steps_data;
-const struct biting_head_bite_step *biting_head_bite_step_records_data;
-const uint8_t *biting_head_parts_data;
-const void *biting_head_bounce_data;
-const uint8_t *biting_head_clip_entry_data;
-const struct brick_look *brick_animations_data;
-const void *brick_wall_bricks_data;
-const struct brick_wall_brick *brick_wall_brick_records_data;
-const void *brick_wall_dust_data;
-const struct brick_dust_puff *brick_wall_dust_records_data;
-const struct frame_animation *brick_dust_animation_data;
-const struct frame_animation *saw_blade_animation_data;
-const struct frame_animation *saw_sparks_animation_data;
-const void *rising_saw_paths_data;
-const struct frame_animation *saw_shaft_animation_data;
-const struct frame_animation *grate_step_cut_animation_data;
-const void *grate_step_debris_data;
-const struct frame_animation *grate_step_debris_animations_data;
-const struct frame_animation *geyser_animation_data;
-const struct frame_animation *geyser_jet_animation_data;
-const void *title_copyright_text_data;
-const void *geyser_row_delays_data;
-const void *wall_editor_far_label_data;
-const void *wall_editor_near_label_data;
-const void *map_marker_blink_sprites_data;
-const void *title_sky_cycle_palettes_data;
-const void *stage_04_cycle_palettes_data;
-const void *stage_09_cycle_palettes_data;
-const void *stage_06_cycle_palettes_0_data;
-const void *stage_06_cycle_palettes_1_data;
-const void *stage_0a_cycle_palettes_1_data;
-const void *stage_0a_cycle_palettes_0_data;
-const void *stage_0c_cycle_palettes_data;
-const void *stage_0d_0e_cycle_palettes_data;
-const void *stage_0f_cycle_palettes_0_data;
-const void *stage_0f_cycle_palettes_1_data;
-const void *stage_10_cycle_palettes_0_data;
-const void *stage_10_cycle_palettes_1_data;
-const void *ending_eggman_cycle_palettes_data;
-const void *blank_tile_set_lists_data;
-const void *object_types_data;
-const void *bookkeeping_chute_3_erase_text_data;
-const void *bookkeeping_text_data;
-const void *chute_1_coin_text_data;
-const void *chute_1_coins_text_data;
-const void *chute_2_coin_text_data;
-const void *chute_2_coins_text_data;
-const void *coin_assignments_common_text_data;
-const void *coin_assignments_text_data;
-const void *coin_chute_2_label_erase_text_data;
-const void *coin_chute_labels_text_data;
-const void *coin_chute_type_common_text_data;
-const void *coin_chute_type_individual_text_data;
-const void *coin_credit_rows_erase_text_data;
-const void *coin_manual_page_common_text_data;
-const void *coin_manual_page_text_data;
-const void *coin_setting_erase_text_data;
-const void *coin_setting_number_erase_text_data;
-const void *coin_setting_number_manual_text_data;
-const void *coin_setting_text_1_data;
-const void *coin_setting_text_1_individual_data;
-const void *coin_setting_text_manual_data;
-const void *coin_setting_text_manual_individual_data;
-const void *credits_label_text_data;
-const void *fraction_digit_font_data;
-const void *free_play_text_data;
-const void *two_credits_one_play_text_data;
-const void *sprite_frame_records_data;
-const void *geyser_row_patterns_data;
-const void *geyser_fronts_data;
-const void *geyser_lists_data;
-const uint16_t *waterfall_parts_data;
-const struct frame_animation *waterfall_animation_data;
-const void *river_raft_spawners_data;
-const struct frame_animation *river_raft_fall_animation_data;
-const struct frame_animation *river_raft_foam_animation_data;
-const void *river_raft_fall_palettes_data;
-const void *stone_block_positions_data;
-const void *geyser_line_starts_data;
-const struct geyser_line_step *geyser_line_scripts_data;
-const struct frame_animation *geyser_burst_animation_data;
-const struct frame_animation *geyser_burst_spray_animation_data;
-const uint16_t *propeller_machine_parts_data;
-const struct frame_animation *propeller_machine_animation_data;
-const struct chase_step_with_limit *propeller_machine_path_data;
-const struct frame_animation *barred_gate_animation_data;
-const void *scene_anchor_positions_data;
-const struct sprite_part_list *railing_parts_data;
-const void *direction_to_player_offsets_data;
-const void *explosion_frames_data;
-const void *debris_frames_data;
-const void *text_frames_data;
-const void *ranking_letter_sprites_data;
-const void *ranking_entry_x_data;
-const void *ranking_entry_buttons_data;
-const uint8_t *ranking_rank_texts_data;
-const uint8_t *countdown_second_texts_data;
-const uint8_t *out_of_rank_text_data;
-const void *default_ranking_data;
-const struct ranking_row_number *ranking_row_numbers_data;
-const void *ranking_portrait_frames_data;
-const void *ranking_portrait_palettes_data;
-const void *ranking_name_sprites_data;
-const void *ranking_stage_sprites_data;
-const void *chooser_idle_steps_data;
-const void *chooser_portrait_frames_data;
-const void *chooser_portrait_palettes_data;
-const void *chooser_x_by_player_data;
-const void *chooser_button_bits_data;
-const void *character_taken_bits_data;
-const void *chooser_player_labels_data;
-const void *character_name_sprites_data;
-const void *join_chooser_portraits_data;
-const void *join_chooser_palettes_data;
-const void *chooser_voice_sounds_data;
-const void *player_select_title_palettes_data;
-const void *wall_spawns_data;
-const void *wall_kinds_data;
-const struct frame_animation *falling_grate_animation_data;
-const void *object_group_spawns_data;
-const void *stage_object_records_data;
-const uint8_t *lava_rock_parts_data;
-const struct frame_animation *lava_column_animation_data;
-const uint8_t *lava_column_parts_data;
-const struct sprite_palette_cycle *lava_rock_glow_palettes_data;
-const void *group_slot_triggers_data;
-const struct sprite_part_list *ice_platform_falling_piece_parts_data;
-const void *group_leader_data_data;
-const void *bridge_spawns_data;
-const void *bridge_plank_records_data;
-const void *rope_plank_animation_data;
-const void *rope_plank_animation_odd_data;
-const void *rope_plank_hitbox_size_data;
-const void *rope_plank_rope_0_dx_data;
-const void *rope_bridge_rope_1_dy_data;
-const void *rope_bridge_rope_2_dx_data;
-const void *rope_bridge_rope_2_dy_data;
-const void *wide_rope_bridge_rope_offsets_data;
-const void *stage_00_rock_count_data;
-const struct rock_debris_piece *stage_00_rock_pieces_data;
-const struct frame_animation *stage_00_platform_break_animation_data;
-const struct frame_animation *stage_00_geyser_animation_data;
-const void *stage_00_geyser_column_sprites_data;
-const struct frame_animation *rock_debris_animations_data;
-const struct geyser_rise_step *stage_00_geyser_speeds_data;
-const void *falling_rock_count_data;
-const struct falling_rock *falling_rocks_data;
-const struct message_box_kind *message_box_kinds_data;
-const struct messages_mode_entry *messages_mode_list_data;
-const struct stage_06_lightning_strike *stage_06_lightning_strikes_data;
-const struct event_1a_scroll_step *event_1a_scroll_script_data;
-const void *event_1a_first_scroll_mode_data;
-const void *event_1a_first_scroll_speed_data;
-const void *escape_countdown_digits_data;
-const struct wipe_window *map_wipe_in_windows_data;
-const struct wipe_window *map_wipe_out_windows_data;
-const struct wipe_window *map_wipe_next_windows_data;
-const struct map_icon_position *map_stage_positions_data;
-const struct map_marker_layout *map_marker_layouts_data;
-const void *map_number_badge_sprites_data;
-const void *stage_map_markers_data;
-const void *stage_map_trails_data;
-const void *map_eggman_gesture_frames_data;
-const void *stage_map_icons_data;
-const void *next_stage_map_icons_data;
-const void *stage_map_sounds_1_data;
-const void *stage_map_sounds_2_data;
-const void *stage_map_sounds_3_data;
-const uint8_t *title_sonic_loop_frames_data;
-const void *title_sonic_rise_heights_data;
-const void *title_ray_frames_data;
-const void *title_mighty_frames_data;
-const struct timed_spawn *timed_spawns_data;
-const uint16_t *title_smoke_puff_frames_data;
-const void *stage_ring_bonus_percents_data;
-const void *stage_ring_counts_data;
-const void *ring_tally_blink_palettes_data;
-const void *percent_digit_sprites_data;
-const void *ring_tally_character_sounds_data;
-const void *ring_tally_backdrop_palettes_data;
-const void *ring_tally_digits_data;
-const void *ring_tally_portraits_data;
-const void *angle_octants_data;
-const void *video_setting_defaults_data;
-const void *attract_sound_mask_data;
-const uint8_t *sprite_control_init_data;
-const void *sprite_list_header_data;
-const void *sprite_buffer_swaps_data;
-const void *line_direction_steps_data;
-const void *eeprom_defaults_data;
-const uint8_t *default_settings_data;
-const void *ram_test_patterns_data;
-const void *rom_checksums_data;
-const void *rom_checksum_ic8_data;
-const void *common_start_prompt_texts_data;
-const void *start_prompt_texts_data;
-const void *common_start_prompt_position_data;
-const void *start_prompt_positions_3p_data;
-const void *start_prompt_position_p2_data;
-const void *start_prompt_position_p3_data;
-const void *start_prompt_positions_2p_data;
-const void *common_credit_position_data;
-const void *credit_positions_3p_data;
-const void *credit_position_p2_data;
-const void *credit_position_p3_data;
-const void *credit_positions_2p_data;
-const void *stage_spawns_by_type_data;
-const void *sine_table_data;
-const void *cosine_table_data;
-const void *sine_of_300_data;
-const void *cosine_of_300_data;
-const void *angle_ratios_data;
-const uint8_t *text_font_data;
-const struct screen_point *ending_eggman_flight_path_data;
-const void *fraction_slash_top_rows_data;
-const void *fraction_slash_bottom_rows_data;
-const uint8_t *warning_screen_text_data;
-const uint8_t *default_palette_list_data;
-const uint8_t *tile_bank_1_palette_list_data;
-const uint8_t *tile_bank_0_palette_list_data;
-const void *stage_palettes_data;
-const void *stage_floor_blocks_data;
-const struct floor_block *no_floor_block_data;
-const void *floor_slopes_data;
-const void *floor_slope_factors_data;
-const void *floor_slope_direction_tables_data;
-const struct slope_speed_pair *slope_speed_direction_pairs_data;
-const void *floor_types_data;
-const void *stage_floor_block_bounds_data;
-const uint16_t *sonic_standing_animations_data;
-const uint16_t *mighty_standing_animations_data;
-const uint16_t *ray_standing_animations_data;
-const uint16_t *sonic_walking_animations_data;
-const uint16_t *mighty_walking_animations_data;
-const uint16_t *ray_walking_animations_data;
-const uint16_t *sonic_running_animations_data;
-const uint16_t *mighty_running_animations_data;
-const uint16_t *ray_running_animations_data;
-const uint16_t *sonic_running_fast_animations_data;
-const uint16_t *mighty_running_fast_animations_data;
-const uint16_t *ray_running_fast_animations_data;
-const uint16_t *sonic_alternate_run_animations_data;
-const uint16_t *mighty_alternate_run_animations_data;
-const uint16_t *ray_alternate_run_animations_data;
-const uint16_t *sonic_attack_jump_animations_data;
-const uint16_t *sonic_plain_jump_animations_data;
-const uint16_t *mighty_attack_jump_animations_data;
-const uint16_t *mighty_plain_jump_animations_data;
-const uint16_t *ray_attack_jump_animations_data;
-const uint16_t *ray_plain_jump_animations_data;
-const void *teetering_animations_data;
-const struct frame_animation *sonic_near_edge_fall_animation_data;
-const struct frame_animation *mighty_near_edge_fall_animation_data;
-const struct frame_animation *ray_near_edge_fall_animation_data;
-const uint16_t *sonic_far_edge_hang_animations_data;
-const uint16_t *sonic_near_edge_hang_animations_data;
-const uint16_t *mighty_far_edge_hang_animations_data;
-const uint16_t *mighty_near_edge_hang_animations_data;
-const uint16_t *ray_far_edge_hang_animations_data;
-const uint16_t *ray_near_edge_hang_animations_data;
-const struct frame_animation *sonic_climb_animation_data;
-const struct frame_animation *sonic_climb_over_animation_data;
-const struct frame_animation *sonic_climb_sideways_animation_data;
-const struct frame_animation *mighty_climb_animation_data;
-const struct frame_animation *mighty_climb_over_animation_data;
-const struct frame_animation *mighty_climb_sideways_animation_data;
-const struct frame_animation *ray_climb_animation_data;
-const struct frame_animation *ray_climb_over_animation_data;
-const struct frame_animation *ray_climb_sideways_animation_data;
-const uint16_t *sonic_skid_animations_data;
-const uint16_t *mighty_skid_animations_data;
-const uint16_t *ray_skid_animations_data;
-const uint16_t *sonic_hurt_animations_data;
-const uint16_t *mighty_hurt_animations_data;
-const uint16_t *ray_hurt_animations_data;
-const uint16_t *sonic_shocked_animations_data;
-const uint16_t *mighty_shocked_animations_data;
-const uint16_t *ray_shocked_animations_data;
-const uint16_t *attack_power_3_effect_animations_data;
-const uint16_t *attack_power_4_effect_animations_data;
-const void *sonic_bounce_records_data;
-const void *ray_bounce_records_data;
-const void *mighty_bounce_records_data;
-const struct frame_animation *sonic_drift_animation_data;
-const struct frame_animation *drift_minus_x_start_animation_data;
-const struct frame_animation *drift_minus_x_animation_data;
-const struct frame_animation *drift_plus_x_start_animation_data;
-const struct frame_animation *drift_plus_x_animation_data;
-const struct frame_animation *ray_drift_animation_data;
-const struct frame_animation *mighty_drift_animation_data;
-const struct frame_animation *sonic_geyser_hop_animation_data;
-const struct frame_animation *ray_geyser_hop_animation_data;
-const struct frame_animation *mighty_geyser_hop_animation_data;
-const struct frame_animation *sonic_shrink_away_animation_data;
-const struct frame_animation *ray_shrink_away_animation_data;
-const struct frame_animation *mighty_shrink_away_animation_data;
-const struct frame_animation *sonic_short_animation_data;
-const struct frame_animation *ray_short_animation_data;
-const struct frame_animation *mighty_short_animation_data;
-const struct frame_animation *sonic_opening_run_animation_data;
-const struct frame_animation *sonic_opening_voice_animation_data;
-const struct frame_animation *ray_opening_run_animation_data;
-const struct frame_animation *ray_opening_voice_animation_data;
-const struct frame_animation *mighty_opening_run_animation_data;
-const struct frame_animation *mighty_opening_voice_animation_data;
-const struct frame_animation *sonic_stuck_animation_data;
-const struct frame_animation *ray_stuck_animation_data;
-const struct frame_animation *mighty_stuck_animation_data;
-const void *sonic_stuck_struggle_animations_data;
-const struct frame_animation *sonic_stuck_escape_animation_data;
-const void *ray_stuck_struggle_animations_data;
-const struct frame_animation *ray_stuck_escape_animation_data;
-const void *mighty_stuck_struggle_animations_data;
-const struct frame_animation *mighty_stuck_escape_animation_data;
-const struct frame_animation *stuck_effect_animation_data;
-const void *ledge_recover_headings_data;
-const void *floor_type_player_states_data;
-const void *screen_edge_scroll_carry_flags_data;
-const struct frame_animation *skid_dust_animation_data;
-const void *player_palette_lists_data;
-const void *floor_block_side_codes_data;
-const void *heading_speed_factors_data;
-const void *screen_edge_push_directions_data;
-const void *max_health_by_setting_data;
-const void *hud_gauge_positions_3p_data;
-const void *hud_gauge_positions_2p_data;
-const void *hud_portrait_positions_3p_data;
-const void *hud_portrait_positions_2p_data;
-const void *hud_portrait_sprites_data;
-const void *hud_stage_rings_positions_data;
-const void *platform_run_facings_data;
-const void *shocked_palettes_data;
-const void *fall_sprite_priorities_data;
-const void *hop_speeds_by_speed_data;
-const void *shrink_away_positions_data;
-const void *hud_prompt_positions_3p_data;
-const void *hud_prompt_positions_2p_data;
-const uint8_t *hud_wait_text_data;
-const void *hud_text_positions_3p_data;
-const void *hud_text_positions_2p_data;
-const uint8_t *hud_message_blank_text_data;
-const void *opening_scene_player_positions_data;
-const uint8_t *attack_text_data;
-const struct frame_animation *sinking_shadow_animation_data;
-const void *player_state_stops_move_data;
-const void *stage_player_entries_data;
-const struct frame_animation *sonic_floor_8_ride_animation_data;
-const struct frame_animation *ray_floor_8_ride_animation_data;
-const struct frame_animation *mighty_floor_8_ride_animation_data;
-const struct frame_animation *sonic_floor_8_landing_animation_data;
-const struct frame_animation *ray_floor_8_landing_animation_data;
-const struct frame_animation *mighty_floor_8_landing_animation_data;
-const void *hud_continue_positions_3p_data;
-const void *hud_continue_positions_2p_data;
-const uint8_t *hud_continue_text_data;
-const void *hud_game_over_positions_3p_data;
-const void *hud_game_over_positions_2p_data;
-const uint8_t *hud_game_over_text_data;
-const uint8_t *hud_ring_count_blank_text_data;
-const void *hud_ring_count_positions_3p_data;
-const void *hud_ring_count_positions_2p_data;
-const void *stage_goals_data;
-const void *stage_goal_exit_paths_data;
-const struct frame_animation *sonic_stun_recover_animation_data;
-const struct frame_animation *ray_stun_recover_animation_data;
-const struct frame_animation *mighty_stun_recover_animation_data;
-const struct frame_animation *ray_stunned_animation_data;
-const void *tumble_effect_y_offsets_data;
-const void *tumble_effect_depth_offsets_data;
-const struct frame_animation *blown_away_effect_animation_data;
-const struct frame_animation *tumble_effect_animation_data;
-const uint16_t *sonic_tumble_animations_data;
-const uint16_t *ray_tumble_animations_data;
-const uint16_t *mighty_tumble_animations_data;
-const uint16_t *sonic_knocked_out_animations_data;
-const uint16_t *ray_knocked_out_animations_data;
-const uint16_t *mighty_knocked_out_animations_data;
-const struct frame_animation *sonic_seesaw_launch_animation_data;
-const struct frame_animation *ray_seesaw_launch_animation_data;
-const struct frame_animation *mighty_seesaw_launch_animation_data;
-const struct frame_animation *sonic_trapped_animation_data;
-const struct frame_animation *ray_trapped_animation_data;
-const struct frame_animation *mighty_trapped_animation_data;
-const void *sonic_trap_struggle_animations_data;
-const void *ray_trap_struggle_animations_data;
-const void *mighty_trap_struggle_animations_data;
-const struct frame_animation *sonic_pit_sinking_animation_data;
-const struct frame_animation *ray_pit_sinking_animation_data;
-const struct frame_animation *mighty_pit_sinking_animation_data;
-const struct frame_animation *pit_sinking_shadow_animation_data;
-const void *edge_voice_scroll_ranges_data;
-const void *stage_restart_points_data;
-const void *player_path_offsets_data;
-const void *sound_commands_data;
-const void *bookkeeping_defaults_data;
-const void *starting_health_by_vitality_data;
-const void *test_menu_cursor_positions_data;
-const void *game_assignments_cursor_positions_data;
-const void *coin_assignments_cursor_positions_data;
-const void *coin_manual_cursor_positions_data;
-const void *bookkeeping_cursor_positions_data;
-const void *backup_clear_cursor_positions_data;
-const uint8_t *test_menu_text_data;
-const uint8_t *individual_mode_text_data;
-const uint8_t *test_menu_output_test_text_data;
-const uint8_t *continue_mode_text_data;
-const void *test_cursor_arrow_data;
-const void *test_cursor_space_data;
-const uint8_t *sound_test_text_data;
-const struct crt_test_color_bar_row *crt_test_color_bars_data;
-const void *crt_test_border_lines_data;
-const uint8_t *crt_test_1_text_data;
-const uint8_t *crt_test_2_text_data;
-const uint8_t *game_assignments_text_data;
-const uint8_t *monitor_flip_normal_text_data;
-const uint8_t *monitor_flip_reverse_text_data;
-const void *cabinet_type_texts_data;
-const uint8_t *moving_seat_erase_text_data;
-const uint8_t *advertise_sound_off_text_data;
-const uint8_t *advertise_sound_on_text_data;
-const uint8_t *start_button_use_text_data;
-const uint8_t *start_button_no_use_text_data;
-const uint8_t *moving_seat_use_text_data;
-const uint8_t *moving_seat_no_use_text_data;
-const void *vitality_setting_numbers_data;
-const uint8_t *output_test_seat_text_data;
-const uint8_t *output_test_no_use_text_data;
-const uint8_t *output_test_text_data;
-const uint8_t *output_test_1p_on_text_data;
-const uint8_t *output_test_1p_off_text_data;
-const uint8_t *output_test_2p_on_text_data;
-const uint8_t *output_test_2p_off_text_data;
-const void *credits_to_start_texts_data;
-const void *coins_per_credit_texts_data;
-const void *bonus_adder_texts_data;
-const void *coin_setting_texts_data;
-const void *coin_setting_texts_individual_data;
-const void *individual_coin_setting_numbers_data;
-const void *coin_setting_values_data;
-const void *chute_1_credit_cell_positions_data;
-const void *chute_2_credit_cell_positions_data;
-const uint8_t *input_test_start_erase_text_data;
-const uint8_t *input_test_text_3p_data;
-const uint8_t *input_test_text_data;
-const uint8_t *input_test_chute_3_text_data;
-const uint8_t *input_test_chute_2_text_data;
-const void *input_test_bits_3p_data;
-const void *input_test_bits_2p_data;
-const void *input_test_bits_no_start_3p_data;
-const void *input_test_bits_no_start_2p_data;
-const void *input_test_on_texts_3p_data;
-const void *input_test_on_texts_2p_data;
-const void *input_test_on_texts_no_start_3p_data;
-const void *input_test_on_texts_no_start_2p_data;
-const void *input_test_off_texts_3p_data;
-const void *input_test_off_texts_2p_data;
-const void *input_test_off_texts_no_start_3p_data;
-const void *input_test_off_texts_no_start_2p_data;
-const uint8_t *input_test_coin_1_on_text_data;
-const uint8_t *input_test_coin_1_off_text_data;
-const uint8_t *input_test_coin_2_on_text_data;
-const uint8_t *input_test_coin_2_off_text_data;
-const uint8_t *input_test_coin_3_on_text_data;
-const uint8_t *input_test_coin_3_off_text_data;
-const uint8_t *input_test_trackball_1_good_text_data;
-const uint8_t *input_test_trackball_2_good_text_data;
-const uint8_t *input_test_trackball_3_good_text_data;
-const void *input_test_cursor_top_limits_data;
-const void *input_test_cursor_bottom_limits_data;
-const uint8_t *backup_clear_text_data;
-const uint8_t *backup_clear_done_text_data;
-const uint8_t *backup_clear_completed_text_data;
-const uint8_t *memory_test_text_data;
-const uint8_t *memory_test_done_text_data;
-const uint8_t *memory_test_error_text_data;
-const uint8_t *memory_test_dashes_text_data;
-const uint8_t *memory_test_result_texts_data;
-const void *memory_test_good_offsets_data;
-const void *memory_test_bad_offsets_data;
-const uint8_t *eeprom_caution_text_data;
-const void *small_large_texts_data;
-const struct demo_header *attract_demo_1_inputs_data;
-const struct demo_header *attract_demo_2_inputs_data;
-const uint8_t *stage_0c_far_layer_script_data;
-const uint8_t *stage_0d_far_layer_script_data;
-const uint8_t *stage_0e_far_layer_script_data;
-const uint8_t *stage_0f_far_layer_script_data;
-const uint8_t *clear_tile_page_00_script_data;
-const uint8_t *clear_tile_page_03_script_data;
-const uint8_t *clear_tile_page_0a_script_data;
-const uint8_t *clear_tile_page_0b_script_data;
-const uint8_t *clear_tile_page_0c_script_data;
-const uint8_t *clear_tile_page_0d_script_data;
-const uint8_t *clear_tile_page_0f_script_data;
-const uint8_t *clear_tile_page_10_script_data;
-const uint8_t *clear_tile_page_11_script_data;
-const uint8_t *clear_tile_page_12_script_data;
-const uint8_t *clear_tile_page_05_script_data;
-const uint8_t *clear_tile_page_06_script_data;
-const uint8_t *clear_tile_page_07_script_data;
-const uint8_t *clear_tile_page_08_script_data;
-const uint8_t *stage_00_tower_top_page_1_script_data;
-const uint8_t *stage_00_tower_top_page_3_script_data;
-const uint8_t *stage_00_tower_top_page_0_script_data;
-const uint8_t *stage_00_tower_top_page_2_script_data;
-const uint8_t *stage_00_exit_tower_wall_script_data;
-const uint8_t *stage_00_exit_beam_script_data;
-const uint8_t *stage_00_exit_beam_end_script_data;
-const uint8_t *stage_00_exit_zoom_page_0_script_data;
-const uint8_t *stage_00_exit_zoom_page_1_script_data;
-const uint8_t *stage_00_exit_zoom_page_2_script_data;
-const uint8_t *cloudy_horizon_script_data;
-const uint8_t *stage_06_island_tower_script_data;
-const uint8_t *stage_06_upper_jaw_script_data;
-const uint8_t *stage_06_lower_jaw_script_data;
-const uint8_t *stage_06_forest_script_data;
-const uint8_t *stage_00_coast_script_data;
-const uint8_t *stage_00_horizon_script_data;
-const uint8_t *blue_sky_script_data;
-const uint8_t *aerial_city_script_data;
-const uint8_t *default_far_layer_script_data;
-const uint8_t *stage_04_far_layer_script_data;
-const uint8_t *stage_04_far_layer_fill_script_data;
-const uint8_t *map_monitor_script_data;
-const uint8_t *map_eggman_head_script_data;
-const uint8_t *stage_0a_far_layer_script_data;
-const uint8_t *stage_10_far_layer_script_data;
-const uint8_t *ending_eggman_machine_script_data;
-const uint8_t *ending_stripes_script_data;
-const uint8_t *sonic_head_pattern_script_data;
-const uint8_t *ending_logo_script_data;
-const uint8_t *ending_bars_script_data;
-const uint8_t *winners_dont_use_drugs_script_data;
-const uint8_t *recycle_it_script_data;
-const uint8_t *stage_08_far_layer_script_data;
-const uint8_t *title_sky_script_data;
-const uint8_t *title_waving_background_script_data;
+const uint8_t *attract_sequence;
+const struct video_mixing_table *mixer_defaults;
+const struct object_start_list *player_objects;
+const struct object_start_list *player_restart_objects;
+const uint8_t *bridge_sag_curve;
+const struct stage_event *const *stage_events;
+const struct stage_link_point *const *stage_link_points;
+const uint8_t *stage_select_mode_text;
+const uint8_t *stage_number_text;
+const uint8_t *continue_text;
+const struct string_record *game_over_string;
+const struct string_record *you_failed_string;
+const uint16_t *stage_order;
+const uint16_t *stage_select_cleared_values;
+const uint8_t *stage_start_sounds;
+const struct layer_blend_list *const *stage_layer_blending;
+const struct stage_name_banner *const *stage_name_banners;
+const uint16_t *cleared_banner_x;
+const uint16_t *cleared_banner_y;
+const struct frame_animation *cleared_banner_animation;
+const struct frame_animation *banner_letter_animation;
+const struct frame_animation *banner_sparkle_animation;
+const uint8_t *slow_floor_run_steps;
+const struct frame_animation *player_effect_animation;
+const struct frame_animation *floor_8_idle_animation_sonic;
+const struct frame_animation *floor_8_escape_animation_sonic;
+const struct frame_animation *floor_8_idle_animation_ray;
+const struct frame_animation *floor_8_escape_animation_ray;
+const struct frame_animation *floor_8_idle_animation_mighty;
+const struct frame_animation *floor_8_escape_animation_mighty;
+const struct frame_animation *flail_animation_sonic;
+const struct frame_animation *flail_animation_ray;
+const struct frame_animation *flail_animation_mighty;
+const struct frame_animation *object_climb_animation_sonic;
+const struct frame_animation *object_climb_animation_ray_2;
+const struct frame_animation *object_climb_animation_ray;
+const struct frame_animation *object_climb_animation_mighty;
+const uint16_t *hud_name_positions_3p;
+const uint16_t *hud_name_positions_2p;
+const uint8_t *hud_mighty_name_text;
+const struct hud_step_list *hud_gauge_ring_palettes;
+const struct hud_step_list *hud_gauge_hit_palettes;
+const struct hud_step_list *hud_gauge_low_health_palettes;
+const struct hud_step_list *hud_portrait_hurt_palettes_sonic;
+const struct hud_step_list *hud_portrait_hurt_palettes_ray;
+const struct hud_step_list *hud_portrait_hurt_palettes_mighty;
+const struct hud_step_list *hud_portrait_low_health_palettes_sonic;
+const struct hud_step_list *hud_portrait_low_health_palettes_ray;
+const struct hud_step_list *hud_portrait_low_health_palettes_mighty;
+const uint8_t *hud_no_continue_text;
+const int16_t *sink_depth_limits;
+const struct frame_animation *climb_zone_effect_animation;
+const struct frame_animation *intro_marker_animation;
+const uint8_t *spike_panel_frame_sequence;
+const uint16_t *spike_panel_step_durations;
+const struct spike_panel_screen_offset *spike_panel_head_offsets;
+const uint16_t *spike_panel_head_sprites;
+const struct spike_panel_part_offset *spike_panel_part_1_offsets;
+const uint16_t *spike_panel_part_1_sprite_flags;
+const uint16_t *spike_panel_part_1_sprites;
+const struct spike_panel_screen_offset *spike_panel_part_2_offsets;
+const uint16_t *spike_panel_part_2_sprites;
+const uint8_t *electric_pole_rise_frames;
+const uint16_t *electric_pole_sprites;
+const uint16_t *electric_pole_front_spark_sprites;
+const uint16_t *electric_pole_side_spark_sprites;
+const int16_t *electric_pole_side_spark_offsets_x;
+const struct metal_wall_parts *metal_wall_parts;
+const uint16_t *metal_wall_sprites;
+const uint16_t *metal_wall_dust_sprites;
+const uint8_t *metal_wall_damage_frames;
+const uint16_t *flame_machine_capsule_sprites;
+const uint16_t *flame_machine_hit_palettes;
+const uint16_t *flame_machine_rod_sprites;
+const struct flame_machine_offset *flame_machine_back_wall_offsets;
+const uint8_t *flame_machine_back_wall_frames;
+const uint16_t *flame_machine_arm_sprites;
+const uint16_t *flame_machine_arm_part_sprites;
+const uint8_t *flame_machine_arm_frames;
+const struct flame_machine_arm_sway *flame_machine_arm_sway_offsets;
+const uint16_t *flame_machine_cannon_hit_palettes;
+const struct flame_machine_offset *flame_machine_flame_offsets;
+const uint8_t *flame_machine_flame_frames;
+const uint16_t *flame_machine_flame_sprites;
+const uint16_t *flame_machine_flame_shadow_sprites;
+const uint16_t *flame_machine_flame_directions;
+const uint16_t *spiked_disc_sprites;
+const struct spiked_disc_hold_offset *spiked_disc_hold_offsets;
+const uint16_t *treadmill_belt_sprites;
+const uint32_t *treadmill_lift_forces;
+const uint16_t *treadmill_roller_sprites;
+const uint16_t *treadmill_roller_part_sprites;
+const uint16_t *flame_jet_nozzle_sprites;
+const uint16_t *flame_jet_flame_sprites;
+const uint16_t *push_crate_break_sprites;
+const uint32_t *push_crate_push_angles;
+const uint16_t *ice_launcher_sprites;
+const uint16_t *ice_launcher_frame_durations;
+const uint16_t *ice_cube_speeds;
+const uint8_t *ice_launcher_frames;
+const struct hitbox_size_pair *ice_launcher_hitbox_sizes;
+const struct hitbox_offset_pair *ice_launcher_hitbox_offsets;
+const uint8_t *wall_pad_frames;
+const uint16_t *wall_pad_sprites;
+const uint16_t *wall_pad_frame_durations;
+const uint16_t *whirlwind_sprites;
+const uint16_t *whirlwind_vanish_sprites;
+const uint16_t *centipede_head_frames;
+const uint16_t *sand_puff_frames;
+const uint16_t *centipede_tail_frames;
+const uint16_t *crawler_head_frames;
+const uint16_t *crawler_tail_frames;
+const struct crawler_walk_row *crawler_walk_steps;
+const uint16_t *crawler_segment_frames;
+const struct hitbox_size_and_offset *crawler_collision_boxes;
+const struct crawler_piece_offset *crawler_segment_offsets;
+const struct crawler_piece_offset *crawler_tail_offsets;
+const struct crawler_piece_offset *crawler_head_offsets;
+const uint16_t *eggman_booth_frames;
+const uint8_t *eggman_booth_frame_durations;
+const uint8_t *eggman_booth_steps;
+const uint16_t *wall_piece_frames;
+const struct hitbox_size_and_offset *wall_piece_boxes;
+const uint16_t (*shaking_block_frames)[3];
+const struct hitbox_size_and_offset *shaking_block_boxes;
+const uint16_t *sand_rock_crumble_frames;
+const uint16_t *snow_mound_burst_frames;
+const uint16_t *rock_wall_break_frames;
+const uint16_t *rock_wall_sparkle_frames;
+const uint8_t *rock_wall_glint_steps;
+const uint16_t *rock_wall_glint_frames;
+const uint8_t *eggman_teleport_steps;
+const uint16_t *eggman_teleport_frames;
+const uint16_t *eggman_teleport_durations;
+const uint16_t *sand_arch_spray_frames;
+const struct fence_offset *fence_post_offsets;
+const struct fence_post_box *fence_post_boxes;
+const struct fence_post_box_offset *fence_post_box_offsets;
+const uint16_t *fence_arc_flags;
+const struct fence_offset *fence_arc_offsets;
+const uint16_t *fence_arc_frames;
+const uint16_t *mine_bubble_frames;
+const uint16_t *mine_bubble_frames_middle;
+const uint8_t *mine_sink_steps;
+const uint16_t *mine_frames;
+const uint16_t *underwater_explosion_frames;
+const uint8_t *underwater_explosion_durations;
+const uint8_t *mine_flash_steps;
+const uint16_t *mine_flash_palettes;
+const uint16_t *mine_splash_frames;
+const uint16_t *mine_splash_spray_frames;
+const uint8_t *eggman_talk_steps;
+const uint16_t *eggman_press_durations;
+const uint16_t *eggman_talk_frames;
+const uint16_t *eggman_press_frames;
+const uint16_t *eggman_run_frames;
+const uint8_t *eggman_scene_texts;
+const uint16_t *eggman_scene_text_durations;
+const uint16_t *eggman_scene_sounds;
+const uint8_t *button_box_steps;
+const uint16_t *button_box_durations;
+const uint16_t *button_box_frames;
+const uint8_t *lid_trap_close_steps;
+const uint16_t *lid_trap_lid_frames;
+const uint16_t *turtle_swim_frames;
+const uint8_t *turtle_head_steps;
+const uint16_t *turtle_head_frames;
+const uint16_t *turtle_swim_speeds;
+const uint16_t *eel_head_frames;
+const uint16_t *eel_head_retract_frames;
+const uint16_t *eel_head_extend_frames;
+const uint16_t *eel_part_frames;
+const uint8_t *eel_part_steps;
+const uint16_t *eel_inner_part_frames;
+const uint16_t *breakable_panel_break_frames;
+const uint8_t *breakable_panel_glow_steps;
+const uint16_t *breakable_panel_glow_palettes;
+const uint16_t *white_puff_frames;
+const uint16_t *checker_pad_frames;
+const uint16_t *static_triangle_frames;
+const uint16_t *eel_den_collapse_frames;
+const uint8_t *stage_block_map_widths;
+const uint8_t *const *stage_block_maps;
+const int16_t *const *stage_section_directions_x;
+const int16_t *const *stage_section_directions_y;
+const int16_t *const *stage_section_limits_x;
+const int16_t *const *stage_section_limits_y;
+const uint16_t *const *stage_section_ends;
+const uint16_t *stage_scroll_ends;
+const uint32_t *const *stage_initial_tile_sets;
+const int16_t *stage_camera_origins_x;
+const int16_t *stage_camera_origins_y;
+const uint16_t *stage_view_offsets_x;
+const uint16_t *stage_view_offsets_y;
+const struct scroll_mode_step *const *stage_scroll_modes;
+const uint16_t *const *stage_fast_scroll_ranges;
+const uint8_t *const *stage_section_speeds;
+const uint8_t *const *stage_section_follow_speeds;
+const struct stage_tile_set *const *stage_tile_sets;
+const uint8_t *scroll_skip_panel_text;
+const uint8_t *scroll_skip_blank_text;
+const struct scroll_skip_values *const *scroll_skip_value_lists;
+const uint16_t *scroll_skip_last_points;
+const struct palette_row *ground_layer_picture_palette;
+const struct palette_load_list *const *stage_palette_sets;
+const uint8_t *stage_tile_bank_bits;
+const uint8_t (*stage_layer_priorities)[4];
+const uint8_t *stage_layer_disables;
+const uint16_t *stage_rowscroll_settings;
+const uint8_t *stage_far_layer_widths;
+const uint8_t *const *stage_far_layer_block_maps;
+const uint8_t (*far_layer_quadrant_grid)[3];
+const struct timed_spawn *timed_spawns_2;
+const struct ending_tower_frame *ending_tower_frames;
+const struct dust_cloud_frame *ending_dust_cloud_frames;
+const uint16_t *ending_road_frames;
+const struct ending_music_cue *ending_music_cues;
+const struct credit_part *credits_team_logo_parts;
+const struct credit_part *credits_director_parts;
+const struct credit_part *credits_program_parts;
+const struct credit_part *credits_design_parts;
+const struct credit_part *credits_sound_parts;
+const struct credit_part *credits_voice_actor_parts;
+const struct credit_part *credits_special_thanks_parts;
+const struct ending_timed_frame *ending_portrait_frames;
+const struct ending_timed_frame *ending_name_plate_frames;
+const struct ending_timed_palette *ending_portrait_palettes;
+const struct ending_timed_palette *ending_portrait_backdrop_palettes;
+const struct timed_spawn *timed_spawns_3;
+const struct ending_timed_frame *ending_eggman_turn_frames;
+const uint16_t *ending_sonic_run_frames;
+const uint16_t *ending_ray_run_frames;
+const uint16_t *ending_mighty_run_frames;
+const uint16_t *ending_sonic_body_frames;
+const uint16_t *ending_sonic_leg_frames;
+const uint16_t *ending_ray_body_frames;
+const uint16_t *ending_ray_leg_frames;
+const uint16_t *ending_mighty_body_frames;
+const uint16_t *ending_mighty_leg_frames;
+const struct debris_path_step *ending_debris_1_path;
+const struct debris_path_step *ending_debris_2_path;
+const struct debris_path_step *ending_debris_3_path;
+const uint16_t *ending_tower_blast_frames;
+const uint16_t *ending_horizon_blast_frames;
+const struct ending_explosion_frame *ending_big_explosion_frames;
+const struct ending_explosion_frame *ending_big_explosion_frames_2;
+const struct ring_row *const *stage_template_spawns;
+const struct stage_object_template *stage_object_templates;
+const struct frame_animation *ring_animation;
+const struct frame_animation *ring_glint_animation;
+const struct frame_animation *ring_sparkle_animation;
+const struct handler_spawn_record *const *stage_spawns_by_handler;
+const struct spiked_roller_kind *const *spiked_roller_kinds;
+const uint8_t *spiked_roller_part_frames;
+const uint16_t *catapult_launch_delays;
+const struct object_pair_template *object_pair_templates;
+const struct stage_03_floor_block_kind *stage_03_floor_block_kinds;
+const struct frame_animation *spiked_roller_animation;
+const uint16_t *spiked_roller_frames;
+const uint8_t *spiked_roller_animation_speeds;
+const struct spiked_roller_event *const *spiked_roller_events;
+const uint16_t *roller_wall_fragment_count;
+const struct rock_debris_piece *roller_wall_fragments;
+const uint8_t *spiked_roller_rumble_delays;
+const struct frame_animation *flame_animation;
+const struct frame_animation *fireball_animation;
+const struct fireball_emitter_list *const *fireball_emitter_lists;
+const struct frame_animation *boulder_animation;
+const struct door_fragment *door_fragments;
+const struct door_roller_spawn *door_roller_layout;
+const struct back_zone_record *object_steps;
+const uint16_t *floor_sign_sprites;
+const struct screen_sign_kind *screen_sign_kinds;
+const struct sign_kind *object_kinds;
+const struct frame_animation *cage_bar_animation;
+const struct frame_animation *bubble_animation;
+const uint16_t *bubble_heights;
+const uint16_t *pacer_end_positions;
+const struct frame_animation *opening_ground_animation;
+const struct part_list_animation *opening_machine_landed_animation;
+const struct part_list_animation *opening_machine_fly_away_animation;
+const struct part_list_animation *opening_machine_leap_animation;
+const struct part_list_animation *how_to_play_button_hand_animation;
+const struct sprite_part_list *how_to_play_button_hand_parts;
+const struct frame_animation *how_to_play_trackball_animation;
+const struct how_to_play_button_press *how_to_play_button_presses;
+const struct frame_animation *machine_animation;
+const struct frame_animation *machine_flame_animation;
+const struct machine_fire_script_step *machine_fire_script;
+const struct machine_fireball_list *machine_fireballs;
+const struct fire_vent_spawn *fire_vent_list;
+const struct frame_animation *fire_vent_blast_animation;
+const struct sprite_palette_cycle *fire_vent_glow_palettes;
+const uint16_t *fire_vent_blast_palettes;
+const struct scenery_kind_record *const *scenery_sprite_kinds;
+const struct eggman_speech_step *const *eggman_speech_scripts;
+const struct sprite_part_list *ram_target_part_list_2;
+const struct sprite_part_list *ram_target_part_list_3;
+const struct sprite_palette_cycle *scenery_sprite_palettes;
+const struct ram_target_damage_step *ram_target_damage_script;
+const struct frame_animation *ram_target_animation;
+const uint16_t *ram_target_debris_count;
+const struct rock_debris_piece *ram_target_debris;
+const struct group_leader_hold_record *const *group_leader_hold_records;
+const struct frame_animation *collapsing_bridge_plank_animation;
+const struct burning_boulder_flame_offset *burning_boulder_flame_layout;
+const struct frame_animation *burning_boulder_roll_animation;
+const struct falling_ember_speed *falling_ember_speeds;
+const struct frame_animation *falling_ember_animation;
+const struct frame_animation *falling_ember_slope_burst_animation;
+const struct frame_animation *falling_ember_burst_animation;
+const struct burning_boulder_record *burning_boulder_records;
+const uint8_t *burning_boulder_roll_rates;
+const struct sprite_part_list *seesaw_parts;
+const struct frame_animation *seesaw_animation;
+const struct scene_carrier_record *const *scene_carrier_records;
+const struct sprite_part_list *fire_wall_parts;
+const uint16_t *fire_trench_flame_heights;
+const struct frame_animation *fire_trench_flame_animation;
+const uint16_t *ember_emitter_end_positions;
+const struct bridge_fire_script_entry *bridge_fire_script;
+const struct frame_animation *lava_flow_animation;
+const struct sprite_part_list *lava_flow_parts;
+const struct chase_step_with_limit *lava_flow_script;
+const struct frame_animation *lava_steam_animation;
+const uint16_t *lava_steam_puff_count;
+const struct lava_steam_puff_offset *lava_steam_puff_offsets;
+const struct frame_animation *lava_flame_animation;
+const struct frame_animation *lava_flame_animation_2;
+const struct frame_animation *fire_wall_animation;
+const struct icicle_dropper_record *const *icicle_dropper_records;
+const struct ice_floor *ice_floors;
+const struct frame_animation *icicle_crack_animation;
+const struct frame_animation *sand_face_animation;
+const struct frame_animation *sand_face_fall_animation;
+const uint16_t *sand_stream_frames;
+const struct sprite_part_list *sand_face_parts;
+const struct sprite_part_list *sand_stream_parts;
+const struct frame_animation *sinkhole_animation;
+const struct frame_animation *rimmed_sinkhole_animation;
+const struct sinkhole_growth *sinkhole_growth_records;
+const struct sprite_palette_cycle *quicksand_palettes;
+const struct frame_animation *tornado_column_animation;
+const uint16_t *tornado_column_top_frames;
+const struct tornado_start_record *const *tornado_records;
+const struct tornado_path_step *tornado_kind_0_end_record;
+const struct sprite_part_list *quicksand_parts;
+const struct frame_animation *quicksand_animation;
+const struct sink_swirl_effect *sink_swirl_effects;
+const struct fire_front_path_start *const *fire_front_paths;
+const struct biting_head_path_start *const *biting_head_paths;
+const uint16_t *biting_head_frames;
+const uint16_t *biting_head_move_frames;
+const uint16_t *biting_head_bite_steps;
+const struct biting_head_bite_step *biting_head_bite_step_records;
+const struct sprite_part_list *biting_head_parts;
+const int8_t *biting_head_bounce;
+const uint8_t *biting_head_clip_entry;
+const uint16_t *brick_wall_bricks;
+const struct brick_wall_brick *brick_wall_brick_records;
+const uint16_t *brick_wall_dust;
+const struct brick_dust_puff *brick_wall_dust_records;
+const struct frame_animation *brick_dust_animation;
+const struct frame_animation *saw_blade_animation;
+const struct frame_animation *saw_sparks_animation;
+const struct rising_saw_path_start *const *rising_saw_paths;
+const struct frame_animation *saw_shaft_animation;
+const struct frame_animation *grate_step_cut_animation;
+const struct grate_step_debris_list *grate_step_debris;
+const struct frame_animation *geyser_animation;
+const struct frame_animation *geyser_jet_animation;
+const uint8_t *title_copyright_text;
+const uint16_t *geyser_row_delays;
+const uint8_t *wall_editor_far_label;
+const uint8_t *wall_editor_near_label;
+const struct map_marker_blink *map_marker_blink_sprites;
+const struct palette_row *title_sky_cycle_palettes;
+const struct palette_row *stage_04_cycle_palettes;
+const struct palette_row *stage_09_cycle_palettes;
+const struct palette_row *stage_06_cycle_palettes_0;
+const struct palette_row *stage_06_cycle_palettes_1;
+const struct palette_row *stage_0a_cycle_palettes_1;
+const struct palette_row *stage_0a_cycle_palettes_0;
+const struct palette_row *stage_0c_cycle_palettes;
+const struct palette_row *stage_0d_0e_cycle_palettes;
+const struct palette_row *stage_0f_cycle_palettes_0;
+const struct palette_row *stage_0f_cycle_palettes_1;
+const struct palette_row *stage_10_cycle_palettes_0;
+const struct palette_row *stage_10_cycle_palettes_1;
+const struct palette_row *ending_eggman_cycle_palettes;
+const struct object_type_record *object_types;
+const uint8_t *bookkeeping_chute_3_erase_text;
+const uint8_t *bookkeeping_text;
+const uint8_t *chute_1_coin_text;
+const uint8_t *chute_1_coins_text;
+const uint8_t *chute_2_coin_text;
+const uint8_t *chute_2_coins_text;
+const uint8_t *coin_assignments_common_text;
+const uint8_t *coin_assignments_text;
+const uint8_t *coin_chute_2_label_erase_text;
+const uint8_t *coin_chute_labels_text;
+const uint8_t *coin_chute_type_common_text;
+const uint8_t *coin_chute_type_individual_text;
+const uint8_t *coin_credit_rows_erase_text;
+const uint8_t *coin_manual_page_common_text;
+const uint8_t *coin_manual_page_text;
+const uint8_t *coin_setting_erase_text;
+const uint8_t *coin_setting_number_erase_text;
+const uint8_t *coin_setting_number_manual_text;
+const uint8_t *coin_setting_text_1;
+const uint8_t *coin_setting_text_1_individual;
+const uint8_t *coin_setting_text_manual;
+const uint8_t *coin_setting_text_manual_individual;
+const uint8_t *credits_label_text;
+const uint8_t *fraction_digit_font;
+const uint8_t *free_play_text;
+const uint8_t *two_credits_one_play_text;
+const struct sprite_frame_record *sprite_frame_records;
+const uint8_t *const *geyser_row_patterns;
+const struct geyser_front_record *const *geyser_fronts;
+const struct sprite_part_list *waterfall_parts;
+const struct frame_animation *waterfall_animation;
+const struct river_raft_spawner_record *const *river_raft_spawners;
+const struct frame_animation *river_raft_fall_animation;
+const struct frame_animation *river_raft_foam_animation;
+const uint16_t *river_raft_fall_palettes;
+const struct stone_block_position *stone_block_positions;
+const struct geyser_line_start *geyser_line_starts;
+const struct frame_animation *geyser_burst_animation;
+const struct frame_animation *geyser_burst_spray_animation;
+const struct sprite_part_list *propeller_machine_parts;
+const struct propeller_machine_animation *propeller_machine_animation;
+const struct chase_step_with_limit *propeller_machine_path;
+const struct frame_animation *barred_gate_animation;
+const struct object_start_place *scene_anchor_positions;
+const struct sprite_part_list *railing_parts;
+const uint16_t *direction_to_player_offsets;
+const uint16_t *explosion_frames;
+const uint16_t *debris_frames;
+const uint16_t *text_frames;
+const uint16_t *ranking_letter_sprites;
+const uint16_t *ranking_entry_x;
+const uint8_t *ranking_entry_buttons;
+const uint8_t (*ranking_rank_texts)[10];
+const uint8_t (*countdown_second_texts)[3];
+const uint8_t *out_of_rank_text;
+const struct default_ranking_record *default_ranking;
+const struct ranking_row_number *ranking_row_numbers;
+const uint16_t *const *ranking_portrait_frames;
+const uint16_t *ranking_portrait_palettes;
+const uint16_t *ranking_name_sprites;
+const uint16_t *ranking_stage_sprites;
+const uint8_t *chooser_idle_steps;
+const uint16_t *chooser_portrait_frames;
+const uint16_t *chooser_portrait_palettes;
+const uint16_t *chooser_x_by_player;
+const uint8_t *chooser_button_bits;
+const uint8_t *character_taken_bits;
+const uint16_t *chooser_player_labels;
+const uint16_t *character_name_sprites;
+const uint16_t *join_chooser_portraits;
+const uint16_t *join_chooser_palettes;
+const struct chooser_voice_row *chooser_voice_sounds;
+const uint16_t *player_select_title_palettes;
+const struct wall_spawn *const *wall_spawns;
+const struct wall_kind *wall_kinds;
+const struct frame_animation *falling_grate_animation;
+const struct group_spawn_record *const *object_group_spawns;
+const struct stage_object_record *stage_object_records;
+const struct sprite_part_list *lava_rock_parts;
+const struct frame_animation *lava_column_animation;
+const struct sprite_part_list *lava_column_parts;
+const struct sprite_palette_cycle *lava_rock_glow_palettes;
+const struct sprite_part_list *ice_platform_falling_piece_parts;
+const struct group_spawn_record *const *bridge_spawns;
+const struct bridge_plank_record *bridge_plank_records;
+const struct rope_bridge_rope_offset *rope_bridge_rope_offsets;
+const struct rope_bridge_rope_offset *wide_rope_bridge_rope_offsets;
+const uint16_t *stage_00_rock_count;
+const struct rock_debris_piece *stage_00_rock_pieces;
+const struct frame_animation *stage_00_platform_break_animation;
+const struct frame_animation *stage_00_geyser_animation;
+const uint16_t *stage_00_geyser_column_sprites;
+const struct geyser_rise_step *stage_00_geyser_speeds;
+const uint16_t *falling_rock_count;
+const struct falling_rock *falling_rocks;
+const struct message_box_kind *message_box_kinds;
+const struct messages_mode_entry *messages_mode_list;
+const struct stage_06_lightning_strike *stage_06_lightning_strikes;
+const struct event_1a_scroll_step *event_1a_scroll_script;
+const uint16_t *event_1a_first_scroll_mode;
+const uint16_t *event_1a_first_scroll_speed;
+const uint16_t *escape_countdown_digits;
+const struct wipe_window *map_wipe_in_windows;
+const struct wipe_window *map_wipe_out_windows;
+const struct wipe_window *map_wipe_next_windows;
+const struct map_icon_position *map_stage_positions;
+const struct map_marker_layout *map_marker_layouts;
+const uint8_t *stage_map_markers;
+const struct map_trail *const *stage_map_trails;
+const int8_t *map_eggman_gesture_frames;
+const uint16_t *stage_map_icons;
+const uint16_t *next_stage_map_icons;
+const uint8_t *stage_map_sounds_1;
+const uint8_t *stage_map_sounds_2;
+const uint8_t *stage_map_sounds_3;
+const uint8_t *title_sonic_loop_frames;
+const uint8_t *title_sonic_rise_heights;
+const uint16_t *title_ray_frames;
+const uint16_t *title_mighty_frames;
+const struct timed_spawn *timed_spawns;
+const uint16_t *title_smoke_puff_frames;
+const uint8_t *stage_ring_bonus_percents;
+const uint8_t *stage_ring_counts;
+const uint16_t *ring_tally_blink_palettes;
+const uint16_t *percent_digit_sprites;
+const uint8_t *ring_tally_character_sounds;
+const uint16_t *ring_tally_backdrop_palettes;
+const uint16_t *ring_tally_digits;
+const struct ring_tally_portrait *const *ring_tally_portraits;
+const uint16_t *angle_octants;
+const struct video_registers_table *video_setting_defaults;
+const uint32_t *attract_sound_mask;
+const uint8_t *sprite_control_init;
+const uint16_t *sprite_list_header;
+const struct sprite_buffer_swap *sprite_buffer_swaps;
+const struct line_direction_step *line_direction_steps;
+const uint16_t *eeprom_defaults;
+const uint8_t *default_settings;
+const uint16_t *const *ram_test_patterns;
+const uint16_t *rom_checksums;
+const uint16_t *rom_checksum_ic8;
+const uint8_t *const *common_start_prompt_texts;
+const uint8_t *const *start_prompt_texts;
+const uint16_t *common_start_prompt_position;
+const uint16_t *start_prompt_positions_3p;
+const uint16_t *start_prompt_position_p2;
+const uint16_t *start_prompt_position_p3;
+const uint16_t *start_prompt_positions_2p;
+const uint16_t *common_credit_position;
+const uint16_t *credit_positions_3p;
+const uint16_t *credit_position_p2;
+const uint16_t *credit_position_p3;
+const uint16_t *credit_positions_2p;
+const struct type_spawn_record *const *stage_spawns_by_type;
+const int16_t *sine_table;
+const int16_t *cosine_table;
+const int16_t *sine_of_300;
+const int16_t *cosine_of_300;
+const uint8_t *angle_ratios;
+const uint16_t *text_font;
+const uint8_t *text_font_rows;
+const struct screen_point *ending_eggman_flight_path;
+const uint32_t *fraction_slash_top_rows;
+const uint32_t *fraction_slash_bottom_rows;
+const uint8_t *warning_screen_text;
+const struct palette_load_list *default_palette_list;
+const struct palette_load_list *tile_bank_1_palette_list;
+const struct palette_load_list *tile_bank_0_palette_list;
+const struct stage_palette *stage_palettes;
+const struct floor_block_list *const *stage_floor_blocks;
+const struct floor_block *no_floor_block;
+const struct floor_slope *floor_slopes;
+const struct slope_speed_pair *slope_speed_direction_pairs;
+const struct floor_block_type *floor_types;
+const struct climb_wall *climb_walls;
+const struct floor_push *pushing_floors;
+const struct slippery_floor *slippery_floors;
+const struct floor_push *liquid_floors;
+const struct floor_outline_list *const *stage_floor_block_bounds;
+const struct frame_animation *const *sonic_standing_animations;
+const struct frame_animation *const *mighty_standing_animations;
+const struct frame_animation *const *ray_standing_animations;
+const struct frame_animation *const *sonic_walking_animations;
+const struct frame_animation *const *mighty_walking_animations;
+const struct frame_animation *const *ray_walking_animations;
+const struct frame_animation *const *sonic_running_animations;
+const struct frame_animation *const *mighty_running_animations;
+const struct frame_animation *const *ray_running_animations;
+const struct frame_animation *const *sonic_running_fast_animations;
+const struct frame_animation *const *mighty_running_fast_animations;
+const struct frame_animation *const *ray_running_fast_animations;
+const struct frame_animation *const *sonic_alternate_run_animations;
+const struct frame_animation *const *mighty_alternate_run_animations;
+const struct frame_animation *const *ray_alternate_run_animations;
+const struct attack_jump_animation *const *sonic_attack_jump_animations;
+const struct frame_animation *const *sonic_plain_jump_animations;
+const struct attack_jump_animation *const *mighty_attack_jump_animations;
+const struct frame_animation *const *mighty_plain_jump_animations;
+const struct attack_jump_animation *const *ray_attack_jump_animations;
+const struct frame_animation *const *ray_plain_jump_animations;
+const struct teeter_sides *teetering_animations;
+const struct frame_animation *sonic_near_edge_fall_animation;
+const struct frame_animation *mighty_near_edge_fall_animation;
+const struct frame_animation *ray_near_edge_fall_animation;
+const struct edge_hang_animations *sonic_far_edge_hang_animations;
+const struct edge_hang_animations *sonic_near_edge_hang_animations;
+const struct edge_hang_animations *mighty_far_edge_hang_animations;
+const struct edge_hang_animations *mighty_near_edge_hang_animations;
+const struct edge_hang_animations *ray_far_edge_hang_animations;
+const struct edge_hang_animations *ray_near_edge_hang_animations;
+const struct frame_animation *sonic_climb_animation;
+const struct frame_animation *sonic_climb_over_animation;
+const struct frame_animation *sonic_climb_sideways_animation;
+const struct frame_animation *mighty_climb_animation;
+const struct frame_animation *mighty_climb_over_animation;
+const struct frame_animation *mighty_climb_sideways_animation;
+const struct frame_animation *ray_climb_animation;
+const struct frame_animation *ray_climb_over_animation;
+const struct frame_animation *ray_climb_sideways_animation;
+const struct frame_animation *const *sonic_skid_animations;
+const struct frame_animation *const *mighty_skid_animations;
+const struct frame_animation *const *ray_skid_animations;
+const struct frame_animation *const *sonic_hurt_animations;
+const struct frame_animation *const *mighty_hurt_animations;
+const struct frame_animation *const *ray_hurt_animations;
+const struct frame_animation *const *sonic_shocked_animations;
+const struct frame_animation *const *mighty_shocked_animations;
+const struct frame_animation *const *ray_shocked_animations;
+const struct frame_animation *const *attack_power_3_effect_animations;
+const struct frame_animation *const *attack_power_4_effect_animations;
+const struct player_bounce_record *sonic_bounce_records;
+const struct player_bounce_record *ray_bounce_records;
+const struct player_bounce_record *mighty_bounce_records;
+const struct frame_animation *sonic_drift_animation;
+const struct frame_animation *drift_minus_x_start_animation;
+const struct frame_animation *drift_minus_x_animation;
+const struct frame_animation *drift_plus_x_start_animation;
+const struct frame_animation *drift_plus_x_animation;
+const struct frame_animation *ray_drift_animation;
+const struct frame_animation *mighty_drift_animation;
+const struct frame_animation *sonic_geyser_hop_animation;
+const struct frame_animation *ray_geyser_hop_animation;
+const struct frame_animation *mighty_geyser_hop_animation;
+const struct frame_animation *sonic_shrink_away_animation;
+const struct frame_animation *ray_shrink_away_animation;
+const struct frame_animation *mighty_shrink_away_animation;
+const struct frame_animation *sonic_short_animation;
+const struct frame_animation *ray_short_animation;
+const struct frame_animation *mighty_short_animation;
+const struct frame_animation *sonic_opening_run_animation;
+const struct frame_animation *sonic_opening_voice_animation;
+const struct frame_animation *ray_opening_run_animation;
+const struct frame_animation *ray_opening_voice_animation;
+const struct frame_animation *mighty_opening_run_animation;
+const struct frame_animation *mighty_opening_voice_animation;
+const struct frame_animation *sonic_stuck_animation;
+const struct frame_animation *ray_stuck_animation;
+const struct frame_animation *mighty_stuck_animation;
+const struct frame_animation *const *sonic_stuck_struggle_animations;
+const struct frame_animation *sonic_stuck_escape_animation;
+const struct frame_animation *const *ray_stuck_struggle_animations;
+const struct frame_animation *ray_stuck_escape_animation;
+const struct frame_animation *const *mighty_stuck_struggle_animations;
+const struct frame_animation *mighty_stuck_escape_animation;
+const struct frame_animation *stuck_effect_animation;
+const uint16_t *ledge_recover_headings;
+const struct floor_type_player_state *floor_type_player_states;
+const int8_t (*screen_edge_scroll_carry_flags)[4];
+const struct frame_animation *skid_dust_animation;
+const struct player_palette_list *const (*player_palette_lists)[3];
+const uint8_t *floor_block_side_codes;
+const uint16_t *heading_speed_factors;
+const struct screen_edge_push *screen_edge_push_directions;
+const struct health_setting *max_health_by_setting;
+const struct screen_point *hud_gauge_positions_3p;
+const struct screen_point *hud_gauge_positions_2p;
+const struct screen_point *hud_portrait_positions_3p;
+const struct screen_point *hud_portrait_positions_2p;
+const struct hud_portrait_sprite *hud_portrait_sprites;
+const uint16_t *hud_stage_rings_positions;
+const uint8_t *platform_run_facings;
+const struct shocked_palette_row *shocked_palettes;
+const int8_t (*fall_sprite_priorities)[4];
+const int16_t *hop_speeds_by_speed;
+const struct screen_point *shrink_away_positions;
+const uint16_t *hud_prompt_positions_3p;
+const uint16_t *hud_prompt_positions_2p;
+const uint8_t *hud_wait_text;
+const uint16_t *hud_text_positions_3p;
+const uint16_t *hud_text_positions_2p;
+const uint8_t *hud_message_blank_text;
+const struct opening_scene_position (*opening_scene_player_positions)[3];
+const uint8_t *attack_text;
+const struct frame_animation *sinking_shadow_animation;
+const uint8_t *player_state_stops_move;
+const uint16_t *stage_player_entries;
+const struct frame_animation *sonic_floor_8_ride_animation;
+const struct frame_animation *ray_floor_8_ride_animation;
+const struct frame_animation *mighty_floor_8_ride_animation;
+const struct frame_animation *sonic_floor_8_landing_animation;
+const struct frame_animation *ray_floor_8_landing_animation;
+const struct frame_animation *mighty_floor_8_landing_animation;
+const uint16_t *hud_continue_positions_3p;
+const uint16_t *hud_continue_positions_2p;
+const uint8_t *hud_continue_text;
+const uint16_t *hud_game_over_positions_3p;
+const uint16_t *hud_game_over_positions_2p;
+const uint8_t *hud_game_over_text;
+const uint8_t *hud_ring_count_blank_text;
+const uint16_t *hud_ring_count_positions_3p;
+const uint16_t *hud_ring_count_positions_2p;
+const struct stage_goal *const *stage_goals;
+const struct frame_animation *sonic_stun_recover_animation;
+const struct frame_animation *ray_stun_recover_animation;
+const struct frame_animation *mighty_stun_recover_animation;
+const struct frame_animation *ray_stunned_animation;
+const uint16_t *tumble_effect_y_offsets;
+const int16_t *tumble_effect_depth_offsets;
+const struct frame_animation *blown_away_effect_animation;
+const struct frame_animation *tumble_effect_animation;
+const struct frame_animation *const *sonic_tumble_animations;
+const struct frame_animation *const *ray_tumble_animations;
+const struct frame_animation *const *mighty_tumble_animations;
+const struct knocked_out_entry *sonic_knocked_out_animations;
+const struct knocked_out_entry *ray_knocked_out_animations;
+const struct knocked_out_entry *mighty_knocked_out_animations;
+const struct frame_animation *sonic_seesaw_launch_animation;
+const struct frame_animation *ray_seesaw_launch_animation;
+const struct frame_animation *mighty_seesaw_launch_animation;
+const struct frame_animation *sonic_trapped_animation;
+const struct frame_animation *ray_trapped_animation;
+const struct frame_animation *mighty_trapped_animation;
+const struct frame_animation *const *sonic_trap_struggle_animations;
+const struct frame_animation *const *ray_trap_struggle_animations;
+const struct frame_animation *const *mighty_trap_struggle_animations;
+const struct frame_animation *sonic_pit_sinking_animation;
+const struct frame_animation *ray_pit_sinking_animation;
+const struct frame_animation *mighty_pit_sinking_animation;
+const struct frame_animation *pit_sinking_shadow_animation;
+const struct edge_voice_scroll_range *edge_voice_scroll_ranges;
+const struct stage_restart_list *const *stage_restart_points;
+const struct player_path_step *const *player_paths;
+const struct sound_command_bytes *sound_commands;
+const uint16_t *bookkeeping_defaults;
+const uint8_t *starting_health_by_vitality;
+const struct text_cell_position *test_menu_cursor_positions;
+const struct text_cell_position *game_assignments_cursor_positions;
+const struct text_cell_position *coin_assignments_cursor_positions;
+const struct text_cell_position *coin_manual_cursor_positions;
+const struct text_cell_position *bookkeeping_cursor_positions;
+const struct text_cell_position *backup_clear_cursor_positions;
+const uint8_t *test_menu_text;
+const uint8_t *individual_mode_text;
+const uint8_t *test_menu_output_test_text;
+const uint8_t *continue_mode_text;
+const uint8_t *test_cursor_arrow;
+const uint8_t *test_cursor_space;
+const uint8_t *sound_test_text;
+const struct crt_test_color_bar_row *crt_test_color_bars;
+const struct crt_test_line *crt_test_border_lines;
+const uint8_t *crt_test_1_text;
+const uint8_t *crt_test_2_text;
+const uint8_t *game_assignments_text;
+const uint8_t *monitor_flip_normal_text;
+const uint8_t *monitor_flip_reverse_text;
+const uint8_t *const *cabinet_type_texts;
+const uint8_t *moving_seat_erase_text;
+const uint8_t *advertise_sound_off_text;
+const uint8_t *advertise_sound_on_text;
+const uint8_t *start_button_use_text;
+const uint8_t *start_button_no_use_text;
+const uint8_t *moving_seat_use_text;
+const uint8_t *moving_seat_no_use_text;
+const uint16_t *vitality_setting_numbers;
+const uint8_t *output_test_seat_text;
+const uint8_t *output_test_no_use_text;
+const uint8_t *output_test_text;
+const uint8_t *output_test_1p_on_text;
+const uint8_t *output_test_1p_off_text;
+const uint8_t *output_test_2p_on_text;
+const uint8_t *output_test_2p_off_text;
+const uint8_t *const *credits_to_start_texts;
+const uint8_t *const *coins_per_credit_texts;
+const uint8_t *const *bonus_adder_texts;
+const uint8_t *const *coin_setting_texts;
+const uint8_t *const *coin_setting_texts_individual;
+const uint8_t *individual_coin_setting_numbers;
+const struct coin_setting_value *coin_setting_values;
+const struct text_cell_position *chute_1_credit_cell_positions;
+const struct text_cell_position *chute_2_credit_cell_positions;
+const uint8_t *input_test_start_erase_text;
+const uint8_t *input_test_text_3p;
+const uint8_t *input_test_text;
+const uint8_t *input_test_chute_3_text;
+const uint8_t *input_test_chute_2_text;
+const uint8_t *input_test_bits_3p;
+const uint8_t *input_test_bits_2p;
+const uint8_t *input_test_bits_no_start_3p;
+const uint8_t *input_test_bits_no_start_2p;
+const uint8_t *const *input_test_on_texts_3p;
+const uint8_t *const *input_test_on_texts_2p;
+const uint8_t *const *input_test_on_texts_no_start_3p;
+const uint8_t *const *input_test_on_texts_no_start_2p;
+const uint8_t *const *input_test_off_texts_3p;
+const uint8_t *const *input_test_off_texts_2p;
+const uint8_t *const *input_test_off_texts_no_start_3p;
+const uint8_t *const *input_test_off_texts_no_start_2p;
+const uint8_t *input_test_coin_1_on_text;
+const uint8_t *input_test_coin_1_off_text;
+const uint8_t *input_test_coin_2_on_text;
+const uint8_t *input_test_coin_2_off_text;
+const uint8_t *input_test_coin_3_on_text;
+const uint8_t *input_test_coin_3_off_text;
+const uint8_t *input_test_trackball_1_good_text;
+const uint8_t *input_test_trackball_2_good_text;
+const uint8_t *input_test_trackball_3_good_text;
+const int16_t *input_test_cursor_top_limits;
+const int16_t *input_test_cursor_bottom_limits;
+const uint8_t *backup_clear_text;
+const uint8_t *backup_clear_done_text;
+const uint8_t *backup_clear_completed_text;
+const uint8_t *memory_test_text;
+const uint8_t *memory_test_done_text;
+const uint8_t *memory_test_error_text;
+const uint8_t *memory_test_dashes_text;
+const uint8_t *const *memory_test_good_texts;
+const uint8_t *const *memory_test_bad_texts;
+const uint8_t *eeprom_caution_text;
+const uint8_t *const *small_large_texts;
+const struct attract_demo *attract_demo_1_recording;
+const struct attract_demo *attract_demo_2_recording;
+const uint8_t *stage_0c_far_layer_script;
+const uint8_t *stage_0d_far_layer_script;
+const uint8_t *stage_0e_far_layer_script;
+const uint8_t *stage_0f_far_layer_script;
+const uint8_t *clear_tile_page_00_script;
+const uint8_t *clear_tile_page_03_script;
+const uint8_t *clear_tile_page_0a_script;
+const uint8_t *clear_tile_page_0b_script;
+const uint8_t *clear_tile_page_0c_script;
+const uint8_t *clear_tile_page_0d_script;
+const uint8_t *clear_tile_page_0f_script;
+const uint8_t *clear_tile_page_10_script;
+const uint8_t *clear_tile_page_11_script;
+const uint8_t *clear_tile_page_12_script;
+const uint8_t *clear_tile_page_05_script;
+const uint8_t *clear_tile_page_06_script;
+const uint8_t *clear_tile_page_07_script;
+const uint8_t *clear_tile_page_08_script;
+const uint8_t *stage_00_tower_top_page_1_script;
+const uint8_t *stage_00_tower_top_page_3_script;
+const uint8_t *stage_00_tower_top_page_0_script;
+const uint8_t *stage_00_tower_top_page_2_script;
+const uint8_t *stage_00_exit_tower_wall_script;
+const uint8_t *stage_00_exit_beam_script;
+const uint8_t *stage_00_exit_beam_end_script;
+const uint8_t *stage_00_exit_zoom_page_0_script;
+const uint8_t *stage_00_exit_zoom_page_1_script;
+const uint8_t *stage_00_exit_zoom_page_2_script;
+const uint8_t *cloudy_horizon_script;
+const uint8_t *stage_06_island_tower_script;
+const uint8_t *stage_06_upper_jaw_script;
+const uint8_t *stage_06_lower_jaw_script;
+const uint8_t *stage_06_forest_script;
+const uint8_t *stage_00_coast_script;
+const uint8_t *stage_00_horizon_script;
+const uint8_t *blue_sky_script;
+const uint8_t *aerial_city_script;
+const uint8_t *default_far_layer_script;
+const uint8_t *stage_04_far_layer_script;
+const uint8_t *stage_04_far_layer_fill_script;
+const uint8_t *map_monitor_script;
+const uint8_t *map_eggman_head_script;
+const uint8_t *stage_0a_far_layer_script;
+const uint8_t *stage_10_far_layer_script;
+const uint8_t *ending_eggman_machine_script;
+const uint8_t *ending_stripes_script;
+const uint8_t *sonic_head_pattern_script;
+const uint8_t *ending_logo_script;
+const uint8_t *ending_bars_script;
+const uint8_t *winners_dont_use_drugs_script;
+const uint8_t *recycle_it_script;
+const uint8_t *stage_08_far_layer_script;
+const uint8_t *title_sky_script;
+const uint8_t *title_waving_background_script;
 
 /* the loader's place for a table that is declared with its records' type */
 #define TYPED_TABLE(table) ((const void **)&(table))
+/* one of plain values: bytes, or numbers (or structures of nothing but numbers) of 16 or 32 bits */
+#define BYTES(table)  TYPED_TABLE(table), TABLE_VALUES, &bytes_layout
+#define HALVES(table) TYPED_TABLE(table), TABLE_VALUES, &halves_layout
+#define WORDS(table)  TYPED_TABLE(table), TABLE_VALUES, &words_layout
 
 /* the tables the game loads from its assets: their names, addresses and pointers */
 const game_table game_tables[] =
 {
-	{ "attract_sequence", &attract_sequence_data },
-	{ "mixer_defaults", &mixer_defaults_data },
-	{ "mixer_default_ground_layer", &mixer_default_ground_layer_data },
-	{ "mixer_default_far_layer", &mixer_default_far_layer_data },
-	{ "player_objects", TYPED_TABLE(player_objects_data) },
-	{ "player_objects_alt", TYPED_TABLE(player_restart_objects_data) },
-	{ "bridge_sag_curve", TYPED_TABLE(bridge_sag_curve_data) },
-	{ "stage_events", &stage_events_data },
-	{ "stage_link_points", &stage_link_points_data },
-	{ "stage_select_mode_text", TYPED_TABLE(stage_select_mode_text_data) },
-	{ "stage_number_text", TYPED_TABLE(stage_number_text_data) },
-	{ "continue_text", TYPED_TABLE(continue_text_data) },
-	{ "game_over_string", TYPED_TABLE(game_over_string_data) },
-	{ "you_failed_string", TYPED_TABLE(you_failed_string_data) },
-	{ "stage_order", &stage_order_data },
-	{ "stage_select_cleared_values", &stage_select_cleared_values_data },
-	{ "stage_start_sounds", &stage_start_sounds_data },
-	{ "stage_layer_blending", &stage_layer_blending_data },
-	{ "stage_name_banners", &stage_name_banners_data },
-	{ "cleared_banner_x", &cleared_banner_x_data },
-	{ "cleared_banner_y", &cleared_banner_y_data },
-	{ "cleared_banner_animation", TYPED_TABLE(cleared_banner_animation_data) },
-	{ "banner_letter_animation", TYPED_TABLE(banner_letter_animation_data) },
-	{ "banner_sparkle_animation", TYPED_TABLE(banner_sparkle_animation_data) },
-	{ "floor_4_slow_run_steps", &slow_floor_run_steps_data },
-	{ "player_effect_animation", TYPED_TABLE(player_effect_animation_data) },
-	{ "floor_8_idle_animation_sonic", TYPED_TABLE(floor_8_idle_animation_sonic_data) },
-	{ "floor_8_escape_animation_sonic", TYPED_TABLE(floor_8_escape_animation_sonic_data) },
-	{ "floor_8_idle_animation_ray", TYPED_TABLE(floor_8_idle_animation_ray_data) },
-	{ "floor_8_escape_animation_ray", TYPED_TABLE(floor_8_escape_animation_ray_data) },
-	{ "floor_8_idle_animation_mighty", TYPED_TABLE(floor_8_idle_animation_mighty_data) },
-	{ "floor_8_escape_animation_mighty", TYPED_TABLE(floor_8_escape_animation_mighty_data) },
-	{ "flail_animation_sonic", TYPED_TABLE(flail_animation_sonic_data) },
-	{ "flail_animation_ray", TYPED_TABLE(flail_animation_ray_data) },
-	{ "flail_animation_mighty", TYPED_TABLE(flail_animation_mighty_data) },
-	{ "object_climb_animation_sonic", TYPED_TABLE(object_climb_animation_sonic_data) },
-	{ "object_climb_animation_ray_2", TYPED_TABLE(object_climb_animation_ray_2_data) },
-	{ "object_climb_animation_ray", TYPED_TABLE(object_climb_animation_ray_data) },
-	{ "object_climb_animation_mighty", TYPED_TABLE(object_climb_animation_mighty_data) },
-	{ "hud_name_positions_3p", &hud_name_positions_3p_data },
-	{ "hud_name_positions_2p", &hud_name_positions_2p_data },
-	{ "hud_mighty_name_text", TYPED_TABLE(hud_mighty_name_text_data) },
-	{ "hud_gauge_ring_palettes", TYPED_TABLE(hud_gauge_ring_palettes_data) },
-	{ "hud_gauge_hit_palettes", TYPED_TABLE(hud_gauge_hit_palettes_data) },
-	{ "hud_gauge_low_health_palettes", TYPED_TABLE(hud_gauge_low_health_palettes_data) },
-	{ "hud_portrait_hurt_palettes_sonic", TYPED_TABLE(hud_portrait_hurt_palettes_sonic_data) },
-	{ "hud_portrait_hurt_palettes_ray", TYPED_TABLE(hud_portrait_hurt_palettes_ray_data) },
-	{ "hud_portrait_hurt_palettes_mighty", TYPED_TABLE(hud_portrait_hurt_palettes_mighty_data) },
-	{ "hud_portrait_low_health_palettes_sonic", TYPED_TABLE(hud_portrait_low_health_palettes_sonic_data) },
-	{ "hud_portrait_low_health_palettes_ray", TYPED_TABLE(hud_portrait_low_health_palettes_ray_data) },
-	{ "hud_portrait_low_health_palettes_mighty", TYPED_TABLE(hud_portrait_low_health_palettes_mighty_data) },
-	{ "hud_no_continue_text", TYPED_TABLE(hud_no_continue_text_data) },
-	{ "sink_depth_limits", &sink_depth_limits_data },
-	{ "climb_zone_effect_animation", TYPED_TABLE(climb_zone_effect_animation_data) },
-	{ "intro_marker_animation", TYPED_TABLE(intro_marker_animation_data) },
-	{ "spike_panel_frame_sequence", &spike_panel_frame_sequence_data },
-	{ "spike_panel_step_durations", &spike_panel_step_durations_data },
-	{ "spike_panel_head_offsets", &spike_panel_head_offsets_data },
-	{ "spike_panel_head_sprites", &spike_panel_head_sprites_data },
-	{ "spike_panel_part_1_offsets", &spike_panel_part_1_offsets_data },
-	{ "spike_panel_part_1_sprite_flags", &spike_panel_part_1_sprite_flags_data },
-	{ "spike_panel_part_1_sprites", &spike_panel_part_1_sprites_data },
-	{ "spike_panel_part_2_offsets", &spike_panel_part_2_offsets_data },
-	{ "spike_panel_part_2_sprites", &spike_panel_part_2_sprites_data },
-	{ "electric_pole_rise_frames", &electric_pole_rise_frames_data },
-	{ "electric_pole_sprites", &electric_pole_sprites_data },
-	{ "electric_pole_front_spark_sprites", &electric_pole_front_spark_sprites_data },
-	{ "electric_pole_side_spark_sprites", &electric_pole_side_spark_sprites_data },
-	{ "electric_pole_side_spark_offsets_x", &electric_pole_side_spark_offsets_x_data },
-	{ "metal_wall_part_tables", &metal_wall_part_tables_data },
-	{ "metal_wall_sprites", &metal_wall_sprites_data },
-	{ "metal_wall_dust_sprites", &metal_wall_dust_sprites_data },
-	{ "metal_wall_damage_frames", &metal_wall_damage_frames_data },
-	{ "flame_machine_capsule_sprites", &flame_machine_capsule_sprites_data },
-	{ "flame_machine_hit_palettes", &flame_machine_hit_palettes_data },
-	{ "flame_machine_rod_sprites", &flame_machine_rod_sprites_data },
-	{ "flame_machine_back_wall_offsets", &flame_machine_back_wall_offsets_data },
-	{ "flame_machine_back_wall_frames", &flame_machine_back_wall_frames_data },
-	{ "flame_machine_arm_sprites", &flame_machine_arm_sprites_data },
-	{ "flame_machine_arm_part_sprites", &flame_machine_arm_part_sprites_data },
-	{ "flame_machine_arm_frames", &flame_machine_arm_frames_data },
-	{ "flame_machine_arm_sway_offsets", &flame_machine_arm_sway_offsets_data },
-	{ "flame_machine_cannon_hit_palettes", &flame_machine_cannon_hit_palettes_data },
-	{ "flame_machine_flame_offsets", &flame_machine_flame_offsets_data },
-	{ "flame_machine_flame_frames", &flame_machine_flame_frames_data },
-	{ "flame_machine_flame_sprites", &flame_machine_flame_sprites_data },
-	{ "flame_machine_flame_shadow_sprites", &flame_machine_flame_shadow_sprites_data },
-	{ "flame_machine_flame_directions", &flame_machine_flame_directions_data },
-	{ "spiked_disc_sprites", &spiked_disc_sprites_data },
-	{ "spiked_disc_hold_offsets", &spiked_disc_hold_offsets_data },
-	{ "treadmill_belt_sprites", &treadmill_belt_sprites_data },
-	{ "treadmill_lift_forces", &treadmill_lift_forces_data },
-	{ "treadmill_roller_sprites", &treadmill_roller_sprites_data },
-	{ "treadmill_roller_part_sprites", &treadmill_roller_part_sprites_data },
-	{ "flame_jet_nozzle_sprites", &flame_jet_nozzle_sprites_data },
-	{ "flame_jet_flame_sprites", &flame_jet_flame_sprites_data },
-	{ "push_crate_break_sprites", &push_crate_break_sprites_data },
-	{ "push_crate_push_angles", &push_crate_push_angles_data },
-	{ "ice_launcher_sprites", &ice_launcher_sprites_data },
-	{ "ice_launcher_frame_durations", &ice_launcher_frame_durations_data },
-	{ "ice_cube_speeds", &ice_cube_speeds_data },
-	{ "ice_launcher_frames", &ice_launcher_frames_data },
-	{ "ice_launcher_hitbox_sizes", &ice_launcher_hitbox_sizes_data },
-	{ "ice_launcher_hitbox_offsets", &ice_launcher_hitbox_offsets_data },
-	{ "wall_pad_frames", &wall_pad_frames_data },
-	{ "wall_pad_sprites", &wall_pad_sprites_data },
-	{ "wall_pad_frame_durations", &wall_pad_frame_durations_data },
-	{ "whirlwind_sprites", &whirlwind_sprites_data },
-	{ "whirlwind_vanish_sprites", &whirlwind_vanish_sprites_data },
-	{ "centipede_head_frames", &centipede_head_frames_data },
-	{ "sand_puff_frames", &sand_puff_frames_data },
-	{ "centipede_tail_frames", &centipede_tail_frames_data },
-	{ "crawler_head_frames", &crawler_head_frames_data },
-	{ "crawler_tail_frames", &crawler_tail_frames_data },
-	{ "crawler_walk_steps", &crawler_walk_steps_data },
-	{ "crawler_segment_frames", &crawler_segment_frames_data },
-	{ "crawler_collision_boxes", &crawler_collision_boxes_data },
-	{ "crawler_segment_offsets", &crawler_segment_offsets_data },
-	{ "crawler_tail_offsets", &crawler_tail_offsets_data },
-	{ "crawler_head_offsets", &crawler_head_offsets_data },
-	{ "eggman_booth_frames", &eggman_booth_frames_data },
-	{ "eggman_booth_frame_durations", &eggman_booth_frame_durations_data },
-	{ "eggman_booth_steps", &eggman_booth_steps_data },
-	{ "wall_piece_frames", &wall_piece_frames_data },
-	{ "wall_piece_boxes", &wall_piece_boxes_data },
-	{ "shaking_block_frames", &shaking_block_frames_data },
-	{ "shaking_block_boxes", &shaking_block_boxes_data },
-	{ "sand_rock_crumble_frames", &sand_rock_crumble_frames_data },
-	{ "snow_mound_burst_frames", &snow_mound_burst_frames_data },
-	{ "rock_wall_break_frames", &rock_wall_break_frames_data },
-	{ "rock_wall_sparkle_frames", &rock_wall_sparkle_frames_data },
-	{ "rock_wall_glint_steps", &rock_wall_glint_steps_data },
-	{ "rock_wall_glint_frames", &rock_wall_glint_frames_data },
-	{ "eggman_teleport_steps", &eggman_teleport_steps_data },
-	{ "eggman_teleport_frames", &eggman_teleport_frames_data },
-	{ "eggman_teleport_durations", &eggman_teleport_durations_data },
-	{ "sand_arch_spray_frames", &sand_arch_spray_frames_data },
-	{ "fence_post_offsets", &fence_post_offsets_data },
-	{ "fence_post_boxes", &fence_post_boxes_data },
-	{ "fence_post_box_offsets", &fence_post_box_offsets_data },
-	{ "fence_arc_flags", &fence_arc_flags_data },
-	{ "fence_arc_offsets", &fence_arc_offsets_data },
-	{ "fence_arc_frames", &fence_arc_frames_data },
-	{ "mine_bubble_frames", &mine_bubble_frames_data },
-	{ "mine_bubble_frames_2", &mine_bubble_frames_middle_data },
-	{ "mine_sink_steps", &mine_sink_steps_data },
-	{ "mine_frames", &mine_frames_data },
-	{ "underwater_explosion_frames", &underwater_explosion_frames_data },
-	{ "underwater_explosion_durations", &underwater_explosion_durations_data },
-	{ "mine_flash_steps", &mine_flash_steps_data },
-	{ "mine_flash_palettes", &mine_flash_palettes_data },
-	{ "mine_splash_frames", &mine_splash_frames_data },
-	{ "mine_splash_spray_frames", &mine_splash_spray_frames_data },
-	{ "eggman_talk_steps", &eggman_talk_steps_data },
-	{ "eggman_press_durations", &eggman_press_durations_data },
-	{ "eggman_talk_frames", &eggman_talk_frames_data },
-	{ "eggman_press_frames", &eggman_press_frames_data },
-	{ "eggman_run_frames", &eggman_run_frames_data },
-	{ "eggman_scene_texts", &eggman_scene_texts_data },
-	{ "eggman_scene_text_durations", &eggman_scene_text_durations_data },
-	{ "eggman_scene_sounds", &eggman_scene_sounds_data },
-	{ "button_box_steps", &button_box_steps_data },
-	{ "button_box_durations", &button_box_durations_data },
-	{ "button_box_frames", &button_box_frames_data },
-	{ "lid_trap_close_steps", &lid_trap_close_steps_data },
-	{ "lid_trap_lid_frames", &lid_trap_lid_frames_data },
-	{ "turtle_swim_frames", &turtle_swim_frames_data },
-	{ "turtle_head_steps", &turtle_head_steps_data },
-	{ "turtle_head_frames", &turtle_head_frames_data },
-	{ "turtle_swim_speeds", &turtle_swim_speeds_data },
-	{ "eel_head_frames", &eel_head_frames_data },
-	{ "eel_head_retract_frames", &eel_head_retract_frames_data },
-	{ "eel_head_extend_frames", &eel_head_extend_frames_data },
-	{ "eel_part_frames", &eel_part_frames_data },
-	{ "eel_part_steps", &eel_part_steps_data },
-	{ "eel_part_frames_2", &eel_inner_part_frames_data },
-	{ "breakable_panel_break_frames", &breakable_panel_break_frames_data },
-	{ "breakable_panel_glow_steps", &breakable_panel_glow_steps_data },
-	{ "breakable_panel_glow_palettes", &breakable_panel_glow_palettes_data },
-	{ "white_puff_frames", &white_puff_frames_data },
-	{ "checker_pad_frames", &checker_pad_frames_data },
-	{ "static_triangle_frames", &static_triangle_frames_data },
-	{ "eel_den_collapse_frames", &eel_den_collapse_frames_data },
-	{ "stage_block_map_widths", &stage_block_map_widths_data },
-	{ "stage_block_maps", &stage_block_maps_data },
-	{ "stage_section_directions_x", &stage_section_directions_x_data },
-	{ "stage_section_directions_y", &stage_section_directions_y_data },
-	{ "stage_section_limits_x", &stage_section_limits_x_data },
-	{ "stage_section_limits_y", &stage_section_limits_y_data },
-	{ "stage_section_ends", &stage_section_ends_data },
-	{ "stage_scroll_ends", &stage_scroll_ends_data },
-	{ "stage_initial_tile_sets", &stage_initial_tile_sets_data },
-	{ "stage_camera_origins_x", &stage_camera_origins_x_data },
-	{ "stage_camera_origins_y", &stage_camera_origins_y_data },
-	{ "stage_view_offsets_x", &stage_view_offsets_x_data },
-	{ "stage_view_offsets_y", &stage_view_offsets_y_data },
-	{ "stage_scroll_modes", &stage_scroll_modes_data },
-	{ "stage_fast_scroll_ranges", &stage_fast_scroll_ranges_data },
-	{ "stage_section_speeds", &stage_section_speeds_data },
-	{ "stage_section_follow_speeds", &stage_section_follow_speeds_data },
-	{ "stage_tile_sets", &stage_tile_sets_data },
-	{ "scroll_skip_panel_text", TYPED_TABLE(scroll_skip_panel_text_data) },
-	{ "scroll_skip_blank_text", TYPED_TABLE(scroll_skip_blank_text_data) },
-	{ "scroll_skip_value_lists", &scroll_skip_value_lists_data },
-	{ "scroll_skip_last_points", &scroll_skip_last_points_data },
-	{ "ground_layer_picture_palette", &ground_layer_picture_palette_data },
-	{ "stage_palette_sets", &stage_palette_sets_data },
-	{ "stage_tile_bank_bits", &stage_tile_bank_bits_data },
-	{ "stage_layer_priorities", &stage_layer_priorities_data },
-	{ "stage_layer_disables", &stage_layer_disables_data },
-	{ "stage_rowscroll_settings", &stage_rowscroll_settings_data },
-	{ "stage_far_layer_widths", &stage_far_layer_widths_data },
-	{ "stage_far_layer_block_maps", &stage_far_layer_block_maps_data },
-	{ "far_layer_quadrant_grid", TYPED_TABLE(far_layer_quadrant_grid_data) },
-	{ "timed_spawns_2", TYPED_TABLE(timed_spawns_2_data) },
-	{ "ending_tower_frames", TYPED_TABLE(ending_tower_frames_data) },
-	{ "ending_dust_cloud_frames", TYPED_TABLE(ending_dust_cloud_frames_data) },
-	{ "ending_road_frames", &ending_road_frames_data },
-	{ "ending_music_cues", TYPED_TABLE(ending_music_cues_data) },
-	{ "credits_team_logo_parts", TYPED_TABLE(credits_team_logo_parts_data) },
-	{ "credits_director_parts", TYPED_TABLE(credits_director_parts_data) },
-	{ "credits_program_parts", TYPED_TABLE(credits_program_parts_data) },
-	{ "credits_design_parts", TYPED_TABLE(credits_design_parts_data) },
-	{ "credits_sound_parts", TYPED_TABLE(credits_sound_parts_data) },
-	{ "credits_voice_actor_parts", TYPED_TABLE(credits_voice_actor_parts_data) },
-	{ "credits_special_thanks_parts", TYPED_TABLE(credits_special_thanks_parts_data) },
-	{ "ending_portrait_frames", TYPED_TABLE(ending_portrait_frames_data) },
-	{ "ending_name_plate_frames", TYPED_TABLE(ending_name_plate_frames_data) },
-	{ "ending_portrait_palettes", TYPED_TABLE(ending_portrait_palettes_data) },
-	{ "ending_portrait_backdrop_palettes", TYPED_TABLE(ending_portrait_backdrop_palettes_data) },
-	{ "timed_spawns_3", TYPED_TABLE(timed_spawns_3_data) },
-	{ "ending_eggman_turn_frames", TYPED_TABLE(ending_eggman_turn_frames_data) },
-	{ "ending_sonic_run_frames", TYPED_TABLE(ending_sonic_run_frames_data) },
-	{ "ending_ray_run_frames", TYPED_TABLE(ending_ray_run_frames_data) },
-	{ "ending_mighty_run_frames", TYPED_TABLE(ending_mighty_run_frames_data) },
-	{ "ending_sonic_body_frames", TYPED_TABLE(ending_sonic_body_frames_data) },
-	{ "ending_sonic_leg_frames", TYPED_TABLE(ending_sonic_leg_frames_data) },
-	{ "ending_ray_body_frames", TYPED_TABLE(ending_ray_body_frames_data) },
-	{ "ending_ray_leg_frames", TYPED_TABLE(ending_ray_leg_frames_data) },
-	{ "ending_mighty_body_frames", TYPED_TABLE(ending_mighty_body_frames_data) },
-	{ "ending_mighty_leg_frames", TYPED_TABLE(ending_mighty_leg_frames_data) },
-	{ "ending_debris_1_path", TYPED_TABLE(ending_debris_1_path_data) },
-	{ "ending_debris_2_path", TYPED_TABLE(ending_debris_2_path_data) },
-	{ "ending_debris_3_path", TYPED_TABLE(ending_debris_3_path_data) },
-	{ "ending_tower_blast_frames", TYPED_TABLE(ending_tower_blast_frames_data) },
-	{ "ending_horizon_blast_frames", TYPED_TABLE(ending_horizon_blast_frames_data) },
-	{ "ending_big_explosion_frames", TYPED_TABLE(ending_big_explosion_frames_data) },
-	{ "ending_big_explosion_frames_2", TYPED_TABLE(ending_big_explosion_frames_2_data) },
-	{ "stage_template_spawns", &stage_template_spawns_data },
-	{ "stage_object_templates", &stage_object_templates_data },
-	{ "ring_animation", TYPED_TABLE(ring_animation_data) },
-	{ "ring_glint_animation", TYPED_TABLE(ring_glint_animation_data) },
-	{ "ring_sparkle_animation", TYPED_TABLE(ring_sparkle_animation_data) },
-	{ "stage_spawns_by_handler", &stage_spawns_by_handler_data },
-	{ "spiked_roller_kinds", &spiked_roller_kinds_data },
-	{ "spiked_roller_layouts", &spiked_roller_layouts_data },
-	{ "spiked_roller_part_frames", &spiked_roller_part_frames_data },
-	{ "catapult_launch_delays", &catapult_launch_delays_data },
-	{ "object_pair_templates", TYPED_TABLE(object_pair_templates_data) },
-	{ "stage_03_floor_block_kinds", &stage_03_floor_block_kinds_data },
-	{ "spiked_roller_animation", TYPED_TABLE(spiked_roller_animation_data) },
-	{ "spiked_roller_frames", &spiked_roller_frames_data },
-	{ "spiked_roller_animation_speeds", &spiked_roller_animation_speeds_data },
-	{ "spiked_roller_events", &spiked_roller_events_data },
-	{ "roller_wall_fragment_count", &roller_wall_fragment_count_data },
-	{ "roller_wall_fragments", &roller_wall_fragments_data },
-	{ "spiked_roller_rumble_delays", &spiked_roller_rumble_delays_data },
-	{ "flame_animation", TYPED_TABLE(flame_animation_data) },
-	{ "fireball_animation", TYPED_TABLE(fireball_animation_data) },
-	{ "fireball_emitter_lists", &fireball_emitter_lists_data },
-	{ "fireball_types", &fireball_types_data },
-	{ "blank_fireball_animation", TYPED_TABLE(blank_fireball_animation_data) },
-	{ "boulder_animation", TYPED_TABLE(boulder_animation_data) },
-	{ "door_fragments", &door_fragments_data },
-	{ "door_roller_layout", &door_roller_layout_data },
-	{ "object_steps", &object_steps_data },
-	{ "floor_sign_sprites", &floor_sign_sprites_data },
-	{ "screen_sign_kinds", &screen_sign_kinds_data },
-	{ "object_kinds", TYPED_TABLE(object_kinds_data) },
-	{ "sign_palette_lists", TYPED_TABLE(sign_palette_lists_data) },
-	{ "cage_bar_animation", TYPED_TABLE(cage_bar_animation_data) },
-	{ "bubble_animation", TYPED_TABLE(bubble_animation_data) },
-	{ "bubble_heights", &bubble_heights_data },
-	{ "pacer_end_positions", &pacer_end_positions_data },
-	{ "opening_ground_animation", TYPED_TABLE(opening_ground_animation_data) },
-	{ "opening_machine_landed_animation", TYPED_TABLE(opening_machine_landed_animation_data) },
-	{ "opening_machine_fly_away_animation", TYPED_TABLE(opening_machine_fly_away_animation_data) },
-	{ "opening_machine_leap_animation", TYPED_TABLE(opening_machine_leap_animation_data) },
-	{ "how_to_play_button_hand_animation", TYPED_TABLE(how_to_play_button_hand_animation_data) },
-	{ "how_to_play_button_hand_parts", TYPED_TABLE(how_to_play_button_hand_parts_data) },
-	{ "how_to_play_trackball_animation", TYPED_TABLE(how_to_play_trackball_animation_data) },
-	{ "how_to_play_button_presses", TYPED_TABLE(how_to_play_button_presses_data) },
-	{ "machine_animation", TYPED_TABLE(machine_animation_data) },
-	{ "machine_flame_animation", TYPED_TABLE(machine_flame_animation_data) },
-	{ "machine_fire_script", TYPED_TABLE(machine_fire_script_data) },
-	{ "spawns_with_next_handler", &machine_fireball_count_data },
-	{ "fire_vent_list", TYPED_TABLE(fire_vent_list_data) },
-	{ "fire_vent_blast_animation", TYPED_TABLE(fire_vent_blast_animation_data) },
-	{ "fire_vent_glow_palettes", TYPED_TABLE(fire_vent_glow_palettes_data) },
-	{ "fire_vent_blast_palettes", &fire_vent_blast_palettes_data },
-	{ "scenery_sprite_kinds", &scenery_sprite_kinds_data },
-	{ "eggman_speech_scripts", &eggman_speech_scripts_data },
-	{ "ram_target_part_list_2", TYPED_TABLE(ram_target_part_list_2_data) },
-	{ "ram_target_part_list_3", TYPED_TABLE(ram_target_part_list_3_data) },
-	{ "scenery_sprite_palettes", TYPED_TABLE(scenery_sprite_palettes_data) },
-	{ "ram_target_damage_script", &ram_target_damage_script_data },
-	{ "ram_target_animation", TYPED_TABLE(ram_target_animation_data) },
-	{ "ram_target_debris_count", &ram_target_debris_count_data },
-	{ "ram_target_debris", &ram_target_debris_data },
-	{ "ram_target_debris_animations", TYPED_TABLE(ram_target_debris_animations_data) },
-	{ "group_leader_hold_records", &group_leader_hold_records_data },
-	{ "collapsing_bridge_plank_animation", TYPED_TABLE(collapsing_bridge_plank_animation_data) },
-	{ "burning_boulder_flame_layout", TYPED_TABLE(burning_boulder_flame_layout_data) },
-	{ "burning_boulder_flame_animations", TYPED_TABLE(burning_boulder_flame_animations_data) },
-	{ "burning_boulder_roll_animation", TYPED_TABLE(burning_boulder_roll_animation_data) },
-	{ "falling_ember_speeds", TYPED_TABLE(falling_ember_speeds_data) },
-	{ "falling_ember_animation", TYPED_TABLE(falling_ember_animation_data) },
-	{ "falling_ember_slope_burst_animation", TYPED_TABLE(falling_ember_slope_burst_animation_data) },
-	{ "falling_ember_burst_animation", TYPED_TABLE(falling_ember_burst_animation_data) },
-	{ "burning_boulder_records", TYPED_TABLE(burning_boulder_records_data) },
-	{ "burning_boulder_roll_rates", &burning_boulder_roll_rates_data },
-	{ "seesaw_parts", TYPED_TABLE(seesaw_parts_data) },
-	{ "seesaw_animation", TYPED_TABLE(seesaw_animation_data) },
-	{ "scene_carrier_records", &scene_carrier_records_data },
-	{ "fire_wall_parts", TYPED_TABLE(fire_wall_parts_data) },
-	{ "fire_trench_flame_heights", &fire_trench_flame_heights_data },
-	{ "fire_trench_flame_animation", TYPED_TABLE(fire_trench_flame_animation_data) },
-	{ "ember_emitter_end_positions", &ember_emitter_end_positions_data },
-	{ "bridge_fire_script", TYPED_TABLE(bridge_fire_script_data) },
-	{ "lava_flow_animation", TYPED_TABLE(lava_flow_animation_data) },
-	{ "lava_flow_parts", TYPED_TABLE(lava_flow_parts_data) },
-	{ "lava_flow_script", TYPED_TABLE(lava_flow_script_data) },
-	{ "lava_steam_animation", TYPED_TABLE(lava_steam_animation_data) },
-	{ "lava_steam_puff_count", &lava_steam_puff_count_data },
-	{ "lava_steam_puff_offsets", TYPED_TABLE(lava_steam_puff_offsets_data) },
-	{ "lava_flame_animation", TYPED_TABLE(lava_flame_animation_data) },
-	{ "lava_flame_animation_2", TYPED_TABLE(lava_flame_animation_2_data) },
-	{ "fire_wall_animation", TYPED_TABLE(fire_wall_animation_data) },
-	{ "icicle_dropper_records", &icicle_dropper_records_data },
-	{ "icicle_dropper_scripts", &icicle_dropper_scripts_data },
-	{ "ice_floor_floors", &ice_floor_floors_data },
-	{ "icicle_crack_animation", TYPED_TABLE(icicle_crack_animation_data) },
-	{ "sand_face_animation", TYPED_TABLE(sand_face_animation_data) },
-	{ "sand_face_fall_animation", TYPED_TABLE(sand_face_fall_animation_data) },
-	{ "sand_stream_frames", &sand_stream_frames_data },
-	{ "sand_face_parts", TYPED_TABLE(sand_face_parts_data) },
-	{ "sand_stream_parts", TYPED_TABLE(sand_stream_parts_data) },
-	{ "sinkhole_animation", TYPED_TABLE(sinkhole_animation_data) },
-	{ "rimmed_sinkhole_animation", TYPED_TABLE(rimmed_sinkhole_animation_data) },
-	{ "sinkhole_growth_records", TYPED_TABLE(sinkhole_growth_records_data) },
-	{ "quicksand_palettes", TYPED_TABLE(quicksand_palettes_data) },
-	{ "tornado_column_animation", TYPED_TABLE(tornado_column_animation_data) },
-	{ "tornado_column_top_frames", &tornado_column_top_frames_data },
-	{ "tornado_records", &tornado_records_data },
-	{ "tornado_kind_0_end_record", TYPED_TABLE(tornado_kind_0_end_record_data) },
-	{ "tornado_hazard_lists", TYPED_TABLE(tornado_hazard_lists_data) },
-	{ "quicksand_parts", TYPED_TABLE(quicksand_parts_data) },
-	{ "quicksand_animation", TYPED_TABLE(quicksand_animation_data) },
-	{ "tornado_whirlwind_lists", TYPED_TABLE(tornado_whirlwind_lists_data) },
-	{ "sink_swirl_effects", &sink_swirl_effects_data },
-	{ "fire_front_paths", &fire_front_paths_data },
-	{ "biting_head_paths", &biting_head_paths_data },
-	{ "biting_head_frames", &biting_head_frames_data },
-	{ "biting_head_move_frames", &biting_head_move_frames_data },
-	{ "biting_head_bite_steps", &biting_head_bite_steps_data },
-	{ "biting_head_bite_step_records", TYPED_TABLE(biting_head_bite_step_records_data) },
-	{ "biting_head_parts", TYPED_TABLE(biting_head_parts_data) },
-	{ "biting_head_bounce", &biting_head_bounce_data },
-	{ "biting_head_clip_entry", TYPED_TABLE(biting_head_clip_entry_data) },
-	{ "brick_animations", TYPED_TABLE(brick_animations_data) },
-	{ "brick_wall_bricks", &brick_wall_bricks_data },
-	{ "brick_wall_brick_records", TYPED_TABLE(brick_wall_brick_records_data) },
-	{ "brick_wall_dust", &brick_wall_dust_data },
-	{ "brick_wall_dust_records", TYPED_TABLE(brick_wall_dust_records_data) },
-	{ "brick_dust_animation", TYPED_TABLE(brick_dust_animation_data) },
-	{ "saw_blade_animation", TYPED_TABLE(saw_blade_animation_data) },
-	{ "saw_sparks_animation", TYPED_TABLE(saw_sparks_animation_data) },
-	{ "rising_saw_paths", &rising_saw_paths_data },
-	{ "saw_shaft_animation", TYPED_TABLE(saw_shaft_animation_data) },
-	{ "grate_step_cut_animation", TYPED_TABLE(grate_step_cut_animation_data) },
-	{ "grate_step_debris", &grate_step_debris_data },
-	{ "grate_step_debris_animations", TYPED_TABLE(grate_step_debris_animations_data) },
-	{ "geyser_animation", TYPED_TABLE(geyser_animation_data) },
-	{ "geyser_jet_animation", TYPED_TABLE(geyser_jet_animation_data) },
-	{ "geyser_row_patterns", &geyser_row_patterns_data },
-	{ "geyser_fronts", &geyser_fronts_data },
-	{ "geyser_lists", &geyser_lists_data },
-	{ "waterfall_parts", TYPED_TABLE(waterfall_parts_data) },
-	{ "waterfall_animation", TYPED_TABLE(waterfall_animation_data) },
-	{ "river_raft_spawners", &river_raft_spawners_data },
-	{ "river_raft_fall_animation", TYPED_TABLE(river_raft_fall_animation_data) },
-	{ "river_raft_foam_animation", TYPED_TABLE(river_raft_foam_animation_data) },
-	{ "river_raft_fall_palettes", &river_raft_fall_palettes_data },
-	{ "stone_block_positions", &stone_block_positions_data },
-	{ "geyser_line_starts", &geyser_line_starts_data },
-	{ "geyser_line_scripts", TYPED_TABLE(geyser_line_scripts_data) },
-	{ "geyser_burst_animation", TYPED_TABLE(geyser_burst_animation_data) },
-	{ "geyser_burst_spray_animation", TYPED_TABLE(geyser_burst_spray_animation_data) },
-	{ "propeller_machine_parts", TYPED_TABLE(propeller_machine_parts_data) },
-	{ "propeller_machine_animation", TYPED_TABLE(propeller_machine_animation_data) },
-	{ "propeller_machine_path", TYPED_TABLE(propeller_machine_path_data) },
-	{ "barred_gate_animation", TYPED_TABLE(barred_gate_animation_data) },
-	{ "scene_anchor_positions", &scene_anchor_positions_data },
-	{ "railing_parts", TYPED_TABLE(railing_parts_data) },
-	{ "direction_to_player_offsets", &direction_to_player_offsets_data },
-	{ "explosion_frames", &explosion_frames_data },
-	{ "debris_frames", &debris_frames_data },
-	{ "text_frames", &text_frames_data },
-	{ "ranking_letter_sprites", &ranking_letter_sprites_data },
-	{ "ranking_entry_x", &ranking_entry_x_data },
-	{ "ranking_entry_buttons", &ranking_entry_buttons_data },
-	{ "ranking_rank_texts", TYPED_TABLE(ranking_rank_texts_data) },
-	{ "countdown_second_texts", TYPED_TABLE(countdown_second_texts_data) },
-	{ "out_of_rank_text", TYPED_TABLE(out_of_rank_text_data) },
-	{ "default_ranking", &default_ranking_data },
-	{ "ranking_row_numbers", TYPED_TABLE(ranking_row_numbers_data) },
-	{ "ranking_portrait_frames", &ranking_portrait_frames_data },
-	{ "ranking_portrait_palettes", &ranking_portrait_palettes_data },
-	{ "ranking_name_sprites", &ranking_name_sprites_data },
-	{ "ranking_stage_sprites", &ranking_stage_sprites_data },
-	{ "chooser_idle_steps", &chooser_idle_steps_data },
-	{ "chooser_portrait_frames", &chooser_portrait_frames_data },
-	{ "chooser_portrait_palettes", &chooser_portrait_palettes_data },
-	{ "chooser_x_by_player", &chooser_x_by_player_data },
-	{ "chooser_button_bits", &chooser_button_bits_data },
-	{ "character_taken_bits", &character_taken_bits_data },
-	{ "chooser_player_labels", &chooser_player_labels_data },
-	{ "character_name_sprites", &character_name_sprites_data },
-	{ "join_chooser_portraits", &join_chooser_portraits_data },
-	{ "join_chooser_palettes", &join_chooser_palettes_data },
-	{ "chooser_voice_sounds", &chooser_voice_sounds_data },
-	{ "player_select_title_palettes", &player_select_title_palettes_data },
-	{ "wall_spawns", &wall_spawns_data },
-	{ "wall_kinds", &wall_kinds_data },
-	{ "falling_grate_animation", TYPED_TABLE(falling_grate_animation_data) },
-	{ "object_group_spawns", &object_group_spawns_data },
-	{ "stage_object_records", &stage_object_records_data },
-	{ "lava_rock_parts", TYPED_TABLE(lava_rock_parts_data) },
-	{ "lava_column_animation", TYPED_TABLE(lava_column_animation_data) },
-	{ "lava_column_parts", TYPED_TABLE(lava_column_parts_data) },
-	{ "lava_rock_glow_palettes", TYPED_TABLE(lava_rock_glow_palettes_data) },
-	{ "group_slot_triggers", &group_slot_triggers_data },
-	{ "ice_platform_piece_parts_2", TYPED_TABLE(ice_platform_falling_piece_parts_data) },
-	{ "group_leader_data", &group_leader_data_data },
-	{ "stage_record_spawns", &bridge_spawns_data },
-	{ "stage_object_records_2", &bridge_plank_records_data },
-	{ "rope_plank_animation", &rope_plank_animation_data },
-	{ "rope_plank_animation_2", &rope_plank_animation_odd_data },
-	{ "rope_plank_hitbox_size", &rope_plank_hitbox_size_data },
-	{ "rope_bridge_rope_offsets", &rope_plank_rope_0_dx_data },
-	{ "rope_bridge_rope_1_dy", &rope_bridge_rope_1_dy_data },
-	{ "rope_bridge_rope_2_dx", &rope_bridge_rope_2_dx_data },
-	{ "rope_bridge_rope_2_dy", &rope_bridge_rope_2_dy_data },
-	{ "wide_rope_bridge_rope_offsets", &wide_rope_bridge_rope_offsets_data },
-	{ "stage_00_rock_count", &stage_00_rock_count_data },
-	{ "stage_00_rock_pieces", TYPED_TABLE(stage_00_rock_pieces_data) },
-	{ "stage_00_platform_break_animation", TYPED_TABLE(stage_00_platform_break_animation_data) },
-	{ "stage_00_geyser_animation", TYPED_TABLE(stage_00_geyser_animation_data) },
-	{ "stage_00_geyser_column_sprites", &stage_00_geyser_column_sprites_data },
-	{ "rock_debris_animations", TYPED_TABLE(rock_debris_animations_data) },
-	{ "stage_00_geyser_speeds", TYPED_TABLE(stage_00_geyser_speeds_data) },
-	{ "falling_rock_count", &falling_rock_count_data },
-	{ "falling_rocks", TYPED_TABLE(falling_rocks_data) },
-	{ "message_box_kinds", TYPED_TABLE(message_box_kinds_data) },
-	{ "event_0f_messages", TYPED_TABLE(messages_mode_list_data) },
-	{ "stage_06_lightning_strikes", TYPED_TABLE(stage_06_lightning_strikes_data) },
-	{ "event_1a_scroll_script", TYPED_TABLE(event_1a_scroll_script_data) },
-	{ "event_1a_first_scroll_mode", &event_1a_first_scroll_mode_data },
-	{ "event_1a_first_scroll_speed", &event_1a_first_scroll_speed_data },
-	{ "escape_countdown_digits", &escape_countdown_digits_data },
-	{ "map_wipe_in_windows", TYPED_TABLE(map_wipe_in_windows_data) },
-	{ "map_wipe_out_windows", TYPED_TABLE(map_wipe_out_windows_data) },
-	{ "map_wipe_next_windows", TYPED_TABLE(map_wipe_next_windows_data) },
-	{ "map_stage_positions", TYPED_TABLE(map_stage_positions_data) },
-	{ "map_marker_layouts", TYPED_TABLE(map_marker_layouts_data) },
-	{ "map_number_badge_sprites", &map_number_badge_sprites_data },
-	{ "stage_map_markers", &stage_map_markers_data },
-	{ "stage_map_trails", &stage_map_trails_data },
-	{ "map_eggman_gesture_frames", &map_eggman_gesture_frames_data },
-	{ "stage_map_icons", &stage_map_icons_data },
-	{ "next_stage_map_icons", &next_stage_map_icons_data },
-	{ "stage_map_sounds_1", &stage_map_sounds_1_data },
-	{ "stage_map_sounds_2", &stage_map_sounds_2_data },
-	{ "stage_map_sounds_3", &stage_map_sounds_3_data },
-	{ "title_sonic_loop_frames", TYPED_TABLE(title_sonic_loop_frames_data) },
-	{ "title_sonic_rise_heights", &title_sonic_rise_heights_data },
-	{ "title_ray_frames", &title_ray_frames_data },
-	{ "title_mighty_frames", &title_mighty_frames_data },
-	{ "timed_spawns", TYPED_TABLE(timed_spawns_data) },
-	{ "title_smoke_puff_frames", TYPED_TABLE(title_smoke_puff_frames_data) },
-	{ "stage_ring_bonus_percents", &stage_ring_bonus_percents_data },
-	{ "stage_ring_counts", &stage_ring_counts_data },
-	{ "ring_tally_blink_palettes", &ring_tally_blink_palettes_data },
-	{ "percent_digit_sprites", &percent_digit_sprites_data },
-	{ "ring_tally_character_sounds", &ring_tally_character_sounds_data },
-	{ "ring_tally_backdrop_palettes", &ring_tally_backdrop_palettes_data },
-	{ "ring_tally_digits", &ring_tally_digits_data },
-	{ "ring_tally_portraits", &ring_tally_portraits_data },
-	{ "angle_octants", &angle_octants_data },
-	{ "video_register_defaults", &video_setting_defaults_data },
-	{ "attract_sound_mask", &attract_sound_mask_data },
-	{ "sprite_control_init", TYPED_TABLE(sprite_control_init_data) },
-	{ "sprite_list_header", &sprite_list_header_data },
-	{ "sprite_buffer_swaps", &sprite_buffer_swaps_data },
-	{ "line_direction_steps", &line_direction_steps_data },
-	{ "eeprom_defaults", &eeprom_defaults_data },
-	{ "default_settings", TYPED_TABLE(default_settings_data) },
-	{ "ram_test_patterns", &ram_test_patterns_data },
-	{ "rom_checksums", &rom_checksums_data },
-	{ "rom_checksum_ic8", &rom_checksum_ic8_data },
-	{ "common_start_prompt_texts", &common_start_prompt_texts_data },
-	{ "start_prompt_texts", &start_prompt_texts_data },
-	{ "common_start_prompt_position", &common_start_prompt_position_data },
-	{ "start_prompt_positions_3p", &start_prompt_positions_3p_data },
-	{ "start_prompt_position_p2", &start_prompt_position_p2_data },
-	{ "start_prompt_position_p3", &start_prompt_position_p3_data },
-	{ "start_prompt_positions_2p", &start_prompt_positions_2p_data },
-	{ "common_credit_position", &common_credit_position_data },
-	{ "credit_positions_3p", &credit_positions_3p_data },
-	{ "credit_position_p2", &credit_position_p2_data },
-	{ "credit_position_p3", &credit_position_p3_data },
-	{ "credit_positions_2p", &credit_positions_2p_data },
-	{ "stage_spawns_by_type", &stage_spawns_by_type_data },
-	{ "sine_table", &sine_table_data },
-	{ "cosine_table", &cosine_table_data },
-	{ "sine_of_300", &sine_of_300_data },
-	{ "cosine_of_300", &cosine_of_300_data },
-	{ "angle_ratios", &angle_ratios_data },
-	{ "text_font", TYPED_TABLE(text_font_data) },
-	{ "ending_eggman_flight_path", TYPED_TABLE(ending_eggman_flight_path_data) },
-	{ "fraction_slash_top_rows", &fraction_slash_top_rows_data },
-	{ "fraction_slash_bottom_rows", &fraction_slash_bottom_rows_data },
-	{ "warning_screen_text", TYPED_TABLE(warning_screen_text_data) },
-	{ "default_palette_list", TYPED_TABLE(default_palette_list_data) },
-	{ "tile_bank_1_palette_list", TYPED_TABLE(tile_bank_1_palette_list_data) },
-	{ "tile_bank_0_palette_list", TYPED_TABLE(tile_bank_0_palette_list_data) },
-	{ "stage_palettes", &stage_palettes_data },
-	{ "stage_floor_blocks", &stage_floor_blocks_data },
-	{ "no_floor_block", TYPED_TABLE(no_floor_block_data) },
-	{ "floor_slopes", &floor_slopes_data },
-	{ "floor_slope_factors", &floor_slope_factors_data },
-	{ "floor_slope_direction_tables", &floor_slope_direction_tables_data },
-	{ "slope_speed_direction_pairs", TYPED_TABLE(slope_speed_direction_pairs_data) },
-	{ "floor_types", &floor_types_data },
-	{ "stage_floor_block_bounds", &stage_floor_block_bounds_data },
-	{ "sonic_standing_animations", TYPED_TABLE(sonic_standing_animations_data) },
-	{ "mighty_standing_animations", TYPED_TABLE(mighty_standing_animations_data) },
-	{ "ray_standing_animations", TYPED_TABLE(ray_standing_animations_data) },
-	{ "sonic_walking_animations", TYPED_TABLE(sonic_walking_animations_data) },
-	{ "mighty_walking_animations", TYPED_TABLE(mighty_walking_animations_data) },
-	{ "ray_walking_animations", TYPED_TABLE(ray_walking_animations_data) },
-	{ "sonic_running_animations", TYPED_TABLE(sonic_running_animations_data) },
-	{ "mighty_running_animations", TYPED_TABLE(mighty_running_animations_data) },
-	{ "ray_running_animations", TYPED_TABLE(ray_running_animations_data) },
-	{ "sonic_running_fast_animations", TYPED_TABLE(sonic_running_fast_animations_data) },
-	{ "mighty_running_fast_animations", TYPED_TABLE(mighty_running_fast_animations_data) },
-	{ "ray_running_fast_animations", TYPED_TABLE(ray_running_fast_animations_data) },
-	{ "sonic_alternate_run_animations", TYPED_TABLE(sonic_alternate_run_animations_data) },
-	{ "mighty_alternate_run_animations", TYPED_TABLE(mighty_alternate_run_animations_data) },
-	{ "ray_alternate_run_animations", TYPED_TABLE(ray_alternate_run_animations_data) },
-	{ "sonic_attack_jump_animations", TYPED_TABLE(sonic_attack_jump_animations_data) },
-	{ "sonic_plain_jump_animations", TYPED_TABLE(sonic_plain_jump_animations_data) },
-	{ "mighty_attack_jump_animations", TYPED_TABLE(mighty_attack_jump_animations_data) },
-	{ "mighty_plain_jump_animations", TYPED_TABLE(mighty_plain_jump_animations_data) },
-	{ "ray_attack_jump_animations", TYPED_TABLE(ray_attack_jump_animations_data) },
-	{ "ray_plain_jump_animations", TYPED_TABLE(ray_plain_jump_animations_data) },
-	{ "teetering_animations", &teetering_animations_data },
-	{ "sonic_near_edge_fall_animation", TYPED_TABLE(sonic_near_edge_fall_animation_data) },
-	{ "mighty_near_edge_fall_animation", TYPED_TABLE(mighty_near_edge_fall_animation_data) },
-	{ "ray_near_edge_fall_animation", TYPED_TABLE(ray_near_edge_fall_animation_data) },
-	{ "sonic_far_edge_hang_animations", TYPED_TABLE(sonic_far_edge_hang_animations_data) },
-	{ "sonic_near_edge_hang_animations", TYPED_TABLE(sonic_near_edge_hang_animations_data) },
-	{ "mighty_far_edge_hang_animations", TYPED_TABLE(mighty_far_edge_hang_animations_data) },
-	{ "mighty_near_edge_hang_animations", TYPED_TABLE(mighty_near_edge_hang_animations_data) },
-	{ "ray_far_edge_hang_animations", TYPED_TABLE(ray_far_edge_hang_animations_data) },
-	{ "ray_near_edge_hang_animations", TYPED_TABLE(ray_near_edge_hang_animations_data) },
-	{ "sonic_climb_animation", TYPED_TABLE(sonic_climb_animation_data) },
-	{ "sonic_climb_over_animation", TYPED_TABLE(sonic_climb_over_animation_data) },
-	{ "sonic_climb_sideways_animation", TYPED_TABLE(sonic_climb_sideways_animation_data) },
-	{ "mighty_climb_animation", TYPED_TABLE(mighty_climb_animation_data) },
-	{ "mighty_climb_over_animation", TYPED_TABLE(mighty_climb_over_animation_data) },
-	{ "mighty_climb_sideways_animation", TYPED_TABLE(mighty_climb_sideways_animation_data) },
-	{ "ray_climb_animation", TYPED_TABLE(ray_climb_animation_data) },
-	{ "ray_climb_over_animation", TYPED_TABLE(ray_climb_over_animation_data) },
-	{ "ray_climb_sideways_animation", TYPED_TABLE(ray_climb_sideways_animation_data) },
-	{ "sonic_skid_animations", TYPED_TABLE(sonic_skid_animations_data) },
-	{ "mighty_skid_animations", TYPED_TABLE(mighty_skid_animations_data) },
-	{ "ray_skid_animations", TYPED_TABLE(ray_skid_animations_data) },
-	{ "sonic_hurt_animations", TYPED_TABLE(sonic_hurt_animations_data) },
-	{ "mighty_hurt_animations", TYPED_TABLE(mighty_hurt_animations_data) },
-	{ "ray_hurt_animations", TYPED_TABLE(ray_hurt_animations_data) },
-	{ "sonic_shocked_animations", TYPED_TABLE(sonic_shocked_animations_data) },
-	{ "mighty_shocked_animations", TYPED_TABLE(mighty_shocked_animations_data) },
-	{ "ray_shocked_animations", TYPED_TABLE(ray_shocked_animations_data) },
-	{ "attack_power_3_effect_animations", TYPED_TABLE(attack_power_3_effect_animations_data) },
-	{ "attack_power_4_effect_animations", TYPED_TABLE(attack_power_4_effect_animations_data) },
-	{ "sonic_bounce_records", &sonic_bounce_records_data },
-	{ "ray_bounce_records", &ray_bounce_records_data },
-	{ "mighty_bounce_records", &mighty_bounce_records_data },
-	{ "sonic_drift_animation", TYPED_TABLE(sonic_drift_animation_data) },
-	{ "drift_minus_x_start_animation", TYPED_TABLE(drift_minus_x_start_animation_data) },
-	{ "drift_minus_x_animation", TYPED_TABLE(drift_minus_x_animation_data) },
-	{ "drift_plus_x_start_animation", TYPED_TABLE(drift_plus_x_start_animation_data) },
-	{ "drift_plus_x_animation", TYPED_TABLE(drift_plus_x_animation_data) },
-	{ "ray_drift_animation", TYPED_TABLE(ray_drift_animation_data) },
-	{ "mighty_drift_animation", TYPED_TABLE(mighty_drift_animation_data) },
-	{ "sonic_geyser_hop_animation", TYPED_TABLE(sonic_geyser_hop_animation_data) },
-	{ "ray_geyser_hop_animation", TYPED_TABLE(ray_geyser_hop_animation_data) },
-	{ "mighty_geyser_hop_animation", TYPED_TABLE(mighty_geyser_hop_animation_data) },
-	{ "sonic_shrink_away_animation", TYPED_TABLE(sonic_shrink_away_animation_data) },
-	{ "ray_shrink_away_animation", TYPED_TABLE(ray_shrink_away_animation_data) },
-	{ "mighty_shrink_away_animation", TYPED_TABLE(mighty_shrink_away_animation_data) },
-	{ "sonic_state_1b_animation", TYPED_TABLE(sonic_short_animation_data) },
-	{ "ray_state_1b_animation", TYPED_TABLE(ray_short_animation_data) },
-	{ "mighty_state_1b_animation", TYPED_TABLE(mighty_short_animation_data) },
-	{ "sonic_opening_run_animation", TYPED_TABLE(sonic_opening_run_animation_data) },
-	{ "sonic_opening_voice_animation", TYPED_TABLE(sonic_opening_voice_animation_data) },
-	{ "ray_opening_run_animation", TYPED_TABLE(ray_opening_run_animation_data) },
-	{ "ray_opening_voice_animation", TYPED_TABLE(ray_opening_voice_animation_data) },
-	{ "mighty_opening_run_animation", TYPED_TABLE(mighty_opening_run_animation_data) },
-	{ "mighty_opening_voice_animation", TYPED_TABLE(mighty_opening_voice_animation_data) },
-	{ "sonic_stuck_animation", TYPED_TABLE(sonic_stuck_animation_data) },
-	{ "ray_stuck_animation", TYPED_TABLE(ray_stuck_animation_data) },
-	{ "mighty_stuck_animation", TYPED_TABLE(mighty_stuck_animation_data) },
-	{ "sonic_stuck_struggle_animations", &sonic_stuck_struggle_animations_data },
-	{ "sonic_stuck_escape_animation", TYPED_TABLE(sonic_stuck_escape_animation_data) },
-	{ "ray_stuck_struggle_animations", &ray_stuck_struggle_animations_data },
-	{ "ray_stuck_escape_animation", TYPED_TABLE(ray_stuck_escape_animation_data) },
-	{ "mighty_stuck_struggle_animations", &mighty_stuck_struggle_animations_data },
-	{ "mighty_stuck_escape_animation", TYPED_TABLE(mighty_stuck_escape_animation_data) },
-	{ "stuck_effect_animation", TYPED_TABLE(stuck_effect_animation_data) },
-	{ "ledge_recover_headings", &ledge_recover_headings_data },
-	{ "floor_type_player_states", &floor_type_player_states_data },
-	{ "screen_edge_scroll_carry_flags", &screen_edge_scroll_carry_flags_data },
-	{ "skid_dust_animation", TYPED_TABLE(skid_dust_animation_data) },
-	{ "player_palette_lists", &player_palette_lists_data },
-	{ "floor_block_side_codes", &floor_block_side_codes_data },
-	{ "heading_speed_factors", &heading_speed_factors_data },
-	{ "screen_edge_push_directions", &screen_edge_push_directions_data },
-	{ "max_health_by_setting", &max_health_by_setting_data },
-	{ "hud_gauge_positions_3p", &hud_gauge_positions_3p_data },
-	{ "hud_gauge_positions_2p", &hud_gauge_positions_2p_data },
-	{ "hud_portrait_positions_3p", &hud_portrait_positions_3p_data },
-	{ "hud_portrait_positions_2p", &hud_portrait_positions_2p_data },
-	{ "hud_portrait_sprites", &hud_portrait_sprites_data },
-	{ "hud_stage_rings_positions", &hud_stage_rings_positions_data },
-	{ "floor_1_facing_bases", &platform_run_facings_data },
-	{ "shocked_palettes", &shocked_palettes_data },
-	{ "fall_sprite_priorities", &fall_sprite_priorities_data },
-	{ "hop_speeds_by_speed", &hop_speeds_by_speed_data },
-	{ "shrink_away_positions", &shrink_away_positions_data },
-	{ "hud_prompt_positions_3p", &hud_prompt_positions_3p_data },
-	{ "hud_prompt_positions_2p", &hud_prompt_positions_2p_data },
-	{ "hud_wait_text", TYPED_TABLE(hud_wait_text_data) },
-	{ "hud_text_positions_3p", &hud_text_positions_3p_data },
-	{ "hud_text_positions_2p", &hud_text_positions_2p_data },
-	{ "hud_message_blank_text", TYPED_TABLE(hud_message_blank_text_data) },
-	{ "opening_scene_player_positions", &opening_scene_player_positions_data },
-	{ "attack_text", TYPED_TABLE(attack_text_data) },
-	{ "sinking_shadow_animation", TYPED_TABLE(sinking_shadow_animation_data) },
-	{ "player_state_stops_move", &player_state_stops_move_data },
-	{ "stage_player_entries", &stage_player_entries_data },
-	{ "sonic_floor_8_ride_animation", TYPED_TABLE(sonic_floor_8_ride_animation_data) },
-	{ "ray_floor_8_ride_animation", TYPED_TABLE(ray_floor_8_ride_animation_data) },
-	{ "mighty_floor_8_ride_animation", TYPED_TABLE(mighty_floor_8_ride_animation_data) },
-	{ "sonic_floor_8_landing_animation", TYPED_TABLE(sonic_floor_8_landing_animation_data) },
-	{ "ray_floor_8_landing_animation", TYPED_TABLE(ray_floor_8_landing_animation_data) },
-	{ "mighty_floor_8_landing_animation", TYPED_TABLE(mighty_floor_8_landing_animation_data) },
-	{ "hud_continue_positions_3p", &hud_continue_positions_3p_data },
-	{ "hud_continue_positions_2p", &hud_continue_positions_2p_data },
-	{ "hud_continue_text", TYPED_TABLE(hud_continue_text_data) },
-	{ "hud_game_over_positions_3p", &hud_game_over_positions_3p_data },
-	{ "hud_game_over_positions_2p", &hud_game_over_positions_2p_data },
-	{ "hud_game_over_text", TYPED_TABLE(hud_game_over_text_data) },
-	{ "hud_ring_count_blank_text", TYPED_TABLE(hud_ring_count_blank_text_data) },
-	{ "hud_ring_count_positions_3p", &hud_ring_count_positions_3p_data },
-	{ "hud_ring_count_positions_2p", &hud_ring_count_positions_2p_data },
-	{ "stage_goals", &stage_goals_data },
-	{ "stage_goal_exit_paths", &stage_goal_exit_paths_data },
-	{ "sonic_stun_recover_animation", TYPED_TABLE(sonic_stun_recover_animation_data) },
-	{ "ray_stun_recover_animation", TYPED_TABLE(ray_stun_recover_animation_data) },
-	{ "mighty_stun_recover_animation", TYPED_TABLE(mighty_stun_recover_animation_data) },
-	{ "ray_stunned_animation", TYPED_TABLE(ray_stunned_animation_data) },
-	{ "tumble_effect_y_offsets", &tumble_effect_y_offsets_data },
-	{ "tumble_effect_depth_offsets", &tumble_effect_depth_offsets_data },
-	{ "blown_away_effect_animation", TYPED_TABLE(blown_away_effect_animation_data) },
-	{ "tumble_effect_animation", TYPED_TABLE(tumble_effect_animation_data) },
-	{ "sonic_tumble_animations", TYPED_TABLE(sonic_tumble_animations_data) },
-	{ "ray_tumble_animations", TYPED_TABLE(ray_tumble_animations_data) },
-	{ "mighty_tumble_animations", TYPED_TABLE(mighty_tumble_animations_data) },
-	{ "sonic_knocked_out_animations", TYPED_TABLE(sonic_knocked_out_animations_data) },
-	{ "ray_knocked_out_animations", TYPED_TABLE(ray_knocked_out_animations_data) },
-	{ "mighty_knocked_out_animations", TYPED_TABLE(mighty_knocked_out_animations_data) },
-	{ "sonic_seesaw_launch_animation", TYPED_TABLE(sonic_seesaw_launch_animation_data) },
-	{ "ray_seesaw_launch_animation", TYPED_TABLE(ray_seesaw_launch_animation_data) },
-	{ "mighty_seesaw_launch_animation", TYPED_TABLE(mighty_seesaw_launch_animation_data) },
-	{ "sonic_trapped_animation", TYPED_TABLE(sonic_trapped_animation_data) },
-	{ "ray_trapped_animation", TYPED_TABLE(ray_trapped_animation_data) },
-	{ "mighty_trapped_animation", TYPED_TABLE(mighty_trapped_animation_data) },
-	{ "sonic_trap_struggle_animations", &sonic_trap_struggle_animations_data },
-	{ "ray_trap_struggle_animations", &ray_trap_struggle_animations_data },
-	{ "mighty_trap_struggle_animations", &mighty_trap_struggle_animations_data },
-	{ "sonic_pit_sinking_animation", TYPED_TABLE(sonic_pit_sinking_animation_data) },
-	{ "ray_pit_sinking_animation", TYPED_TABLE(ray_pit_sinking_animation_data) },
-	{ "mighty_pit_sinking_animation", TYPED_TABLE(mighty_pit_sinking_animation_data) },
-	{ "pit_sinking_shadow_animation", TYPED_TABLE(pit_sinking_shadow_animation_data) },
-	{ "edge_voice_scroll_ranges", &edge_voice_scroll_ranges_data },
-	{ "stage_restart_points", &stage_restart_points_data },
-	{ "player_path_offsets", &player_path_offsets_data },
-	{ "sound_commands", &sound_commands_data },
-	{ "bookkeeping_defaults", &bookkeeping_defaults_data },
-	{ "starting_health_by_vitality", &starting_health_by_vitality_data },
-	{ "test_menu_cursor_positions", &test_menu_cursor_positions_data },
-	{ "game_assignments_cursor_positions", &game_assignments_cursor_positions_data },
-	{ "coin_assignments_cursor_positions", &coin_assignments_cursor_positions_data },
-	{ "coin_manual_cursor_positions", &coin_manual_cursor_positions_data },
-	{ "bookkeeping_cursor_positions", &bookkeeping_cursor_positions_data },
-	{ "backup_clear_cursor_positions", &backup_clear_cursor_positions_data },
-	{ "test_menu_text", TYPED_TABLE(test_menu_text_data) },
-	{ "individual_mode_text", TYPED_TABLE(individual_mode_text_data) },
-	{ "test_menu_output_test_text", TYPED_TABLE(test_menu_output_test_text_data) },
-	{ "continue_mode_text", TYPED_TABLE(continue_mode_text_data) },
-	{ "test_cursor_arrow", &test_cursor_arrow_data },
-	{ "test_cursor_space", &test_cursor_space_data },
-	{ "sound_test_text", TYPED_TABLE(sound_test_text_data) },
-	{ "crt_test_color_bars", TYPED_TABLE(crt_test_color_bars_data) },
-	{ "crt_test_border_lines", &crt_test_border_lines_data },
-	{ "crt_test_1_text", TYPED_TABLE(crt_test_1_text_data) },
-	{ "crt_test_2_text", TYPED_TABLE(crt_test_2_text_data) },
-	{ "game_assignments_text", TYPED_TABLE(game_assignments_text_data) },
-	{ "monitor_flip_normal_text", TYPED_TABLE(monitor_flip_normal_text_data) },
-	{ "monitor_flip_reverse_text", TYPED_TABLE(monitor_flip_reverse_text_data) },
-	{ "cabinet_type_texts", &cabinet_type_texts_data },
-	{ "moving_seat_erase_text", TYPED_TABLE(moving_seat_erase_text_data) },
-	{ "advertise_sound_off_text", TYPED_TABLE(advertise_sound_off_text_data) },
-	{ "advertise_sound_on_text", TYPED_TABLE(advertise_sound_on_text_data) },
-	{ "start_button_use_text", TYPED_TABLE(start_button_use_text_data) },
-	{ "start_button_no_use_text", TYPED_TABLE(start_button_no_use_text_data) },
-	{ "moving_seat_use_text", TYPED_TABLE(moving_seat_use_text_data) },
-	{ "moving_seat_no_use_text", TYPED_TABLE(moving_seat_no_use_text_data) },
-	{ "vitality_setting_numbers", &vitality_setting_numbers_data },
-	{ "output_test_seat_text", TYPED_TABLE(output_test_seat_text_data) },
-	{ "output_test_no_use_text", TYPED_TABLE(output_test_no_use_text_data) },
-	{ "output_test_text", TYPED_TABLE(output_test_text_data) },
-	{ "output_test_1p_on_text", TYPED_TABLE(output_test_1p_on_text_data) },
-	{ "output_test_1p_off_text", TYPED_TABLE(output_test_1p_off_text_data) },
-	{ "output_test_2p_on_text", TYPED_TABLE(output_test_2p_on_text_data) },
-	{ "output_test_2p_off_text", TYPED_TABLE(output_test_2p_off_text_data) },
-	{ "credits_to_start_texts", &credits_to_start_texts_data },
-	{ "coins_per_credit_texts", &coins_per_credit_texts_data },
-	{ "bonus_adder_texts", &bonus_adder_texts_data },
-	{ "coin_setting_texts", &coin_setting_texts_data },
-	{ "coin_setting_texts_individual", &coin_setting_texts_individual_data },
-	{ "individual_coin_setting_numbers", &individual_coin_setting_numbers_data },
-	{ "coin_setting_values", &coin_setting_values_data },
-	{ "chute_1_credit_cell_positions", &chute_1_credit_cell_positions_data },
-	{ "chute_2_credit_cell_positions", &chute_2_credit_cell_positions_data },
-	{ "input_test_start_erase_text", TYPED_TABLE(input_test_start_erase_text_data) },
-	{ "input_test_text_3p", TYPED_TABLE(input_test_text_3p_data) },
-	{ "input_test_text", TYPED_TABLE(input_test_text_data) },
-	{ "input_test_chute_3_text", TYPED_TABLE(input_test_chute_3_text_data) },
-	{ "input_test_chute_2_text", TYPED_TABLE(input_test_chute_2_text_data) },
-	{ "input_test_bits_3p", &input_test_bits_3p_data },
-	{ "input_test_bits_2p", &input_test_bits_2p_data },
-	{ "input_test_bits_no_start_3p", &input_test_bits_no_start_3p_data },
-	{ "input_test_bits_no_start_2p", &input_test_bits_no_start_2p_data },
-	{ "input_test_on_texts_3p", &input_test_on_texts_3p_data },
-	{ "input_test_on_texts_2p", &input_test_on_texts_2p_data },
-	{ "input_test_on_texts_no_start_3p", &input_test_on_texts_no_start_3p_data },
-	{ "input_test_on_texts_no_start_2p", &input_test_on_texts_no_start_2p_data },
-	{ "input_test_off_texts_3p", &input_test_off_texts_3p_data },
-	{ "input_test_off_texts_2p", &input_test_off_texts_2p_data },
-	{ "input_test_off_texts_no_start_3p", &input_test_off_texts_no_start_3p_data },
-	{ "input_test_off_texts_no_start_2p", &input_test_off_texts_no_start_2p_data },
-	{ "input_test_coin_1_on_text", TYPED_TABLE(input_test_coin_1_on_text_data) },
-	{ "input_test_coin_1_off_text", TYPED_TABLE(input_test_coin_1_off_text_data) },
-	{ "input_test_coin_2_on_text", TYPED_TABLE(input_test_coin_2_on_text_data) },
-	{ "input_test_coin_2_off_text", TYPED_TABLE(input_test_coin_2_off_text_data) },
-	{ "input_test_coin_3_on_text", TYPED_TABLE(input_test_coin_3_on_text_data) },
-	{ "input_test_coin_3_off_text", TYPED_TABLE(input_test_coin_3_off_text_data) },
-	{ "input_test_trackball_1_good_text", TYPED_TABLE(input_test_trackball_1_good_text_data) },
-	{ "input_test_trackball_2_good_text", TYPED_TABLE(input_test_trackball_2_good_text_data) },
-	{ "input_test_trackball_3_good_text", TYPED_TABLE(input_test_trackball_3_good_text_data) },
-	{ "input_test_cursor_top_limits", &input_test_cursor_top_limits_data },
-	{ "input_test_cursor_bottom_limits", &input_test_cursor_bottom_limits_data },
-	{ "backup_clear_text", TYPED_TABLE(backup_clear_text_data) },
-	{ "backup_clear_done_text", TYPED_TABLE(backup_clear_done_text_data) },
-	{ "backup_clear_completed_text", TYPED_TABLE(backup_clear_completed_text_data) },
-	{ "memory_test_text", TYPED_TABLE(memory_test_text_data) },
-	{ "memory_test_done_text", TYPED_TABLE(memory_test_done_text_data) },
-	{ "memory_test_error_text", TYPED_TABLE(memory_test_error_text_data) },
-	{ "memory_test_dashes_text", TYPED_TABLE(memory_test_dashes_text_data) },
-	{ "memory_test_result_texts", TYPED_TABLE(memory_test_result_texts_data) },
-	{ "memory_test_good_offsets", &memory_test_good_offsets_data },
-	{ "memory_test_bad_offsets", &memory_test_bad_offsets_data },
-	{ "eeprom_caution_text", TYPED_TABLE(eeprom_caution_text_data) },
-	{ "small_large_texts", &small_large_texts_data },
-	{ "attract_demo_1_inputs", TYPED_TABLE(attract_demo_1_inputs_data) },
-	{ "attract_demo_2_inputs", TYPED_TABLE(attract_demo_2_inputs_data) },
-	{ "stage_0c_far_layer_script", TYPED_TABLE(stage_0c_far_layer_script_data) },
-	{ "stage_0d_far_layer_script", TYPED_TABLE(stage_0d_far_layer_script_data) },
-	{ "stage_0e_far_layer_script", TYPED_TABLE(stage_0e_far_layer_script_data) },
-	{ "stage_0f_far_layer_script", TYPED_TABLE(stage_0f_far_layer_script_data) },
-	{ "clear_tile_page_00_script", TYPED_TABLE(clear_tile_page_00_script_data) },
-	{ "clear_tile_page_03_script", TYPED_TABLE(clear_tile_page_03_script_data) },
-	{ "clear_tile_page_0a_script", TYPED_TABLE(clear_tile_page_0a_script_data) },
-	{ "clear_tile_page_0b_script", TYPED_TABLE(clear_tile_page_0b_script_data) },
-	{ "clear_tile_page_0c_script", TYPED_TABLE(clear_tile_page_0c_script_data) },
-	{ "clear_tile_page_0d_script", TYPED_TABLE(clear_tile_page_0d_script_data) },
-	{ "clear_tile_page_0f_script", TYPED_TABLE(clear_tile_page_0f_script_data) },
-	{ "clear_tile_page_10_script", TYPED_TABLE(clear_tile_page_10_script_data) },
-	{ "clear_tile_page_11_script", TYPED_TABLE(clear_tile_page_11_script_data) },
-	{ "clear_tile_page_12_script", TYPED_TABLE(clear_tile_page_12_script_data) },
-	{ "clear_tile_page_05_script", TYPED_TABLE(clear_tile_page_05_script_data) },
-	{ "clear_tile_page_06_script", TYPED_TABLE(clear_tile_page_06_script_data) },
-	{ "clear_tile_page_07_script", TYPED_TABLE(clear_tile_page_07_script_data) },
-	{ "clear_tile_page_08_script", TYPED_TABLE(clear_tile_page_08_script_data) },
-	{ "stage_00_tower_top_page_1_script", TYPED_TABLE(stage_00_tower_top_page_1_script_data) },
-	{ "stage_00_tower_top_page_3_script", TYPED_TABLE(stage_00_tower_top_page_3_script_data) },
-	{ "stage_00_tower_top_page_0_script", TYPED_TABLE(stage_00_tower_top_page_0_script_data) },
-	{ "stage_00_tower_top_page_2_script", TYPED_TABLE(stage_00_tower_top_page_2_script_data) },
-	{ "stage_00_exit_tower_wall_script", TYPED_TABLE(stage_00_exit_tower_wall_script_data) },
-	{ "stage_00_exit_beam_script", TYPED_TABLE(stage_00_exit_beam_script_data) },
-	{ "stage_00_exit_beam_end_script", TYPED_TABLE(stage_00_exit_beam_end_script_data) },
-	{ "stage_00_exit_zoom_page_0_script", TYPED_TABLE(stage_00_exit_zoom_page_0_script_data) },
-	{ "stage_00_exit_zoom_page_1_script", TYPED_TABLE(stage_00_exit_zoom_page_1_script_data) },
-	{ "stage_00_exit_zoom_page_2_script", TYPED_TABLE(stage_00_exit_zoom_page_2_script_data) },
-	{ "cloudy_horizon_script", TYPED_TABLE(cloudy_horizon_script_data) },
-	{ "stage_06_island_tower_script", TYPED_TABLE(stage_06_island_tower_script_data) },
-	{ "stage_06_upper_jaw_script", TYPED_TABLE(stage_06_upper_jaw_script_data) },
-	{ "stage_06_lower_jaw_script", TYPED_TABLE(stage_06_lower_jaw_script_data) },
-	{ "stage_06_forest_script", TYPED_TABLE(stage_06_forest_script_data) },
-	{ "stage_00_coast_script", TYPED_TABLE(stage_00_coast_script_data) },
-	{ "stage_00_horizon_script", TYPED_TABLE(stage_00_horizon_script_data) },
-	{ "blue_sky_script", TYPED_TABLE(blue_sky_script_data) },
-	{ "aerial_city_script", TYPED_TABLE(aerial_city_script_data) },
-	{ "default_far_layer_script", TYPED_TABLE(default_far_layer_script_data) },
-	{ "stage_04_far_layer_script", TYPED_TABLE(stage_04_far_layer_script_data) },
-	{ "stage_04_far_layer_fill_script", TYPED_TABLE(stage_04_far_layer_fill_script_data) },
-	{ "map_monitor_script", TYPED_TABLE(map_monitor_script_data) },
-	{ "map_eggman_head_script", TYPED_TABLE(map_eggman_head_script_data) },
-	{ "stage_0a_far_layer_script", TYPED_TABLE(stage_0a_far_layer_script_data) },
-	{ "stage_10_far_layer_script", TYPED_TABLE(stage_10_far_layer_script_data) },
-	{ "ending_eggman_machine_script", TYPED_TABLE(ending_eggman_machine_script_data) },
-	{ "ending_stripes_script", TYPED_TABLE(ending_stripes_script_data) },
-	{ "sonic_head_pattern_script", TYPED_TABLE(sonic_head_pattern_script_data) },
-	{ "ending_logo_script", TYPED_TABLE(ending_logo_script_data) },
-	{ "ending_bars_script", TYPED_TABLE(ending_bars_script_data) },
-	{ "winners_dont_use_drugs_script", TYPED_TABLE(winners_dont_use_drugs_script_data) },
-	{ "recycle_it_script", TYPED_TABLE(recycle_it_script_data) },
-	{ "stage_08_far_layer_script", TYPED_TABLE(stage_08_far_layer_script_data) },
-	{ "title_sky_script", TYPED_TABLE(title_sky_script_data) },
-	{ "title_waving_background_script", TYPED_TABLE(title_waving_background_script_data) },
-	{ "title_copyright_text", &title_copyright_text_data },
-	{ "geyser_row_delays", &geyser_row_delays_data },
-	{ "wall_editor_far_label", &wall_editor_far_label_data },
-	{ "wall_editor_near_label", &wall_editor_near_label_data },
-	{ "map_marker_blink_sprites", &map_marker_blink_sprites_data },
-	{ "title_sky_cycle_palettes", &title_sky_cycle_palettes_data },
-	{ "stage_04_cycle_palettes", &stage_04_cycle_palettes_data },
-	{ "stage_09_cycle_palettes", &stage_09_cycle_palettes_data },
-	{ "stage_06_cycle_palettes_0", &stage_06_cycle_palettes_0_data },
-	{ "stage_06_cycle_palettes_1", &stage_06_cycle_palettes_1_data },
-	{ "stage_0a_cycle_palettes_1", &stage_0a_cycle_palettes_1_data },
-	{ "stage_0a_cycle_palettes_0", &stage_0a_cycle_palettes_0_data },
-	{ "stage_0c_cycle_palettes", &stage_0c_cycle_palettes_data },
-	{ "stage_0d_0e_cycle_palettes", &stage_0d_0e_cycle_palettes_data },
-	{ "stage_0f_cycle_palettes_0", &stage_0f_cycle_palettes_0_data },
-	{ "stage_0f_cycle_palettes_1", &stage_0f_cycle_palettes_1_data },
-	{ "stage_10_cycle_palettes_0", &stage_10_cycle_palettes_0_data },
-	{ "stage_10_cycle_palettes_1", &stage_10_cycle_palettes_1_data },
-	{ "ending_eggman_cycle_palettes", &ending_eggman_cycle_palettes_data },
-	{ "blank_tile_set_lists", &blank_tile_set_lists_data },
-	{ "object_types", &object_types_data },
-	{ "bookkeeping_chute_3_erase_text", &bookkeeping_chute_3_erase_text_data },
-	{ "bookkeeping_text", &bookkeeping_text_data },
-	{ "chute_1_coin_text", &chute_1_coin_text_data },
-	{ "chute_1_coins_text", &chute_1_coins_text_data },
-	{ "chute_2_coin_text", &chute_2_coin_text_data },
-	{ "chute_2_coins_text", &chute_2_coins_text_data },
-	{ "coin_assignments_common_text", &coin_assignments_common_text_data },
-	{ "coin_assignments_text", &coin_assignments_text_data },
-	{ "coin_chute_2_label_erase_text", &coin_chute_2_label_erase_text_data },
-	{ "coin_chute_labels_text", &coin_chute_labels_text_data },
-	{ "coin_chute_type_common_text", &coin_chute_type_common_text_data },
-	{ "coin_chute_type_individual_text", &coin_chute_type_individual_text_data },
-	{ "coin_credit_rows_erase_text", &coin_credit_rows_erase_text_data },
-	{ "coin_manual_page_common_text", &coin_manual_page_common_text_data },
-	{ "coin_manual_page_text", &coin_manual_page_text_data },
-	{ "coin_setting_erase_text", &coin_setting_erase_text_data },
-	{ "coin_setting_number_erase_text", &coin_setting_number_erase_text_data },
-	{ "coin_setting_number_manual_text", &coin_setting_number_manual_text_data },
-	{ "coin_setting_text_1", &coin_setting_text_1_data },
-	{ "coin_setting_text_1_individual", &coin_setting_text_1_individual_data },
-	{ "coin_setting_text_manual", &coin_setting_text_manual_data },
-	{ "coin_setting_text_manual_individual", &coin_setting_text_manual_individual_data },
-	{ "credits_label_text", &credits_label_text_data },
-	{ "fraction_digit_font", &fraction_digit_font_data },
-	{ "free_play_text", &free_play_text_data },
-	{ "two_credits_one_play_text", &two_credits_one_play_text_data },
-	{ "sprite_frame_records", &sprite_frame_records_data },
+	{ "attract_sequence", BYTES(attract_sequence) },
+	{ "mixer_defaults", HALVES(mixer_defaults), sizeof(struct video_mixing_table) / 2u },
+	{ "player_objects", TYPED_TABLE(player_objects), TABLE_RECORDS, &object_start_list_layout, 1u },
+	{ "player_objects_alt", TYPED_TABLE(player_restart_objects), TABLE_RECORDS, &object_start_list_layout, 1u },
+	{ "bridge_sag_curve", BYTES(bridge_sag_curve) },
+	{ "stage_events", TYPED_TABLE(stage_events), TABLE_LISTS, &stage_event_layout, 19u },
+	{ "stage_link_points", TYPED_TABLE(stage_link_points), TABLE_LISTS, &stage_link_point_layout, 19u },
+	{ "stage_select_mode_text", BYTES(stage_select_mode_text) },
+	{ "stage_number_text", BYTES(stage_number_text) },
+	{ "continue_text", BYTES(continue_text) },
+	{ "game_over_string", TYPED_TABLE(game_over_string), TABLE_RECORDS, &string_record_layout },
+	{ "you_failed_string", TYPED_TABLE(you_failed_string), TABLE_RECORDS, &string_record_layout },
+	{ "stage_order", HALVES(stage_order) },
+	{ "stage_select_cleared_values", HALVES(stage_select_cleared_values) },
+	{ "stage_start_sounds", BYTES(stage_start_sounds) },
+	{ "stage_layer_blending", TYPED_TABLE(stage_layer_blending), TABLE_LISTS, &layer_blend_list_layout, 19u },
+	{ "stage_name_banners", TYPED_TABLE(stage_name_banners), TABLE_LISTS, &stage_name_banner_layout, 19u },
+	{ "cleared_banner_x", HALVES(cleared_banner_x) },
+	{ "cleared_banner_y", HALVES(cleared_banner_y) },
+	{ "cleared_banner_animation", HALVES(cleared_banner_animation) },
+	{ "banner_letter_animation", HALVES(banner_letter_animation) },
+	{ "banner_sparkle_animation", HALVES(banner_sparkle_animation) },
+	{ "floor_4_slow_run_steps", BYTES(slow_floor_run_steps) },
+	{ "player_effect_animation", HALVES(player_effect_animation) },
+	{ "floor_8_idle_animation_sonic", HALVES(floor_8_idle_animation_sonic) },
+	{ "floor_8_escape_animation_sonic", HALVES(floor_8_escape_animation_sonic) },
+	{ "floor_8_idle_animation_ray", HALVES(floor_8_idle_animation_ray) },
+	{ "floor_8_escape_animation_ray", HALVES(floor_8_escape_animation_ray) },
+	{ "floor_8_idle_animation_mighty", HALVES(floor_8_idle_animation_mighty) },
+	{ "floor_8_escape_animation_mighty", HALVES(floor_8_escape_animation_mighty) },
+	{ "flail_animation_sonic", HALVES(flail_animation_sonic) },
+	{ "flail_animation_ray", HALVES(flail_animation_ray) },
+	{ "flail_animation_mighty", HALVES(flail_animation_mighty) },
+	{ "object_climb_animation_sonic", HALVES(object_climb_animation_sonic) },
+	{ "object_climb_animation_ray_2", HALVES(object_climb_animation_ray_2) },
+	{ "object_climb_animation_ray", HALVES(object_climb_animation_ray) },
+	{ "object_climb_animation_mighty", HALVES(object_climb_animation_mighty) },
+	{ "hud_name_positions_3p", HALVES(hud_name_positions_3p) },
+	{ "hud_name_positions_2p", HALVES(hud_name_positions_2p) },
+	{ "hud_mighty_name_text", BYTES(hud_mighty_name_text) },
+	{ "hud_gauge_ring_palettes", HALVES(hud_gauge_ring_palettes) },
+	{ "hud_gauge_hit_palettes", HALVES(hud_gauge_hit_palettes) },
+	{ "hud_gauge_low_health_palettes", HALVES(hud_gauge_low_health_palettes) },
+	{ "hud_portrait_hurt_palettes_sonic", HALVES(hud_portrait_hurt_palettes_sonic) },
+	{ "hud_portrait_hurt_palettes_ray", HALVES(hud_portrait_hurt_palettes_ray) },
+	{ "hud_portrait_hurt_palettes_mighty", HALVES(hud_portrait_hurt_palettes_mighty) },
+	{ "hud_portrait_low_health_palettes_sonic", HALVES(hud_portrait_low_health_palettes_sonic) },
+	{ "hud_portrait_low_health_palettes_ray", HALVES(hud_portrait_low_health_palettes_ray) },
+	{ "hud_portrait_low_health_palettes_mighty", HALVES(hud_portrait_low_health_palettes_mighty) },
+	{ "hud_no_continue_text", BYTES(hud_no_continue_text) },
+	{ "sink_depth_limits", HALVES(sink_depth_limits) },
+	{ "climb_zone_effect_animation", HALVES(climb_zone_effect_animation) },
+	{ "intro_marker_animation", HALVES(intro_marker_animation) },
+	{ "spike_panel_frame_sequence", BYTES(spike_panel_frame_sequence) },
+	{ "spike_panel_step_durations", HALVES(spike_panel_step_durations) },
+	{ "spike_panel_head_offsets", HALVES(spike_panel_head_offsets) },
+	{ "spike_panel_head_sprites", HALVES(spike_panel_head_sprites) },
+	{ "spike_panel_part_1_offsets", HALVES(spike_panel_part_1_offsets) },
+	{ "spike_panel_part_1_sprite_flags", HALVES(spike_panel_part_1_sprite_flags) },
+	{ "spike_panel_part_1_sprites", HALVES(spike_panel_part_1_sprites) },
+	{ "spike_panel_part_2_offsets", HALVES(spike_panel_part_2_offsets) },
+	{ "spike_panel_part_2_sprites", HALVES(spike_panel_part_2_sprites) },
+	{ "electric_pole_rise_frames", BYTES(electric_pole_rise_frames) },
+	{ "electric_pole_sprites", HALVES(electric_pole_sprites) },
+	{ "electric_pole_front_spark_sprites", HALVES(electric_pole_front_spark_sprites) },
+	{ "electric_pole_side_spark_sprites", HALVES(electric_pole_side_spark_sprites) },
+	{ "electric_pole_side_spark_offsets_x", HALVES(electric_pole_side_spark_offsets_x) },
+	{ "metal_wall_part_tables", TYPED_TABLE(metal_wall_parts), TABLE_RECORDS, &metal_wall_parts_layout, 1u },
+	{ "metal_wall_sprites", HALVES(metal_wall_sprites) },
+	{ "metal_wall_dust_sprites", HALVES(metal_wall_dust_sprites) },
+	{ "metal_wall_damage_frames", BYTES(metal_wall_damage_frames) },
+	{ "flame_machine_capsule_sprites", HALVES(flame_machine_capsule_sprites) },
+	{ "flame_machine_hit_palettes", HALVES(flame_machine_hit_palettes) },
+	{ "flame_machine_rod_sprites", HALVES(flame_machine_rod_sprites) },
+	{ "flame_machine_back_wall_offsets", HALVES(flame_machine_back_wall_offsets) },
+	{ "flame_machine_back_wall_frames", BYTES(flame_machine_back_wall_frames) },
+	{ "flame_machine_arm_sprites", HALVES(flame_machine_arm_sprites) },
+	{ "flame_machine_arm_part_sprites", HALVES(flame_machine_arm_part_sprites) },
+	{ "flame_machine_arm_frames", BYTES(flame_machine_arm_frames) },
+	{ "flame_machine_arm_sway_offsets", BYTES(flame_machine_arm_sway_offsets) },
+	{ "flame_machine_cannon_hit_palettes", HALVES(flame_machine_cannon_hit_palettes) },
+	{ "flame_machine_flame_offsets", HALVES(flame_machine_flame_offsets) },
+	{ "flame_machine_flame_frames", BYTES(flame_machine_flame_frames) },
+	{ "flame_machine_flame_sprites", HALVES(flame_machine_flame_sprites) },
+	{ "flame_machine_flame_shadow_sprites", HALVES(flame_machine_flame_shadow_sprites) },
+	{ "flame_machine_flame_directions", HALVES(flame_machine_flame_directions) },
+	{ "spiked_disc_sprites", HALVES(spiked_disc_sprites) },
+	{ "spiked_disc_hold_offsets", HALVES(spiked_disc_hold_offsets) },
+	{ "treadmill_belt_sprites", HALVES(treadmill_belt_sprites) },
+	{ "treadmill_lift_forces", WORDS(treadmill_lift_forces) },
+	{ "treadmill_roller_sprites", HALVES(treadmill_roller_sprites) },
+	{ "treadmill_roller_part_sprites", HALVES(treadmill_roller_part_sprites) },
+	{ "flame_jet_nozzle_sprites", HALVES(flame_jet_nozzle_sprites) },
+	{ "flame_jet_flame_sprites", HALVES(flame_jet_flame_sprites) },
+	{ "push_crate_break_sprites", HALVES(push_crate_break_sprites) },
+	{ "push_crate_push_angles", WORDS(push_crate_push_angles) },
+	{ "ice_launcher_sprites", HALVES(ice_launcher_sprites) },
+	{ "ice_launcher_frame_durations", HALVES(ice_launcher_frame_durations) },
+	{ "ice_cube_speeds", HALVES(ice_cube_speeds) },
+	{ "ice_launcher_frames", BYTES(ice_launcher_frames) },
+	{ "ice_launcher_hitbox_sizes", HALVES(ice_launcher_hitbox_sizes) },
+	{ "ice_launcher_hitbox_offsets", BYTES(ice_launcher_hitbox_offsets) },
+	{ "wall_pad_frames", BYTES(wall_pad_frames) },
+	{ "wall_pad_sprites", HALVES(wall_pad_sprites) },
+	{ "wall_pad_frame_durations", HALVES(wall_pad_frame_durations) },
+	{ "whirlwind_sprites", HALVES(whirlwind_sprites) },
+	{ "whirlwind_vanish_sprites", HALVES(whirlwind_vanish_sprites) },
+	{ "centipede_head_frames", HALVES(centipede_head_frames) },
+	{ "sand_puff_frames", HALVES(sand_puff_frames) },
+	{ "centipede_tail_frames", HALVES(centipede_tail_frames) },
+	{ "crawler_head_frames", HALVES(crawler_head_frames) },
+	{ "crawler_tail_frames", HALVES(crawler_tail_frames) },
+	{ "crawler_walk_steps", BYTES(crawler_walk_steps) },
+	{ "crawler_segment_frames", HALVES(crawler_segment_frames) },
+	{ "crawler_collision_boxes", TYPED_TABLE(crawler_collision_boxes), TABLE_RECORDS, &hitbox_size_and_offset_layout },
+	{ "crawler_segment_offsets", HALVES(crawler_segment_offsets) },
+	{ "crawler_tail_offsets", HALVES(crawler_tail_offsets) },
+	{ "crawler_head_offsets", HALVES(crawler_head_offsets) },
+	{ "eggman_booth_frames", HALVES(eggman_booth_frames) },
+	{ "eggman_booth_frame_durations", BYTES(eggman_booth_frame_durations) },
+	{ "eggman_booth_steps", BYTES(eggman_booth_steps) },
+	{ "wall_piece_frames", HALVES(wall_piece_frames) },
+	{ "wall_piece_boxes", TYPED_TABLE(wall_piece_boxes), TABLE_RECORDS, &hitbox_size_and_offset_layout },
+	{ "shaking_block_frames", HALVES(shaking_block_frames) },
+	{ "shaking_block_boxes", TYPED_TABLE(shaking_block_boxes), TABLE_RECORDS, &hitbox_size_and_offset_layout },
+	{ "sand_rock_crumble_frames", HALVES(sand_rock_crumble_frames) },
+	{ "snow_mound_burst_frames", HALVES(snow_mound_burst_frames) },
+	{ "rock_wall_break_frames", HALVES(rock_wall_break_frames) },
+	{ "rock_wall_sparkle_frames", HALVES(rock_wall_sparkle_frames) },
+	{ "rock_wall_glint_steps", BYTES(rock_wall_glint_steps) },
+	{ "rock_wall_glint_frames", HALVES(rock_wall_glint_frames) },
+	{ "eggman_teleport_steps", BYTES(eggman_teleport_steps) },
+	{ "eggman_teleport_frames", HALVES(eggman_teleport_frames) },
+	{ "eggman_teleport_durations", HALVES(eggman_teleport_durations) },
+	{ "sand_arch_spray_frames", HALVES(sand_arch_spray_frames) },
+	{ "fence_post_offsets", HALVES(fence_post_offsets) },
+	{ "fence_post_boxes", HALVES(fence_post_boxes) },
+	{ "fence_post_box_offsets", BYTES(fence_post_box_offsets) },
+	{ "fence_arc_flags", HALVES(fence_arc_flags) },
+	{ "fence_arc_offsets", HALVES(fence_arc_offsets) },
+	{ "fence_arc_frames", HALVES(fence_arc_frames) },
+	{ "mine_bubble_frames", HALVES(mine_bubble_frames) },
+	{ "mine_bubble_frames_2", HALVES(mine_bubble_frames_middle) },
+	{ "mine_sink_steps", BYTES(mine_sink_steps) },
+	{ "mine_frames", HALVES(mine_frames) },
+	{ "underwater_explosion_frames", HALVES(underwater_explosion_frames) },
+	{ "underwater_explosion_durations", BYTES(underwater_explosion_durations) },
+	{ "mine_flash_steps", BYTES(mine_flash_steps) },
+	{ "mine_flash_palettes", HALVES(mine_flash_palettes) },
+	{ "mine_splash_frames", HALVES(mine_splash_frames) },
+	{ "mine_splash_spray_frames", HALVES(mine_splash_spray_frames) },
+	{ "eggman_talk_steps", BYTES(eggman_talk_steps) },
+	{ "eggman_press_durations", HALVES(eggman_press_durations) },
+	{ "eggman_talk_frames", HALVES(eggman_talk_frames) },
+	{ "eggman_press_frames", HALVES(eggman_press_frames) },
+	{ "eggman_run_frames", HALVES(eggman_run_frames) },
+	{ "eggman_scene_texts", BYTES(eggman_scene_texts) },
+	{ "eggman_scene_text_durations", HALVES(eggman_scene_text_durations) },
+	{ "eggman_scene_sounds", HALVES(eggman_scene_sounds) },
+	{ "button_box_steps", BYTES(button_box_steps) },
+	{ "button_box_durations", HALVES(button_box_durations) },
+	{ "button_box_frames", HALVES(button_box_frames) },
+	{ "lid_trap_close_steps", BYTES(lid_trap_close_steps) },
+	{ "lid_trap_lid_frames", HALVES(lid_trap_lid_frames) },
+	{ "turtle_swim_frames", HALVES(turtle_swim_frames) },
+	{ "turtle_head_steps", BYTES(turtle_head_steps) },
+	{ "turtle_head_frames", HALVES(turtle_head_frames) },
+	{ "turtle_swim_speeds", HALVES(turtle_swim_speeds) },
+	{ "eel_head_frames", HALVES(eel_head_frames) },
+	{ "eel_head_retract_frames", HALVES(eel_head_retract_frames) },
+	{ "eel_head_extend_frames", HALVES(eel_head_extend_frames) },
+	{ "eel_part_frames", HALVES(eel_part_frames) },
+	{ "eel_part_steps", BYTES(eel_part_steps) },
+	{ "eel_part_frames_2", HALVES(eel_inner_part_frames) },
+	{ "breakable_panel_break_frames", HALVES(breakable_panel_break_frames) },
+	{ "breakable_panel_glow_steps", BYTES(breakable_panel_glow_steps) },
+	{ "breakable_panel_glow_palettes", HALVES(breakable_panel_glow_palettes) },
+	{ "white_puff_frames", HALVES(white_puff_frames) },
+	{ "checker_pad_frames", HALVES(checker_pad_frames) },
+	{ "static_triangle_frames", HALVES(static_triangle_frames) },
+	{ "eel_den_collapse_frames", HALVES(eel_den_collapse_frames) },
+	{ "stage_block_map_widths", BYTES(stage_block_map_widths) },
+	{ "stage_block_maps", TYPED_TABLE(stage_block_maps), TABLE_LISTS, &bytes_layout, 19u },
+	{ "stage_section_directions_x", TYPED_TABLE(stage_section_directions_x), TABLE_LISTS, &halves_layout, 19u },
+	{ "stage_section_directions_y", TYPED_TABLE(stage_section_directions_y), TABLE_LISTS, &halves_layout, 19u },
+	{ "stage_section_limits_x", TYPED_TABLE(stage_section_limits_x), TABLE_LISTS, &halves_layout, 19u },
+	{ "stage_section_limits_y", TYPED_TABLE(stage_section_limits_y), TABLE_LISTS, &halves_layout, 19u },
+	{ "stage_section_ends", TYPED_TABLE(stage_section_ends), TABLE_LISTS, &halves_layout, 19u },
+	{ "stage_scroll_ends", HALVES(stage_scroll_ends) },
+	{ "stage_initial_tile_sets", TYPED_TABLE(stage_initial_tile_sets), TABLE_LISTS, &words_layout, 19u },
+	{ "stage_camera_origins_x", HALVES(stage_camera_origins_x) },
+	{ "stage_camera_origins_y", HALVES(stage_camera_origins_y) },
+	{ "stage_view_offsets_x", HALVES(stage_view_offsets_x) },
+	{ "stage_view_offsets_y", HALVES(stage_view_offsets_y) },
+	{ "stage_scroll_modes", TYPED_TABLE(stage_scroll_modes), TABLE_LISTS, &halves_layout, 19u },
+	{ "stage_fast_scroll_ranges", TYPED_TABLE(stage_fast_scroll_ranges), TABLE_LISTS, &halves_layout, 19u },
+	{ "stage_section_speeds", TYPED_TABLE(stage_section_speeds), TABLE_LISTS, &bytes_layout, 19u },
+	{ "stage_section_follow_speeds", TYPED_TABLE(stage_section_follow_speeds), TABLE_LISTS, &bytes_layout, 19u },
+	{ "stage_tile_sets", TYPED_TABLE(stage_tile_sets), TABLE_LINKS, &stage_tile_set_layout, 19u },
+	{ "scroll_skip_panel_text", BYTES(scroll_skip_panel_text) },
+	{ "scroll_skip_blank_text", BYTES(scroll_skip_blank_text) },
+	{ "scroll_skip_value_lists", TYPED_TABLE(scroll_skip_value_lists), TABLE_LINKS, &scroll_skip_values_layout, 3u },
+	{ "scroll_skip_last_points", HALVES(scroll_skip_last_points) },
+	{ "ground_layer_picture_palette", HALVES(ground_layer_picture_palette) },
+	{ "stage_palette_sets", TYPED_TABLE(stage_palette_sets), TABLE_LINKS, &palette_load_list_layout, 20u },
+	{ "stage_tile_bank_bits", BYTES(stage_tile_bank_bits) },
+	{ "stage_layer_priorities", BYTES(stage_layer_priorities) },
+	{ "stage_layer_disables", BYTES(stage_layer_disables) },
+	{ "stage_rowscroll_settings", HALVES(stage_rowscroll_settings) },
+	{ "stage_far_layer_widths", BYTES(stage_far_layer_widths) },
+	{ "stage_far_layer_block_maps", TYPED_TABLE(stage_far_layer_block_maps), TABLE_LINKS, &bytes_layout, 20u },
+	{ "far_layer_quadrant_grid", BYTES(far_layer_quadrant_grid) },
+	{ "timed_spawns_2", HALVES(timed_spawns_2) },
+	{ "ending_tower_frames", HALVES(ending_tower_frames) },
+	{ "ending_dust_cloud_frames", HALVES(ending_dust_cloud_frames) },
+	{ "ending_road_frames", HALVES(ending_road_frames) },
+	{ "ending_music_cues", HALVES(ending_music_cues) },
+	{ "credits_team_logo_parts", HALVES(credits_team_logo_parts) },
+	{ "credits_director_parts", HALVES(credits_director_parts) },
+	{ "credits_program_parts", HALVES(credits_program_parts) },
+	{ "credits_design_parts", HALVES(credits_design_parts) },
+	{ "credits_sound_parts", HALVES(credits_sound_parts) },
+	{ "credits_voice_actor_parts", HALVES(credits_voice_actor_parts) },
+	{ "credits_special_thanks_parts", HALVES(credits_special_thanks_parts) },
+	{ "ending_portrait_frames", HALVES(ending_portrait_frames) },
+	{ "ending_name_plate_frames", HALVES(ending_name_plate_frames) },
+	{ "ending_portrait_palettes", HALVES(ending_portrait_palettes) },
+	{ "ending_portrait_backdrop_palettes", HALVES(ending_portrait_backdrop_palettes) },
+	{ "timed_spawns_3", HALVES(timed_spawns_3) },
+	{ "ending_eggman_turn_frames", HALVES(ending_eggman_turn_frames) },
+	{ "ending_sonic_run_frames", HALVES(ending_sonic_run_frames) },
+	{ "ending_ray_run_frames", HALVES(ending_ray_run_frames) },
+	{ "ending_mighty_run_frames", HALVES(ending_mighty_run_frames) },
+	{ "ending_sonic_body_frames", HALVES(ending_sonic_body_frames) },
+	{ "ending_sonic_leg_frames", HALVES(ending_sonic_leg_frames) },
+	{ "ending_ray_body_frames", HALVES(ending_ray_body_frames) },
+	{ "ending_ray_leg_frames", HALVES(ending_ray_leg_frames) },
+	{ "ending_mighty_body_frames", HALVES(ending_mighty_body_frames) },
+	{ "ending_mighty_leg_frames", HALVES(ending_mighty_leg_frames) },
+	{ "ending_debris_1_path", HALVES(ending_debris_1_path) },
+	{ "ending_debris_2_path", HALVES(ending_debris_2_path) },
+	{ "ending_debris_3_path", HALVES(ending_debris_3_path) },
+	{ "ending_tower_blast_frames", HALVES(ending_tower_blast_frames) },
+	{ "ending_horizon_blast_frames", HALVES(ending_horizon_blast_frames) },
+	{ "ending_big_explosion_frames", HALVES(ending_big_explosion_frames) },
+	{ "ending_big_explosion_frames_2", HALVES(ending_big_explosion_frames_2) },
+	{ "stage_template_spawns", TYPED_TABLE(stage_template_spawns), TABLE_LISTS, &ring_row_layout, 19u },
+	{ "stage_object_templates", TYPED_TABLE(stage_object_templates), TABLE_RECORDS, &stage_object_template_layout },
+	{ "ring_animation", HALVES(ring_animation) },
+	{ "ring_glint_animation", HALVES(ring_glint_animation) },
+	{ "ring_sparkle_animation", HALVES(ring_sparkle_animation) },
+	{ "stage_spawns_by_handler", TYPED_TABLE(stage_spawns_by_handler), TABLE_LISTS, &handler_spawn_record_layout, 19u },
+	{ "spiked_roller_kinds", TYPED_TABLE(spiked_roller_kinds), TABLE_LISTS, &spiked_roller_kind_layout },
+	{ "spiked_roller_part_frames", BYTES(spiked_roller_part_frames) },
+	{ "catapult_launch_delays", HALVES(catapult_launch_delays) },
+	{ "object_pair_templates", TYPED_TABLE(object_pair_templates), TABLE_RECORDS, &object_pair_template_layout },
+	{ "stage_03_floor_block_kinds", TYPED_TABLE(stage_03_floor_block_kinds), TABLE_RECORDS, &stage_03_floor_block_kind_layout, 7u },
+	{ "spiked_roller_animation", HALVES(spiked_roller_animation) },
+	{ "spiked_roller_frames", HALVES(spiked_roller_frames) },
+	{ "spiked_roller_animation_speeds", BYTES(spiked_roller_animation_speeds) },
+	{ "spiked_roller_events", TYPED_TABLE(spiked_roller_events), TABLE_LISTS, &halves_layout },
+	{ "roller_wall_fragment_count", HALVES(roller_wall_fragment_count) },
+	{ "roller_wall_fragments", TYPED_TABLE(roller_wall_fragments), TABLE_RECORDS, &rock_debris_piece_layout },
+	{ "spiked_roller_rumble_delays", BYTES(spiked_roller_rumble_delays) },
+	{ "flame_animation", HALVES(flame_animation) },
+	{ "fireball_animation", TYPED_TABLE(fireball_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "fireball_emitter_lists", TYPED_TABLE(fireball_emitter_lists), TABLE_LISTS, &fireball_emitter_list_layout },
+	{ "boulder_animation", HALVES(boulder_animation) },
+	{ "door_fragments", TYPED_TABLE(door_fragments), TABLE_RECORDS, &door_fragment_layout },
+	{ "door_roller_layout", TYPED_TABLE(door_roller_layout), TABLE_RECORDS, &door_roller_spawn_layout },
+	{ "object_steps", TYPED_TABLE(object_steps), TABLE_RECORDS, &back_zone_record_layout },
+	{ "floor_sign_sprites", HALVES(floor_sign_sprites) },
+	{ "screen_sign_kinds", TYPED_TABLE(screen_sign_kinds), TABLE_RECORDS, &screen_sign_kind_layout },
+	{ "object_kinds", TYPED_TABLE(object_kinds), TABLE_RECORDS, &sign_kind_layout },
+	{ "cage_bar_animation", HALVES(cage_bar_animation) },
+	{ "bubble_animation", HALVES(bubble_animation) },
+	{ "bubble_heights", HALVES(bubble_heights) },
+	{ "pacer_end_positions", HALVES(pacer_end_positions) },
+	{ "opening_ground_animation", HALVES(opening_ground_animation) },
+	{ "opening_machine_landed_animation", TYPED_TABLE(opening_machine_landed_animation), TABLE_RECORDS, &part_list_animation_layout, 1u },
+	{ "opening_machine_fly_away_animation", TYPED_TABLE(opening_machine_fly_away_animation), TABLE_RECORDS, &part_list_animation_layout, 1u },
+	{ "opening_machine_leap_animation", TYPED_TABLE(opening_machine_leap_animation), TABLE_RECORDS, &part_list_animation_layout, 1u },
+	{ "how_to_play_button_hand_animation", TYPED_TABLE(how_to_play_button_hand_animation), TABLE_RECORDS, &part_list_animation_layout, 1u },
+	{ "how_to_play_button_hand_parts", TYPED_TABLE(how_to_play_button_hand_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "how_to_play_trackball_animation", HALVES(how_to_play_trackball_animation) },
+	{ "how_to_play_button_presses", HALVES(how_to_play_button_presses) },
+	{ "machine_animation", HALVES(machine_animation) },
+	{ "machine_flame_animation", HALVES(machine_flame_animation) },
+	{ "machine_fire_script", HALVES(machine_fire_script) },
+	{ "spawns_with_next_handler", TYPED_TABLE(machine_fireballs), TABLE_RECORDS, &machine_fireball_list_layout, 1u },
+	{ "fire_vent_list", HALVES(fire_vent_list) },
+	{ "fire_vent_blast_animation", HALVES(fire_vent_blast_animation) },
+	{ "fire_vent_glow_palettes", HALVES(fire_vent_glow_palettes) },
+	{ "fire_vent_blast_palettes", HALVES(fire_vent_blast_palettes) },
+	{ "scenery_sprite_kinds", TYPED_TABLE(scenery_sprite_kinds), TABLE_LISTS, &scenery_kind_record_layout, 14u },
+	{ "eggman_speech_scripts", TYPED_TABLE(eggman_speech_scripts), TABLE_LISTS, &eggman_speech_step_layout },
+	{ "ram_target_part_list_2", TYPED_TABLE(ram_target_part_list_2), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "ram_target_part_list_3", TYPED_TABLE(ram_target_part_list_3), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "scenery_sprite_palettes", HALVES(scenery_sprite_palettes) },
+	{ "ram_target_damage_script", TYPED_TABLE(ram_target_damage_script), TABLE_RECORDS, &ram_target_damage_step_layout },
+	{ "ram_target_animation", HALVES(ram_target_animation) },
+	{ "ram_target_debris_count", HALVES(ram_target_debris_count) },
+	{ "ram_target_debris", TYPED_TABLE(ram_target_debris), TABLE_RECORDS, &ram_target_piece_layout },
+	{ "group_leader_hold_records", TYPED_TABLE(group_leader_hold_records), TABLE_LISTS, &group_leader_hold_record_layout, 5u },
+	{ "collapsing_bridge_plank_animation", HALVES(collapsing_bridge_plank_animation) },
+	{ "burning_boulder_flame_layout", TYPED_TABLE(burning_boulder_flame_layout), TABLE_RECORDS, &burning_boulder_flame_offset_layout },
+	{ "burning_boulder_roll_animation", HALVES(burning_boulder_roll_animation) },
+	{ "falling_ember_speeds", HALVES(falling_ember_speeds) },
+	{ "falling_ember_animation", HALVES(falling_ember_animation) },
+	{ "falling_ember_slope_burst_animation", HALVES(falling_ember_slope_burst_animation) },
+	{ "falling_ember_burst_animation", HALVES(falling_ember_burst_animation) },
+	{ "burning_boulder_records", TYPED_TABLE(burning_boulder_records), TABLE_RECORDS, &burning_boulder_record_layout },
+	{ "burning_boulder_roll_rates", BYTES(burning_boulder_roll_rates) },
+	{ "seesaw_parts", TYPED_TABLE(seesaw_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "seesaw_animation", HALVES(seesaw_animation) },
+	{ "scene_carrier_records", TYPED_TABLE(scene_carrier_records), TABLE_LISTS, &scene_carrier_record_layout },
+	{ "fire_wall_parts", TYPED_TABLE(fire_wall_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "fire_trench_flame_heights", HALVES(fire_trench_flame_heights) },
+	{ "fire_trench_flame_animation", HALVES(fire_trench_flame_animation) },
+	{ "ember_emitter_end_positions", HALVES(ember_emitter_end_positions) },
+	{ "bridge_fire_script", HALVES(bridge_fire_script) },
+	{ "lava_flow_animation", HALVES(lava_flow_animation) },
+	{ "lava_flow_parts", TYPED_TABLE(lava_flow_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "lava_flow_script", HALVES(lava_flow_script) },
+	{ "lava_steam_animation", HALVES(lava_steam_animation) },
+	{ "lava_steam_puff_count", HALVES(lava_steam_puff_count) },
+	{ "lava_steam_puff_offsets", HALVES(lava_steam_puff_offsets) },
+	{ "lava_flame_animation", HALVES(lava_flame_animation) },
+	{ "lava_flame_animation_2", HALVES(lava_flame_animation_2) },
+	{ "fire_wall_animation", HALVES(fire_wall_animation) },
+	{ "icicle_dropper_records", TYPED_TABLE(icicle_dropper_records), TABLE_LISTS, &icicle_dropper_record_layout },
+	{ "ice_floor_floors", TYPED_TABLE(ice_floors), TABLE_RECORDS, &ice_floor_layout, 2u },
+	{ "icicle_crack_animation", TYPED_TABLE(icicle_crack_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "sand_face_animation", HALVES(sand_face_animation) },
+	{ "sand_face_fall_animation", HALVES(sand_face_fall_animation) },
+	{ "sand_stream_frames", HALVES(sand_stream_frames) },
+	{ "sand_face_parts", TYPED_TABLE(sand_face_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "sand_stream_parts", TYPED_TABLE(sand_stream_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "sinkhole_animation", HALVES(sinkhole_animation) },
+	{ "rimmed_sinkhole_animation", HALVES(rimmed_sinkhole_animation) },
+	{ "sinkhole_growth_records", HALVES(sinkhole_growth_records) },
+	{ "quicksand_palettes", HALVES(quicksand_palettes) },
+	{ "tornado_column_animation", HALVES(tornado_column_animation) },
+	{ "tornado_column_top_frames", HALVES(tornado_column_top_frames) },
+	{ "tornado_records", TYPED_TABLE(tornado_records), TABLE_LISTS, &tornado_start_record_layout },
+	{ "tornado_kind_0_end_record", HALVES(tornado_kind_0_end_record) },
+	{ "quicksand_parts", TYPED_TABLE(quicksand_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "quicksand_animation", HALVES(quicksand_animation) },
+	{ "sink_swirl_effects", TYPED_TABLE(sink_swirl_effects), TABLE_RECORDS, &sink_swirl_effect_layout },
+	{ "fire_front_paths", TYPED_TABLE(fire_front_paths), TABLE_LISTS, &fire_front_path_start_layout },
+	{ "biting_head_paths", TYPED_TABLE(biting_head_paths), TABLE_LISTS, &biting_head_path_start_layout },
+	{ "biting_head_frames", HALVES(biting_head_frames) },
+	{ "biting_head_move_frames", HALVES(biting_head_move_frames) },
+	{ "biting_head_bite_steps", HALVES(biting_head_bite_steps) },
+	{ "biting_head_bite_step_records", TYPED_TABLE(biting_head_bite_step_records), TABLE_RECORDS, &biting_head_bite_step_layout },
+	{ "biting_head_parts", TYPED_TABLE(biting_head_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "biting_head_bounce", BYTES(biting_head_bounce) },
+	{ "biting_head_clip_entry", BYTES(biting_head_clip_entry) },
+	{ "brick_wall_bricks", HALVES(brick_wall_bricks) },
+	{ "brick_wall_brick_records", TYPED_TABLE(brick_wall_brick_records), TABLE_RECORDS, &brick_wall_brick_layout },
+	{ "brick_wall_dust", HALVES(brick_wall_dust) },
+	{ "brick_wall_dust_records", HALVES(brick_wall_dust_records) },
+	{ "brick_dust_animation", HALVES(brick_dust_animation) },
+	{ "saw_blade_animation", HALVES(saw_blade_animation) },
+	{ "saw_sparks_animation", HALVES(saw_sparks_animation) },
+	{ "rising_saw_paths", TYPED_TABLE(rising_saw_paths), TABLE_LISTS, &rising_saw_path_start_layout },
+	{ "saw_shaft_animation", HALVES(saw_shaft_animation) },
+	{ "grate_step_cut_animation", HALVES(grate_step_cut_animation) },
+	{ "grate_step_debris", TYPED_TABLE(grate_step_debris), TABLE_RECORDS, &grate_step_debris_list_layout, 1u },
+	{ "geyser_animation", TYPED_TABLE(geyser_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "geyser_jet_animation", TYPED_TABLE(geyser_jet_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "geyser_row_patterns", TYPED_TABLE(geyser_row_patterns), TABLE_LISTS, &bytes_layout },
+	{ "geyser_fronts", TYPED_TABLE(geyser_fronts), TABLE_LISTS, &geyser_front_record_layout },
+	{ "waterfall_parts", TYPED_TABLE(waterfall_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "waterfall_animation", HALVES(waterfall_animation) },
+	{ "river_raft_spawners", TYPED_TABLE(river_raft_spawners), TABLE_LISTS, &river_raft_spawner_record_layout },
+	{ "river_raft_fall_animation", HALVES(river_raft_fall_animation) },
+	{ "river_raft_foam_animation", HALVES(river_raft_foam_animation) },
+	{ "river_raft_fall_palettes", HALVES(river_raft_fall_palettes) },
+	{ "stone_block_positions", HALVES(stone_block_positions) },
+	{ "geyser_line_starts", TYPED_TABLE(geyser_line_starts), TABLE_RECORDS, &geyser_line_start_layout },
+	{ "geyser_burst_animation", HALVES(geyser_burst_animation) },
+	{ "geyser_burst_spray_animation", HALVES(geyser_burst_spray_animation) },
+	{ "propeller_machine_parts", TYPED_TABLE(propeller_machine_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "propeller_machine_animation", HALVES(propeller_machine_animation) },
+	{ "propeller_machine_path", HALVES(propeller_machine_path) },
+	{ "barred_gate_animation", HALVES(barred_gate_animation) },
+	{ "scene_anchor_positions", HALVES(scene_anchor_positions) },
+	{ "railing_parts", TYPED_TABLE(railing_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "direction_to_player_offsets", HALVES(direction_to_player_offsets) },
+	{ "explosion_frames", HALVES(explosion_frames) },
+	{ "debris_frames", HALVES(debris_frames) },
+	{ "text_frames", HALVES(text_frames) },
+	{ "ranking_letter_sprites", HALVES(ranking_letter_sprites) },
+	{ "ranking_entry_x", HALVES(ranking_entry_x) },
+	{ "ranking_entry_buttons", BYTES(ranking_entry_buttons) },
+	{ "ranking_rank_texts", BYTES(ranking_rank_texts) },
+	{ "countdown_second_texts", BYTES(countdown_second_texts) },
+	{ "out_of_rank_text", BYTES(out_of_rank_text) },
+	{ "default_ranking", TYPED_TABLE(default_ranking), TABLE_RECORDS, &default_ranking_record_layout },
+	{ "ranking_row_numbers", BYTES(ranking_row_numbers) },
+	{ "ranking_portrait_frames", TYPED_TABLE(ranking_portrait_frames), TABLE_LINKS, &halves_layout, 3u },
+	{ "ranking_portrait_palettes", HALVES(ranking_portrait_palettes) },
+	{ "ranking_name_sprites", HALVES(ranking_name_sprites) },
+	{ "ranking_stage_sprites", HALVES(ranking_stage_sprites) },
+	{ "chooser_idle_steps", BYTES(chooser_idle_steps) },
+	{ "chooser_portrait_frames", HALVES(chooser_portrait_frames) },
+	{ "chooser_portrait_palettes", HALVES(chooser_portrait_palettes) },
+	{ "chooser_x_by_player", HALVES(chooser_x_by_player) },
+	{ "chooser_button_bits", BYTES(chooser_button_bits) },
+	{ "character_taken_bits", BYTES(character_taken_bits) },
+	{ "chooser_player_labels", HALVES(chooser_player_labels) },
+	{ "character_name_sprites", HALVES(character_name_sprites) },
+	{ "join_chooser_portraits", HALVES(join_chooser_portraits) },
+	{ "join_chooser_palettes", HALVES(join_chooser_palettes) },
+	{ "chooser_voice_sounds", BYTES(chooser_voice_sounds) },
+	{ "player_select_title_palettes", HALVES(player_select_title_palettes) },
+	{ "wall_spawns", TYPED_TABLE(wall_spawns), TABLE_LISTS, &wall_spawn_layout, 19u },
+	{ "wall_kinds", TYPED_TABLE(wall_kinds), TABLE_RECORDS, &wall_kind_layout },
+	{ "falling_grate_animation", HALVES(falling_grate_animation) },
+	{ "object_group_spawns", TYPED_TABLE(object_group_spawns), TABLE_LISTS, &group_spawn_record_layout, 19u },
+	{ "stage_object_records", TYPED_TABLE(stage_object_records), TABLE_RECORDS, &stage_object_record_layout },
+	{ "lava_rock_parts", TYPED_TABLE(lava_rock_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "lava_column_animation", HALVES(lava_column_animation) },
+	{ "lava_column_parts", TYPED_TABLE(lava_column_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "lava_rock_glow_palettes", HALVES(lava_rock_glow_palettes) },
+	{ "ice_platform_piece_parts_2", TYPED_TABLE(ice_platform_falling_piece_parts), TABLE_RECORDS, &sprite_part_list_layout, 1u },
+	{ "stage_record_spawns", TYPED_TABLE(bridge_spawns), TABLE_LISTS, &bridge_spawn_record_layout, 19u },
+	{ "stage_object_records_2", TYPED_TABLE(bridge_plank_records), TABLE_RECORDS, &bridge_plank_record_layout },
+	{ "rope_bridge_rope_offsets", HALVES(rope_bridge_rope_offsets) },
+	{ "wide_rope_bridge_rope_offsets", HALVES(wide_rope_bridge_rope_offsets) },
+	{ "stage_00_rock_count", HALVES(stage_00_rock_count) },
+	{ "stage_00_rock_pieces", TYPED_TABLE(stage_00_rock_pieces), TABLE_RECORDS, &rock_debris_piece_layout },
+	{ "stage_00_platform_break_animation", HALVES(stage_00_platform_break_animation) },
+	{ "stage_00_geyser_animation", HALVES(stage_00_geyser_animation) },
+	{ "stage_00_geyser_column_sprites", HALVES(stage_00_geyser_column_sprites) },
+	{ "stage_00_geyser_speeds", HALVES(stage_00_geyser_speeds) },
+	{ "falling_rock_count", HALVES(falling_rock_count) },
+	{ "falling_rocks", TYPED_TABLE(falling_rocks), TABLE_RECORDS, &falling_rock_layout },
+	{ "message_box_kinds", HALVES(message_box_kinds) },
+	{ "event_0f_messages", HALVES(messages_mode_list) },
+	{ "stage_06_lightning_strikes", TYPED_TABLE(stage_06_lightning_strikes), TABLE_RECORDS, &stage_06_lightning_strike_layout },
+	{ "event_1a_scroll_script", HALVES(event_1a_scroll_script) },
+	{ "event_1a_first_scroll_mode", HALVES(event_1a_first_scroll_mode) },
+	{ "event_1a_first_scroll_speed", HALVES(event_1a_first_scroll_speed) },
+	{ "escape_countdown_digits", HALVES(escape_countdown_digits) },
+	{ "map_wipe_in_windows", HALVES(map_wipe_in_windows) },
+	{ "map_wipe_out_windows", HALVES(map_wipe_out_windows) },
+	{ "map_wipe_next_windows", HALVES(map_wipe_next_windows) },
+	{ "map_stage_positions", HALVES(map_stage_positions) },
+	{ "map_marker_layouts", HALVES(map_marker_layouts) },
+	{ "stage_map_markers", BYTES(stage_map_markers) },
+	{ "stage_map_trails", TYPED_TABLE(stage_map_trails), TABLE_LINKS, &map_trail_layout, 20u },
+	{ "map_eggman_gesture_frames", BYTES(map_eggman_gesture_frames) },
+	{ "stage_map_icons", HALVES(stage_map_icons) },
+	{ "next_stage_map_icons", HALVES(next_stage_map_icons) },
+	{ "stage_map_sounds_1", BYTES(stage_map_sounds_1) },
+	{ "stage_map_sounds_2", BYTES(stage_map_sounds_2) },
+	{ "stage_map_sounds_3", BYTES(stage_map_sounds_3) },
+	{ "title_sonic_loop_frames", BYTES(title_sonic_loop_frames) },
+	{ "title_sonic_rise_heights", BYTES(title_sonic_rise_heights) },
+	{ "title_ray_frames", HALVES(title_ray_frames) },
+	{ "title_mighty_frames", HALVES(title_mighty_frames) },
+	{ "timed_spawns", HALVES(timed_spawns) },
+	{ "title_smoke_puff_frames", HALVES(title_smoke_puff_frames) },
+	{ "stage_ring_bonus_percents", BYTES(stage_ring_bonus_percents) },
+	{ "stage_ring_counts", BYTES(stage_ring_counts) },
+	{ "ring_tally_blink_palettes", HALVES(ring_tally_blink_palettes) },
+	{ "percent_digit_sprites", HALVES(percent_digit_sprites) },
+	{ "ring_tally_character_sounds", BYTES(ring_tally_character_sounds) },
+	{ "ring_tally_backdrop_palettes", HALVES(ring_tally_backdrop_palettes) },
+	{ "ring_tally_digits", HALVES(ring_tally_digits) },
+	{ "ring_tally_portraits", TYPED_TABLE(ring_tally_portraits), TABLE_LINKS, &halves_layout, 3u },
+	{ "angle_octants", HALVES(angle_octants) },
+	{ "video_register_defaults", HALVES(video_setting_defaults) },
+	{ "attract_sound_mask", WORDS(attract_sound_mask) },
+	{ "sprite_control_init", BYTES(sprite_control_init) },
+	{ "sprite_list_header", HALVES(sprite_list_header) },
+	{ "sprite_buffer_swaps", HALVES(sprite_buffer_swaps) },
+	{ "line_direction_steps", HALVES(line_direction_steps) },
+	{ "eeprom_defaults", HALVES(eeprom_defaults) },
+	{ "default_settings", BYTES(default_settings) },
+	{ "ram_test_patterns", TYPED_TABLE(ram_test_patterns), TABLE_LINKS, &halves_layout, 6u },
+	{ "rom_checksums", HALVES(rom_checksums) },
+	{ "rom_checksum_ic8", HALVES(rom_checksum_ic8) },
+	{ "common_start_prompt_texts", TYPED_TABLE(common_start_prompt_texts), TABLE_LISTS, &bytes_layout, 4u },
+	{ "start_prompt_texts", TYPED_TABLE(start_prompt_texts), TABLE_LISTS, &bytes_layout, 4u },
+	{ "common_start_prompt_position", HALVES(common_start_prompt_position) },
+	{ "start_prompt_positions_3p", HALVES(start_prompt_positions_3p) },
+	{ "start_prompt_position_p2", HALVES(start_prompt_position_p2) },
+	{ "start_prompt_position_p3", HALVES(start_prompt_position_p3) },
+	{ "start_prompt_positions_2p", HALVES(start_prompt_positions_2p) },
+	{ "common_credit_position", HALVES(common_credit_position) },
+	{ "credit_positions_3p", HALVES(credit_positions_3p) },
+	{ "credit_position_p2", HALVES(credit_position_p2) },
+	{ "credit_position_p3", HALVES(credit_position_p3) },
+	{ "credit_positions_2p", HALVES(credit_positions_2p) },
+	{ "stage_spawns_by_type", TYPED_TABLE(stage_spawns_by_type), TABLE_LINKS, &halves_layout, 19u },
+	{ "sine_table", HALVES(sine_table) },
+	{ "cosine_table", HALVES(cosine_table) },
+	{ "sine_of_300", HALVES(sine_of_300) },
+	{ "cosine_of_300", HALVES(cosine_of_300) },
+	{ "angle_ratios", BYTES(angle_ratios) },
+	{ "text_font", HALVES(text_font) },
+	{ "text_font", BYTES(text_font_rows), 0u, NULL, FONT_4BPP_CHARACTERS * 32u },
+	{ "ending_eggman_flight_path", HALVES(ending_eggman_flight_path) },
+	{ "fraction_slash_top_rows", WORDS(fraction_slash_top_rows) },
+	{ "fraction_slash_bottom_rows", WORDS(fraction_slash_bottom_rows) },
+	{ "warning_screen_text", BYTES(warning_screen_text) },
+	{ "default_palette_list", TYPED_TABLE(default_palette_list), TABLE_RECORDS, &palette_load_list_layout, 1u },
+	{ "tile_bank_1_palette_list", TYPED_TABLE(tile_bank_1_palette_list), TABLE_RECORDS, &palette_load_list_layout, 1u },
+	{ "tile_bank_0_palette_list", TYPED_TABLE(tile_bank_0_palette_list), TABLE_RECORDS, &palette_load_list_layout, 1u },
+	{ "stage_palettes", TYPED_TABLE(stage_palettes), TABLE_RECORDS, &stage_palette_layout, 20u },
+	{ "stage_floor_blocks", TYPED_TABLE(stage_floor_blocks), TABLE_LISTS, &floor_block_list_layout, 19u },
+	{ "no_floor_block", TYPED_TABLE(no_floor_block), TABLE_RECORDS, &floor_block_layout, 1u },
+	{ "floor_slopes", TYPED_TABLE(floor_slopes), TABLE_RECORDS, &floor_slope_layout, 17u },
+	{ "slope_speed_direction_pairs", HALVES(slope_speed_direction_pairs) },
+	{ "floor_types", TYPED_TABLE(floor_types), TABLE_RECORDS, &floor_block_type_layout, 40u },
+	{ "floor_types", TYPED_TABLE(climb_walls), TABLE_RECORDS, &climb_wall_layout, 7u, NULL, 160u },
+	{ "floor_types", HALVES(pushing_floors), 0u, NULL, 280u },
+	{ "floor_types", HALVES(slippery_floors), 0u, NULL, 284u },
+	{ "floor_types", HALVES(liquid_floors), 0u, NULL, 320u },
+	{ "stage_floor_block_bounds", TYPED_TABLE(stage_floor_block_bounds), TABLE_LISTS, &floor_outline_list_layout, 19u },
+	{ "sonic_standing_animations", TYPED_TABLE(sonic_standing_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_standing_animations", TYPED_TABLE(mighty_standing_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_standing_animations", TYPED_TABLE(ray_standing_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_walking_animations", TYPED_TABLE(sonic_walking_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_walking_animations", TYPED_TABLE(mighty_walking_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_walking_animations", TYPED_TABLE(ray_walking_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_running_animations", TYPED_TABLE(sonic_running_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_running_animations", TYPED_TABLE(mighty_running_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_running_animations", TYPED_TABLE(ray_running_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_running_fast_animations", TYPED_TABLE(sonic_running_fast_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_running_fast_animations", TYPED_TABLE(mighty_running_fast_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_running_fast_animations", TYPED_TABLE(ray_running_fast_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_alternate_run_animations", TYPED_TABLE(sonic_alternate_run_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_alternate_run_animations", TYPED_TABLE(mighty_alternate_run_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_alternate_run_animations", TYPED_TABLE(ray_alternate_run_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_attack_jump_animations", TYPED_TABLE(sonic_attack_jump_animations), TABLE_LISTS, &attack_jump_animation_layout, 16u },
+	{ "sonic_plain_jump_animations", TYPED_TABLE(sonic_plain_jump_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_attack_jump_animations", TYPED_TABLE(mighty_attack_jump_animations), TABLE_LISTS, &attack_jump_animation_layout, 16u },
+	{ "mighty_plain_jump_animations", TYPED_TABLE(mighty_plain_jump_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_attack_jump_animations", TYPED_TABLE(ray_attack_jump_animations), TABLE_LISTS, &attack_jump_animation_layout, 16u },
+	{ "ray_plain_jump_animations", TYPED_TABLE(ray_plain_jump_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "teetering_animations", TYPED_TABLE(teetering_animations), TABLE_RECORDS, &teeter_sides_layout, 3u },
+	{ "sonic_near_edge_fall_animation", TYPED_TABLE(sonic_near_edge_fall_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "mighty_near_edge_fall_animation", TYPED_TABLE(mighty_near_edge_fall_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "ray_near_edge_fall_animation", TYPED_TABLE(ray_near_edge_fall_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "sonic_far_edge_hang_animations", TYPED_TABLE(sonic_far_edge_hang_animations), TABLE_RECORDS, &edge_hang_animations_layout, 1u },
+	{ "sonic_near_edge_hang_animations", TYPED_TABLE(sonic_near_edge_hang_animations), TABLE_RECORDS, &edge_hang_animations_layout, 1u },
+	{ "mighty_far_edge_hang_animations", TYPED_TABLE(mighty_far_edge_hang_animations), TABLE_RECORDS, &edge_hang_animations_layout, 1u },
+	{ "mighty_near_edge_hang_animations", TYPED_TABLE(mighty_near_edge_hang_animations), TABLE_RECORDS, &edge_hang_animations_layout, 1u },
+	{ "ray_far_edge_hang_animations", TYPED_TABLE(ray_far_edge_hang_animations), TABLE_RECORDS, &edge_hang_animations_layout, 1u },
+	{ "ray_near_edge_hang_animations", TYPED_TABLE(ray_near_edge_hang_animations), TABLE_RECORDS, &edge_hang_animations_layout, 1u },
+	{ "sonic_climb_animation", HALVES(sonic_climb_animation) },
+	{ "sonic_climb_over_animation", TYPED_TABLE(sonic_climb_over_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "sonic_climb_sideways_animation", HALVES(sonic_climb_sideways_animation) },
+	{ "mighty_climb_animation", HALVES(mighty_climb_animation) },
+	{ "mighty_climb_over_animation", TYPED_TABLE(mighty_climb_over_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "mighty_climb_sideways_animation", HALVES(mighty_climb_sideways_animation) },
+	{ "ray_climb_animation", HALVES(ray_climb_animation) },
+	{ "ray_climb_over_animation", TYPED_TABLE(ray_climb_over_animation), TABLE_RECORDS, &moving_animation_layout, 1u },
+	{ "ray_climb_sideways_animation", HALVES(ray_climb_sideways_animation) },
+	{ "sonic_skid_animations", TYPED_TABLE(sonic_skid_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_skid_animations", TYPED_TABLE(mighty_skid_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_skid_animations", TYPED_TABLE(ray_skid_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_hurt_animations", TYPED_TABLE(sonic_hurt_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_hurt_animations", TYPED_TABLE(mighty_hurt_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_hurt_animations", TYPED_TABLE(ray_hurt_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_shocked_animations", TYPED_TABLE(sonic_shocked_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_shocked_animations", TYPED_TABLE(mighty_shocked_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_shocked_animations", TYPED_TABLE(ray_shocked_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "attack_power_3_effect_animations", TYPED_TABLE(attack_power_3_effect_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "attack_power_4_effect_animations", TYPED_TABLE(attack_power_4_effect_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_bounce_records", TYPED_TABLE(sonic_bounce_records), TABLE_RECORDS, &player_bounce_record_layout, 4u },
+	{ "ray_bounce_records", TYPED_TABLE(ray_bounce_records), TABLE_RECORDS, &player_bounce_record_layout, 4u },
+	{ "mighty_bounce_records", TYPED_TABLE(mighty_bounce_records), TABLE_RECORDS, &player_bounce_record_layout, 4u },
+	{ "sonic_drift_animation", HALVES(sonic_drift_animation) },
+	{ "drift_minus_x_start_animation", HALVES(drift_minus_x_start_animation) },
+	{ "drift_minus_x_animation", HALVES(drift_minus_x_animation) },
+	{ "drift_plus_x_start_animation", HALVES(drift_plus_x_start_animation) },
+	{ "drift_plus_x_animation", HALVES(drift_plus_x_animation) },
+	{ "ray_drift_animation", HALVES(ray_drift_animation) },
+	{ "mighty_drift_animation", HALVES(mighty_drift_animation) },
+	{ "sonic_geyser_hop_animation", HALVES(sonic_geyser_hop_animation) },
+	{ "ray_geyser_hop_animation", HALVES(ray_geyser_hop_animation) },
+	{ "mighty_geyser_hop_animation", HALVES(mighty_geyser_hop_animation) },
+	{ "sonic_shrink_away_animation", HALVES(sonic_shrink_away_animation) },
+	{ "ray_shrink_away_animation", HALVES(ray_shrink_away_animation) },
+	{ "mighty_shrink_away_animation", HALVES(mighty_shrink_away_animation) },
+	{ "sonic_state_1b_animation", HALVES(sonic_short_animation) },
+	{ "ray_state_1b_animation", HALVES(ray_short_animation) },
+	{ "mighty_state_1b_animation", HALVES(mighty_short_animation) },
+	{ "sonic_opening_run_animation", HALVES(sonic_opening_run_animation) },
+	{ "sonic_opening_voice_animation", HALVES(sonic_opening_voice_animation) },
+	{ "ray_opening_run_animation", HALVES(ray_opening_run_animation) },
+	{ "ray_opening_voice_animation", HALVES(ray_opening_voice_animation) },
+	{ "mighty_opening_run_animation", HALVES(mighty_opening_run_animation) },
+	{ "mighty_opening_voice_animation", HALVES(mighty_opening_voice_animation) },
+	{ "sonic_stuck_animation", HALVES(sonic_stuck_animation) },
+	{ "ray_stuck_animation", HALVES(ray_stuck_animation) },
+	{ "mighty_stuck_animation", HALVES(mighty_stuck_animation) },
+	{ "sonic_stuck_struggle_animations", TYPED_TABLE(sonic_stuck_struggle_animations), TABLE_LINKS, &halves_layout, 3u },
+	{ "sonic_stuck_escape_animation", HALVES(sonic_stuck_escape_animation) },
+	{ "ray_stuck_struggle_animations", TYPED_TABLE(ray_stuck_struggle_animations), TABLE_LINKS, &halves_layout, 3u },
+	{ "ray_stuck_escape_animation", HALVES(ray_stuck_escape_animation) },
+	{ "mighty_stuck_struggle_animations", TYPED_TABLE(mighty_stuck_struggle_animations), TABLE_LINKS, &halves_layout, 3u },
+	{ "mighty_stuck_escape_animation", HALVES(mighty_stuck_escape_animation) },
+	{ "stuck_effect_animation", HALVES(stuck_effect_animation) },
+	{ "ledge_recover_headings", HALVES(ledge_recover_headings) },
+	{ "floor_type_player_states", BYTES(floor_type_player_states) },
+	{ "screen_edge_scroll_carry_flags", BYTES(screen_edge_scroll_carry_flags) },
+	{ "skid_dust_animation", HALVES(skid_dust_animation) },
+	{ "player_palette_lists", TYPED_TABLE(player_palette_lists), TABLE_LINKS, &halves_layout, 57u },
+	{ "floor_block_side_codes", BYTES(floor_block_side_codes) },
+	{ "heading_speed_factors", HALVES(heading_speed_factors) },
+	{ "screen_edge_push_directions", HALVES(screen_edge_push_directions) },
+	{ "max_health_by_setting", HALVES(max_health_by_setting) },
+	{ "hud_gauge_positions_3p", HALVES(hud_gauge_positions_3p) },
+	{ "hud_gauge_positions_2p", HALVES(hud_gauge_positions_2p) },
+	{ "hud_portrait_positions_3p", HALVES(hud_portrait_positions_3p) },
+	{ "hud_portrait_positions_2p", HALVES(hud_portrait_positions_2p) },
+	{ "hud_portrait_sprites", HALVES(hud_portrait_sprites) },
+	{ "hud_stage_rings_positions", HALVES(hud_stage_rings_positions) },
+	{ "floor_1_facing_bases", BYTES(platform_run_facings) },
+	{ "shocked_palettes", HALVES(shocked_palettes) },
+	{ "fall_sprite_priorities", BYTES(fall_sprite_priorities) },
+	{ "hop_speeds_by_speed", HALVES(hop_speeds_by_speed) },
+	{ "shrink_away_positions", HALVES(shrink_away_positions) },
+	{ "hud_prompt_positions_3p", HALVES(hud_prompt_positions_3p) },
+	{ "hud_prompt_positions_2p", HALVES(hud_prompt_positions_2p) },
+	{ "hud_wait_text", BYTES(hud_wait_text) },
+	{ "hud_text_positions_3p", HALVES(hud_text_positions_3p) },
+	{ "hud_text_positions_2p", HALVES(hud_text_positions_2p) },
+	{ "hud_message_blank_text", BYTES(hud_message_blank_text) },
+	{ "opening_scene_player_positions", HALVES(opening_scene_player_positions) },
+	{ "attack_text", BYTES(attack_text) },
+	{ "sinking_shadow_animation", HALVES(sinking_shadow_animation) },
+	{ "player_state_stops_move", BYTES(player_state_stops_move) },
+	{ "stage_player_entries", HALVES(stage_player_entries) },
+	{ "sonic_floor_8_ride_animation", HALVES(sonic_floor_8_ride_animation) },
+	{ "ray_floor_8_ride_animation", HALVES(ray_floor_8_ride_animation) },
+	{ "mighty_floor_8_ride_animation", HALVES(mighty_floor_8_ride_animation) },
+	{ "sonic_floor_8_landing_animation", HALVES(sonic_floor_8_landing_animation) },
+	{ "ray_floor_8_landing_animation", HALVES(ray_floor_8_landing_animation) },
+	{ "mighty_floor_8_landing_animation", HALVES(mighty_floor_8_landing_animation) },
+	{ "hud_continue_positions_3p", HALVES(hud_continue_positions_3p) },
+	{ "hud_continue_positions_2p", HALVES(hud_continue_positions_2p) },
+	{ "hud_continue_text", BYTES(hud_continue_text) },
+	{ "hud_game_over_positions_3p", HALVES(hud_game_over_positions_3p) },
+	{ "hud_game_over_positions_2p", HALVES(hud_game_over_positions_2p) },
+	{ "hud_game_over_text", BYTES(hud_game_over_text) },
+	{ "hud_ring_count_blank_text", BYTES(hud_ring_count_blank_text) },
+	{ "hud_ring_count_positions_3p", HALVES(hud_ring_count_positions_3p) },
+	{ "hud_ring_count_positions_2p", HALVES(hud_ring_count_positions_2p) },
+	{ "stage_goals", TYPED_TABLE(stage_goals), TABLE_LISTS, &stage_goal_layout, 19u },
+	{ "sonic_stun_recover_animation", HALVES(sonic_stun_recover_animation) },
+	{ "ray_stun_recover_animation", HALVES(ray_stun_recover_animation) },
+	{ "mighty_stun_recover_animation", HALVES(mighty_stun_recover_animation) },
+	{ "ray_stunned_animation", HALVES(ray_stunned_animation) },
+	{ "tumble_effect_y_offsets", HALVES(tumble_effect_y_offsets) },
+	{ "tumble_effect_depth_offsets", HALVES(tumble_effect_depth_offsets) },
+	{ "blown_away_effect_animation", HALVES(blown_away_effect_animation) },
+	{ "tumble_effect_animation", HALVES(tumble_effect_animation) },
+	{ "sonic_tumble_animations", TYPED_TABLE(sonic_tumble_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "ray_tumble_animations", TYPED_TABLE(ray_tumble_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "mighty_tumble_animations", TYPED_TABLE(mighty_tumble_animations), TABLE_LISTS, &halves_layout, 16u },
+	{ "sonic_knocked_out_animations", TYPED_TABLE(sonic_knocked_out_animations), TABLE_RECORDS, &knocked_out_entry_layout, 4u },
+	{ "ray_knocked_out_animations", TYPED_TABLE(ray_knocked_out_animations), TABLE_RECORDS, &knocked_out_entry_layout, 4u },
+	{ "mighty_knocked_out_animations", TYPED_TABLE(mighty_knocked_out_animations), TABLE_RECORDS, &knocked_out_entry_layout, 4u },
+	{ "sonic_seesaw_launch_animation", HALVES(sonic_seesaw_launch_animation) },
+	{ "ray_seesaw_launch_animation", HALVES(ray_seesaw_launch_animation) },
+	{ "mighty_seesaw_launch_animation", HALVES(mighty_seesaw_launch_animation) },
+	{ "sonic_trapped_animation", HALVES(sonic_trapped_animation) },
+	{ "ray_trapped_animation", HALVES(ray_trapped_animation) },
+	{ "mighty_trapped_animation", HALVES(mighty_trapped_animation) },
+	{ "sonic_trap_struggle_animations", TYPED_TABLE(sonic_trap_struggle_animations), TABLE_LINKS, &halves_layout, 5u },
+	{ "ray_trap_struggle_animations", TYPED_TABLE(ray_trap_struggle_animations), TABLE_LINKS, &halves_layout, 5u },
+	{ "mighty_trap_struggle_animations", TYPED_TABLE(mighty_trap_struggle_animations), TABLE_LINKS, &halves_layout, 5u },
+	{ "sonic_pit_sinking_animation", HALVES(sonic_pit_sinking_animation) },
+	{ "ray_pit_sinking_animation", HALVES(ray_pit_sinking_animation) },
+	{ "mighty_pit_sinking_animation", HALVES(mighty_pit_sinking_animation) },
+	{ "pit_sinking_shadow_animation", HALVES(pit_sinking_shadow_animation) },
+	{ "edge_voice_scroll_ranges", HALVES(edge_voice_scroll_ranges) },
+	{ "stage_restart_points", TYPED_TABLE(stage_restart_points), TABLE_LISTS, &stage_restart_list_layout, 19u },
+	{ "player_path_offsets", TYPED_TABLE(player_paths), TABLE_LISTS, &halves_layout, 86u },
+	{ "sound_commands", BYTES(sound_commands) },
+	{ "bookkeeping_defaults", HALVES(bookkeeping_defaults) },
+	{ "starting_health_by_vitality", BYTES(starting_health_by_vitality) },
+	{ "test_menu_cursor_positions", BYTES(test_menu_cursor_positions) },
+	{ "game_assignments_cursor_positions", BYTES(game_assignments_cursor_positions) },
+	{ "coin_assignments_cursor_positions", BYTES(coin_assignments_cursor_positions) },
+	{ "coin_manual_cursor_positions", BYTES(coin_manual_cursor_positions) },
+	{ "bookkeeping_cursor_positions", BYTES(bookkeeping_cursor_positions) },
+	{ "backup_clear_cursor_positions", BYTES(backup_clear_cursor_positions) },
+	{ "test_menu_text", BYTES(test_menu_text) },
+	{ "individual_mode_text", BYTES(individual_mode_text) },
+	{ "test_menu_output_test_text", BYTES(test_menu_output_test_text) },
+	{ "continue_mode_text", BYTES(continue_mode_text) },
+	{ "test_cursor_arrow", BYTES(test_cursor_arrow) },
+	{ "test_cursor_space", BYTES(test_cursor_space) },
+	{ "sound_test_text", BYTES(sound_test_text) },
+	{ "crt_test_color_bars", TYPED_TABLE(crt_test_color_bars), TABLE_RECORDS, &crt_test_color_bar_row_layout, 4u },
+	{ "crt_test_border_lines", HALVES(crt_test_border_lines) },
+	{ "crt_test_1_text", BYTES(crt_test_1_text) },
+	{ "crt_test_2_text", BYTES(crt_test_2_text) },
+	{ "game_assignments_text", BYTES(game_assignments_text) },
+	{ "monitor_flip_normal_text", BYTES(monitor_flip_normal_text) },
+	{ "monitor_flip_reverse_text", BYTES(monitor_flip_reverse_text) },
+	{ "cabinet_type_texts", TYPED_TABLE(cabinet_type_texts), TABLE_LINKS, &bytes_layout, 2u },
+	{ "moving_seat_erase_text", BYTES(moving_seat_erase_text) },
+	{ "advertise_sound_off_text", BYTES(advertise_sound_off_text) },
+	{ "advertise_sound_on_text", BYTES(advertise_sound_on_text) },
+	{ "start_button_use_text", BYTES(start_button_use_text) },
+	{ "start_button_no_use_text", BYTES(start_button_no_use_text) },
+	{ "moving_seat_use_text", BYTES(moving_seat_use_text) },
+	{ "moving_seat_no_use_text", BYTES(moving_seat_no_use_text) },
+	{ "vitality_setting_numbers", HALVES(vitality_setting_numbers) },
+	{ "output_test_seat_text", BYTES(output_test_seat_text) },
+	{ "output_test_no_use_text", BYTES(output_test_no_use_text) },
+	{ "output_test_text", BYTES(output_test_text) },
+	{ "output_test_1p_on_text", BYTES(output_test_1p_on_text) },
+	{ "output_test_1p_off_text", BYTES(output_test_1p_off_text) },
+	{ "output_test_2p_on_text", BYTES(output_test_2p_on_text) },
+	{ "output_test_2p_off_text", BYTES(output_test_2p_off_text) },
+	{ "credits_to_start_texts", TYPED_TABLE(credits_to_start_texts), TABLE_LINKS, &bytes_layout, 2u },
+	{ "coins_per_credit_texts", TYPED_TABLE(coins_per_credit_texts), TABLE_LINKS, &bytes_layout, 10u },
+	{ "bonus_adder_texts", TYPED_TABLE(bonus_adder_texts), TABLE_LINKS, &bytes_layout, 10u },
+	{ "coin_setting_texts", TYPED_TABLE(coin_setting_texts), TABLE_LINKS, &bytes_layout, 26u },
+	{ "coin_setting_texts_individual", TYPED_TABLE(coin_setting_texts_individual), TABLE_LINKS, &bytes_layout, 15u },
+	{ "individual_coin_setting_numbers", BYTES(individual_coin_setting_numbers) },
+	{ "coin_setting_values", BYTES(coin_setting_values) },
+	{ "chute_1_credit_cell_positions", BYTES(chute_1_credit_cell_positions) },
+	{ "chute_2_credit_cell_positions", BYTES(chute_2_credit_cell_positions) },
+	{ "input_test_start_erase_text", BYTES(input_test_start_erase_text) },
+	{ "input_test_text_3p", BYTES(input_test_text_3p) },
+	{ "input_test_text", BYTES(input_test_text) },
+	{ "input_test_chute_3_text", BYTES(input_test_chute_3_text) },
+	{ "input_test_chute_2_text", BYTES(input_test_chute_2_text) },
+	{ "input_test_bits_3p", BYTES(input_test_bits_3p) },
+	{ "input_test_bits_2p", BYTES(input_test_bits_2p) },
+	{ "input_test_bits_no_start_3p", BYTES(input_test_bits_no_start_3p) },
+	{ "input_test_bits_no_start_2p", BYTES(input_test_bits_no_start_2p) },
+	{ "input_test_on_texts_3p", TYPED_TABLE(input_test_on_texts_3p), TABLE_LINKS, &bytes_layout, 10u },
+	{ "input_test_on_texts_2p", TYPED_TABLE(input_test_on_texts_2p), TABLE_LINKS, &bytes_layout, 8u },
+	{ "input_test_on_texts_no_start_3p", TYPED_TABLE(input_test_on_texts_no_start_3p), TABLE_LINKS, &bytes_layout, 7u },
+	{ "input_test_on_texts_no_start_2p", TYPED_TABLE(input_test_on_texts_no_start_2p), TABLE_LINKS, &bytes_layout, 6u },
+	{ "input_test_off_texts_3p", TYPED_TABLE(input_test_off_texts_3p), TABLE_LINKS, &bytes_layout, 10u },
+	{ "input_test_off_texts_2p", TYPED_TABLE(input_test_off_texts_2p), TABLE_LINKS, &bytes_layout, 8u },
+	{ "input_test_off_texts_no_start_3p", TYPED_TABLE(input_test_off_texts_no_start_3p), TABLE_LINKS, &bytes_layout, 7u },
+	{ "input_test_off_texts_no_start_2p", TYPED_TABLE(input_test_off_texts_no_start_2p), TABLE_LINKS, &bytes_layout, 6u },
+	{ "input_test_coin_1_on_text", BYTES(input_test_coin_1_on_text) },
+	{ "input_test_coin_1_off_text", BYTES(input_test_coin_1_off_text) },
+	{ "input_test_coin_2_on_text", BYTES(input_test_coin_2_on_text) },
+	{ "input_test_coin_2_off_text", BYTES(input_test_coin_2_off_text) },
+	{ "input_test_coin_3_on_text", BYTES(input_test_coin_3_on_text) },
+	{ "input_test_coin_3_off_text", BYTES(input_test_coin_3_off_text) },
+	{ "input_test_trackball_1_good_text", BYTES(input_test_trackball_1_good_text) },
+	{ "input_test_trackball_2_good_text", BYTES(input_test_trackball_2_good_text) },
+	{ "input_test_trackball_3_good_text", BYTES(input_test_trackball_3_good_text) },
+	{ "input_test_cursor_top_limits", HALVES(input_test_cursor_top_limits) },
+	{ "input_test_cursor_bottom_limits", HALVES(input_test_cursor_bottom_limits) },
+	{ "backup_clear_text", BYTES(backup_clear_text) },
+	{ "backup_clear_done_text", BYTES(backup_clear_done_text) },
+	{ "backup_clear_completed_text", BYTES(backup_clear_completed_text) },
+	{ "memory_test_text", BYTES(memory_test_text) },
+	{ "memory_test_done_text", BYTES(memory_test_done_text) },
+	{ "memory_test_error_text", BYTES(memory_test_error_text) },
+	{ "memory_test_dashes_text", BYTES(memory_test_dashes_text) },
+	{ "memory_test_good_offsets", TYPED_TABLE(memory_test_good_texts), TABLE_LISTS, &bytes_layout, 19u, "memory_test_result_texts" },
+	{ "memory_test_bad_offsets", TYPED_TABLE(memory_test_bad_texts), TABLE_LISTS, &bytes_layout, 19u, "memory_test_result_texts" },
+	{ "eeprom_caution_text", BYTES(eeprom_caution_text) },
+	{ "small_large_texts", TYPED_TABLE(small_large_texts), TABLE_LINKS, &bytes_layout, 2u },
+	{ "attract_demo_1_inputs", TYPED_TABLE(attract_demo_1_recording), TABLE_RECORDS, &attract_demo_layout, 1u },
+	{ "attract_demo_2_inputs", TYPED_TABLE(attract_demo_2_recording), TABLE_RECORDS, &attract_demo_layout, 1u },
+	{ "stage_0c_far_layer_script", BYTES(stage_0c_far_layer_script) },
+	{ "stage_0d_far_layer_script", BYTES(stage_0d_far_layer_script) },
+	{ "stage_0e_far_layer_script", BYTES(stage_0e_far_layer_script) },
+	{ "stage_0f_far_layer_script", BYTES(stage_0f_far_layer_script) },
+	{ "clear_tile_page_00_script", BYTES(clear_tile_page_00_script) },
+	{ "clear_tile_page_03_script", BYTES(clear_tile_page_03_script) },
+	{ "clear_tile_page_0a_script", BYTES(clear_tile_page_0a_script) },
+	{ "clear_tile_page_0b_script", BYTES(clear_tile_page_0b_script) },
+	{ "clear_tile_page_0c_script", BYTES(clear_tile_page_0c_script) },
+	{ "clear_tile_page_0d_script", BYTES(clear_tile_page_0d_script) },
+	{ "clear_tile_page_0f_script", BYTES(clear_tile_page_0f_script) },
+	{ "clear_tile_page_10_script", BYTES(clear_tile_page_10_script) },
+	{ "clear_tile_page_11_script", BYTES(clear_tile_page_11_script) },
+	{ "clear_tile_page_12_script", BYTES(clear_tile_page_12_script) },
+	{ "clear_tile_page_05_script", BYTES(clear_tile_page_05_script) },
+	{ "clear_tile_page_06_script", BYTES(clear_tile_page_06_script) },
+	{ "clear_tile_page_07_script", BYTES(clear_tile_page_07_script) },
+	{ "clear_tile_page_08_script", BYTES(clear_tile_page_08_script) },
+	{ "stage_00_tower_top_page_1_script", BYTES(stage_00_tower_top_page_1_script) },
+	{ "stage_00_tower_top_page_3_script", BYTES(stage_00_tower_top_page_3_script) },
+	{ "stage_00_tower_top_page_0_script", BYTES(stage_00_tower_top_page_0_script) },
+	{ "stage_00_tower_top_page_2_script", BYTES(stage_00_tower_top_page_2_script) },
+	{ "stage_00_exit_tower_wall_script", BYTES(stage_00_exit_tower_wall_script) },
+	{ "stage_00_exit_beam_script", BYTES(stage_00_exit_beam_script) },
+	{ "stage_00_exit_beam_end_script", BYTES(stage_00_exit_beam_end_script) },
+	{ "stage_00_exit_zoom_page_0_script", BYTES(stage_00_exit_zoom_page_0_script) },
+	{ "stage_00_exit_zoom_page_1_script", BYTES(stage_00_exit_zoom_page_1_script) },
+	{ "stage_00_exit_zoom_page_2_script", BYTES(stage_00_exit_zoom_page_2_script) },
+	{ "cloudy_horizon_script", BYTES(cloudy_horizon_script) },
+	{ "stage_06_island_tower_script", BYTES(stage_06_island_tower_script) },
+	{ "stage_06_upper_jaw_script", BYTES(stage_06_upper_jaw_script) },
+	{ "stage_06_lower_jaw_script", BYTES(stage_06_lower_jaw_script) },
+	{ "stage_06_forest_script", BYTES(stage_06_forest_script) },
+	{ "stage_00_coast_script", BYTES(stage_00_coast_script) },
+	{ "stage_00_horizon_script", BYTES(stage_00_horizon_script) },
+	{ "blue_sky_script", BYTES(blue_sky_script) },
+	{ "aerial_city_script", BYTES(aerial_city_script) },
+	{ "default_far_layer_script", BYTES(default_far_layer_script) },
+	{ "stage_04_far_layer_script", BYTES(stage_04_far_layer_script) },
+	{ "stage_04_far_layer_fill_script", BYTES(stage_04_far_layer_fill_script) },
+	{ "map_monitor_script", BYTES(map_monitor_script) },
+	{ "map_eggman_head_script", BYTES(map_eggman_head_script) },
+	{ "stage_0a_far_layer_script", BYTES(stage_0a_far_layer_script) },
+	{ "stage_10_far_layer_script", BYTES(stage_10_far_layer_script) },
+	{ "ending_eggman_machine_script", BYTES(ending_eggman_machine_script) },
+	{ "ending_stripes_script", BYTES(ending_stripes_script) },
+	{ "sonic_head_pattern_script", BYTES(sonic_head_pattern_script) },
+	{ "ending_logo_script", BYTES(ending_logo_script) },
+	{ "ending_bars_script", BYTES(ending_bars_script) },
+	{ "winners_dont_use_drugs_script", BYTES(winners_dont_use_drugs_script) },
+	{ "recycle_it_script", BYTES(recycle_it_script) },
+	{ "stage_08_far_layer_script", BYTES(stage_08_far_layer_script) },
+	{ "title_sky_script", BYTES(title_sky_script) },
+	{ "title_waving_background_script", BYTES(title_waving_background_script) },
+	{ "title_copyright_text", BYTES(title_copyright_text) },
+	{ "geyser_row_delays", HALVES(geyser_row_delays) },
+	{ "wall_editor_far_label", BYTES(wall_editor_far_label) },
+	{ "wall_editor_near_label", BYTES(wall_editor_near_label) },
+	{ "map_marker_blink_sprites", HALVES(map_marker_blink_sprites) },
+	{ "title_sky_cycle_palettes", HALVES(title_sky_cycle_palettes) },
+	{ "stage_04_cycle_palettes", HALVES(stage_04_cycle_palettes) },
+	{ "stage_09_cycle_palettes", HALVES(stage_09_cycle_palettes) },
+	{ "stage_06_cycle_palettes_0", HALVES(stage_06_cycle_palettes_0) },
+	{ "stage_06_cycle_palettes_1", HALVES(stage_06_cycle_palettes_1) },
+	{ "stage_0a_cycle_palettes_1", HALVES(stage_0a_cycle_palettes_1) },
+	{ "stage_0a_cycle_palettes_0", HALVES(stage_0a_cycle_palettes_0) },
+	{ "stage_0c_cycle_palettes", HALVES(stage_0c_cycle_palettes) },
+	{ "stage_0d_0e_cycle_palettes", HALVES(stage_0d_0e_cycle_palettes) },
+	{ "stage_0f_cycle_palettes_0", HALVES(stage_0f_cycle_palettes_0) },
+	{ "stage_0f_cycle_palettes_1", HALVES(stage_0f_cycle_palettes_1) },
+	{ "stage_10_cycle_palettes_0", HALVES(stage_10_cycle_palettes_0) },
+	{ "stage_10_cycle_palettes_1", HALVES(stage_10_cycle_palettes_1) },
+	{ "ending_eggman_cycle_palettes", HALVES(ending_eggman_cycle_palettes) },
+	{ "object_types", TYPED_TABLE(object_types), TABLE_RECORDS, &object_type_record_layout },
+	{ "bookkeeping_chute_3_erase_text", BYTES(bookkeeping_chute_3_erase_text) },
+	{ "bookkeeping_text", BYTES(bookkeeping_text) },
+	{ "chute_1_coin_text", BYTES(chute_1_coin_text) },
+	{ "chute_1_coins_text", BYTES(chute_1_coins_text) },
+	{ "chute_2_coin_text", BYTES(chute_2_coin_text) },
+	{ "chute_2_coins_text", BYTES(chute_2_coins_text) },
+	{ "coin_assignments_common_text", BYTES(coin_assignments_common_text) },
+	{ "coin_assignments_text", BYTES(coin_assignments_text) },
+	{ "coin_chute_2_label_erase_text", BYTES(coin_chute_2_label_erase_text) },
+	{ "coin_chute_labels_text", BYTES(coin_chute_labels_text) },
+	{ "coin_chute_type_common_text", BYTES(coin_chute_type_common_text) },
+	{ "coin_chute_type_individual_text", BYTES(coin_chute_type_individual_text) },
+	{ "coin_credit_rows_erase_text", BYTES(coin_credit_rows_erase_text) },
+	{ "coin_manual_page_common_text", BYTES(coin_manual_page_common_text) },
+	{ "coin_manual_page_text", BYTES(coin_manual_page_text) },
+	{ "coin_setting_erase_text", BYTES(coin_setting_erase_text) },
+	{ "coin_setting_number_erase_text", BYTES(coin_setting_number_erase_text) },
+	{ "coin_setting_number_manual_text", BYTES(coin_setting_number_manual_text) },
+	{ "coin_setting_text_1", BYTES(coin_setting_text_1) },
+	{ "coin_setting_text_1_individual", BYTES(coin_setting_text_1_individual) },
+	{ "coin_setting_text_manual", BYTES(coin_setting_text_manual) },
+	{ "coin_setting_text_manual_individual", BYTES(coin_setting_text_manual_individual) },
+	{ "credits_label_text", BYTES(credits_label_text) },
+	{ "fraction_digit_font", BYTES(fraction_digit_font) },
+	{ "free_play_text", BYTES(free_play_text) },
+	{ "two_credits_one_play_text", BYTES(two_credits_one_play_text) },
+	{ "sprite_frame_records", HALVES(sprite_frame_records) },
 };
 
 const size_t game_table_count = sizeof game_tables / sizeof game_tables[0];

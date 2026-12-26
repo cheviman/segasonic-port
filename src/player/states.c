@@ -3,7 +3,7 @@
  *    Description: the player's states in play: standing, walking, running, falling and jumping (player_move, player_animate), teetering on a ledge and going over it, dropping, falling into a pit, climbing a wall, skidding, hopping, dying, launched, hurt, bouncing
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -22,73 +22,78 @@ static const struct character_voice voice_teeter = { SOUND_SONIC_TEETER, SOUND_R
 static const struct character_voice voice_over_edge = { SOUND_SONIC_OVER_EDGE, SOUND_RAY_OVER_EDGE, SOUND_MIGHTY_OVER_EDGE };
 static const struct character_voice voice_hurt = { SOUND_SONIC_HURT, SOUND_RAY_HURT, SOUND_MIGHTY_HURT };
 
-/* The animation for a facing in a table that starts with each facing's place in it. */
-static const void *facing_animation(const uint16_t *animations, uint32_t facing)
+/* The character's animations for the side of the ledge the player hangs from: a far edge (sides 0, 1 and 4) or a near
+   one (2 and 3). */
+const struct edge_hang_animations *edge_hang_record(void)
 {
-	return record_at(animations, animations[facing]);
+	if (current_player->ledge_side == SIDE_Y_MAX || current_player->ledge_side == SIDE_X_MIN)
+		return character_table(sonic_near_edge_hang_animations, ray_near_edge_hang_animations, mighty_near_edge_hang_animations);
+	return character_table(sonic_far_edge_hang_animations, ray_far_edge_hang_animations, mighty_far_edge_hang_animations);
 }
 
-/* The animations and frames of a hang, found from the animation that shows it. */
-static const struct edge_hang_animations *edge_hang_record(void)
+/* The teetering the object's animation is of. */
+static const struct teeter_record *teeter_record_shown(void)
 {
-	return (const void *)current_object->animation;
+	const struct teeter_sides *teetering = &teetering_animations[current_object->kind];
+
+	return teetering->sides[current_object->animation == teetering->sides[0]->teeter ? 0 : 1];
 }
 
 /* Is the object's animation one of a table's? */
-static bool animation_in(const void *animations, size_t size)
+static bool animation_in(const struct frame_animation *const *animations)
 {
-	return (uintptr_t)current_object->animation - (uintptr_t)animations < size;
+	for (uint32_t facing = 0; facing < 16u; facing++)
+		if (current_object->animation == animations[facing])
+			return true;
+	return false;
 }
-
-/* the sizes of the tables of 16 facings */
-enum { STANDING_ANIMATIONS_SIZE = 576, WALKING_ANIMATIONS_SIZE = 1088, RUNNING_ANIMATIONS_SIZE = 704 };
 
 /* Is the current object's animation one of a character standing? */
 static bool animation_is_standing(void)
 {
-	return animation_in(sonic_standing_animations_data, STANDING_ANIMATIONS_SIZE)
-	    || animation_in(mighty_standing_animations_data, STANDING_ANIMATIONS_SIZE)
-	    || animation_in(ray_standing_animations_data, STANDING_ANIMATIONS_SIZE);
+	return animation_in(sonic_standing_animations)
+	    || animation_in(mighty_standing_animations)
+	    || animation_in(ray_standing_animations);
 }
 
 /* Is the current object's animation one of a character walking? */
 static bool animation_is_walking(void)
 {
-	return animation_in(sonic_walking_animations_data, WALKING_ANIMATIONS_SIZE)
-	    || animation_in(mighty_walking_animations_data, WALKING_ANIMATIONS_SIZE)
-	    || animation_in(ray_walking_animations_data, WALKING_ANIMATIONS_SIZE);
+	return animation_in(sonic_walking_animations)
+	    || animation_in(mighty_walking_animations)
+	    || animation_in(ray_walking_animations);
 }
 
 /* Is the current object's animation one of a character running? */
 static bool animation_is_running(void)
 {
-	return animation_in(sonic_running_animations_data, RUNNING_ANIMATIONS_SIZE)
-	    || animation_in(mighty_running_animations_data, RUNNING_ANIMATIONS_SIZE)
-	    || animation_in(ray_running_animations_data, RUNNING_ANIMATIONS_SIZE)
-	    || animation_in(sonic_running_fast_animations_data, RUNNING_ANIMATIONS_SIZE)
-	    || animation_in(mighty_running_fast_animations_data, RUNNING_ANIMATIONS_SIZE)
-	    || animation_in(ray_running_fast_animations_data, RUNNING_ANIMATIONS_SIZE)
-	    || animation_in(sonic_alternate_run_animations_data, RUNNING_ANIMATIONS_SIZE)
-	    || animation_in(mighty_alternate_run_animations_data, RUNNING_ANIMATIONS_SIZE)
-	    || animation_in(ray_alternate_run_animations_data, RUNNING_ANIMATIONS_SIZE);
+	return animation_in(sonic_running_animations)
+	    || animation_in(mighty_running_animations)
+	    || animation_in(ray_running_animations)
+	    || animation_in(sonic_running_fast_animations)
+	    || animation_in(mighty_running_fast_animations)
+	    || animation_in(ray_running_fast_animations)
+	    || animation_in(sonic_alternate_run_animations)
+	    || animation_in(mighty_alternate_run_animations)
+	    || animation_in(ray_alternate_run_animations);
 }
 
 /* The animations a character stands still from without starting over: standing, none, and those of being on what
    carries it (stage 8's floor, a flail, a climbed object) */
 static bool animation_goes_on_standing(void)
 {
-	const void *const carried[] = {
-		floor_8_idle_animation_sonic_data, floor_8_escape_animation_sonic_data, floor_8_idle_animation_ray_data,
-		floor_8_escape_animation_ray_data, floor_8_idle_animation_mighty_data, floor_8_escape_animation_mighty_data,
-		flail_animation_sonic_data, flail_animation_ray_data, flail_animation_mighty_data,
-		object_climb_animation_sonic_data, object_climb_animation_ray_data, object_climb_animation_ray_2_data,
-		object_climb_animation_mighty_data,
+	const struct frame_animation *const carried[] = {
+		floor_8_idle_animation_sonic, floor_8_escape_animation_sonic, floor_8_idle_animation_ray,
+		floor_8_escape_animation_ray, floor_8_idle_animation_mighty, floor_8_escape_animation_mighty,
+		flail_animation_sonic, flail_animation_ray, flail_animation_mighty,
+		object_climb_animation_sonic, object_climb_animation_ray, object_climb_animation_ray_2,
+		object_climb_animation_mighty,
 	};
 
 	if (current_object->animation == NULL || animation_is_standing())
 		return true;
 	for (size_t i = 0; i < sizeof carried / sizeof carried[0]; i++)
-		if ((const void *)current_object->animation == carried[i])
+		if (current_object->animation == carried[i])
 			return true;
 	return false;
 }
@@ -135,12 +140,12 @@ static void queue_clipped_player(int32_t floor_z)
 	queue_sprite_at_depth(current_player->draw_depth);
 }
 
-/* The attack jump's animation for the facing: a first step (flips and frame), then the steps after it. */
-static const struct flagged_step *attack_jump_first_step(void)
+/* The attack jump's animation for the facing: a first step, then the steps after it. */
+static const struct attack_jump_animation *attack_jump(void)
 {
-	const uint16_t *animations = character_table(sonic_attack_jump_animations_data, ray_attack_jump_animations_data, mighty_attack_jump_animations_data);
+	const struct attack_jump_animation *const *animations = character_table(sonic_attack_jump_animations, ray_attack_jump_animations, mighty_attack_jump_animations);
 
-	return facing_animation(animations, current_player->facing);
+	return animations[current_player->facing];
 }
 
 /* Shows a step of an animation: its flips and its frame. */
@@ -421,7 +426,7 @@ void player_animate_standing(void)
 		restart_animation((current_object->kind << 3) + 44, 0xFFu);
 		current_player->standing_started = 0xFFu;
 	}
-	set_animation_for_facing(character_table(sonic_standing_animations_data, ray_standing_animations_data, mighty_standing_animations_data));
+	set_animation_for_facing(character_table(sonic_standing_animations, ray_standing_animations, mighty_standing_animations));
 	animate_flagged_steps();
 	if (current_object->animation_timer == current_object->animation_speed && current_player->standing_started == 0u && current_object->animation_frame != 2u && current_object->animation_frame != 6u)
 		current_object->animation_timer = 3;
@@ -445,7 +450,7 @@ void player_animate_walking(void)
 		current_player->walk_pending_y = 0;
 		current_player->walk_cycle = 0;
 	}
-	set_animation_for_facing(character_table(sonic_walking_animations_data, ray_walking_animations_data, mighty_walking_animations_data));
+	set_animation_for_facing(character_table(sonic_walking_animations, ray_walking_animations, mighty_walking_animations));
 	if (take_object_flag(FLAG_STEP_DUE))
 		animate_flagged_step();
 	current_player->walk_cycle += current_player->animation_speed_int;
@@ -460,19 +465,19 @@ void player_animate_walking(void)
 /* Animates the player running fast. */
 void player_animate_running_fast(void)
 {
-	player_animate_run_cycle(character_table(sonic_running_fast_animations_data, ray_running_fast_animations_data, mighty_running_fast_animations_data));
+	player_animate_run_cycle(character_table(sonic_running_fast_animations, ray_running_fast_animations, mighty_running_fast_animations));
 }
 
 /* Animates the player running. */
 void player_animate_running(void)
 {
-	player_animate_run_cycle(character_table(sonic_running_animations_data, ray_running_animations_data, mighty_running_animations_data));
+	player_animate_run_cycle(character_table(sonic_running_animations, ray_running_animations, mighty_running_animations));
 }
 
 /* A run animation of the character: the alternate one in quicksand, or on a platform's edge
    while facing along it (floor attributes 2 and 3 always, 1 and 4 for every other 64 frames); else the
    given one. */
-void player_animate_run_cycle(const uint16_t *animations)
+void player_animate_run_cycle(const struct frame_animation *const *animations)
 {
 	uint16_t floor_attribute = 0;
 
@@ -502,12 +507,12 @@ void player_animate_run_cycle(const uint16_t *animations)
 /* The other run cycle, of the alternate running animations. */
 void player_animate_run_cycle_alternate(void)
 {
-	player_animate_run_from_table(character_table(sonic_alternate_run_animations_data, ray_alternate_run_animations_data, mighty_alternate_run_animations_data));
+	player_animate_run_from_table(character_table(sonic_alternate_run_animations, ray_alternate_run_animations, mighty_alternate_run_animations));
 }
 
 /* The run cycles' common part: the animation for the facing steps when walk_cycle passes its limit (later
    when running fast, much later on a slowing floor in some steps), then the player is drawn. */
-void player_animate_run_from_table(const uint16_t *animations)
+void player_animate_run_from_table(const struct frame_animation *const *animations)
 {
 	int16_t cycle_limit = 1264;
 
@@ -551,26 +556,25 @@ static void set_status_after_mishap(void)
    (2, 3), mirrored on sides 1 and 2. */
 static void set_edge_hang_animation(void)
 {
-	const void *far_edge = character_table(sonic_far_edge_hang_animations_data, ray_far_edge_hang_animations_data, mighty_far_edge_hang_animations_data);
-	const void *near_edge = character_table(sonic_near_edge_hang_animations_data, ray_near_edge_hang_animations_data, mighty_near_edge_hang_animations_data);
+	const struct frame_animation *hang = edge_hang_record()->hang;
 
 	switch (current_player->ledge_side)
 	{
 	case SIDE_Y_MIN:
 	case SIDE_NONE:
-		current_object->animation = far_edge;
+		current_object->animation = hang;
 		current_object->sprite_flags &= ~SPRITE_FLIP_X;
 		break;
 	case SIDE_X_MAX:
-		current_object->animation = far_edge;
+		current_object->animation = hang;
 		current_object->sprite_flags |= SPRITE_FLIP_X;
 		break;
 	case SIDE_Y_MAX:
-		current_object->animation = near_edge;
+		current_object->animation = hang;
 		current_object->sprite_flags |= SPRITE_FLIP_X;
 		break;
 	case SIDE_X_MIN:
-		current_object->animation = near_edge;
+		current_object->animation = hang;
 		current_object->sprite_flags &= ~SPRITE_FLIP_X;
 		break;
 	}
@@ -593,7 +597,7 @@ void player_animate_falling(void)
 		current_object->z = current_object->floor_z;
 		set_state(PLAYER_WALKING);
 	}
-	set_animation_for_facing(character_table(sonic_running_animations_data, ray_running_animations_data, mighty_running_animations_data));
+	set_animation_for_facing(character_table(sonic_running_animations, ray_running_animations, mighty_running_animations));
 	animate_flagged_step();
 	if (current_object->floor_z_int >= NO_FLOOR_Z && current_object->previous_floor_z_int <= current_object->floor_z_int)
 	{
@@ -622,7 +626,7 @@ void player_state_inactive(void)
    state_timer is out. */
 void player_animate_jumping(void)
 {
-	const struct flagged_step *first_step = NULL;
+	const struct attack_jump_animation *jump = NULL;
 	uint16_t text_x = 0, text_y = 0;
 
 	if (current_player->substate == 0u)
@@ -653,14 +657,14 @@ void player_animate_jumping(void)
 	if (current_object->animation_frame >= 0x80u)
 		current_object->animation_frame = 0u;
 	/* the first step is shown once, then the animation goes on with the ones after it */
-	first_step = attack_jump_first_step();
+	jump = attack_jump();
 	if (current_player->substate < 0x80u)
 	{
 		current_player->substate = 0xFFu;
-		show_flagged_step(first_step);
+		show_flagged_step(&jump->first);
 		current_player->jump_first_frame = current_object->sprite_frame;
 	}
-	current_object->animation = (const void *)(first_step + 1);
+	current_object->animation = jump->rest;
 	current_object->animation_speed = 1;
 	animate_flagged_steps();
 	if (current_player->jump_first_frame != current_object->sprite_frame)
@@ -672,7 +676,7 @@ void player_animate_jumping(void)
 	{
 		text_x = current_object->screen_x - 24;
 		text_y = screen_y_of_height(current_object->floor_z) - 48;
-		queue_string_at(text_x, text_y, 0x8440u, 0x100u, attack_text_data);
+		queue_string_at(text_x, text_y, 0x8440u, 0x100u, attack_text);
 	}
 	current_player->jump_frames++;
 	if (current_player->jump_frames > 80)
@@ -729,10 +733,10 @@ static uint32_t face_edge_inside_block(void)
 {
 	uint32_t edge_direction = 0, variant = 0;
 
-	if (current_object->floor_type == FLOOR_CONVEYOR || floor_block_at_offset(current_object->previous_floor_block)->type_index == BLOCK_PLATFORM_EDGE || floor_block_at_offset(current_object->floor_block)->type_index == BLOCK_PLATFORM_DIAGONAL)
+	if (current_object->floor_type == FLOOR_CONVEYOR || floor_block_numbered(current_object->previous_floor_block)->type_index == BLOCK_PLATFORM_EDGE || floor_block_numbered(current_object->floor_block)->type_index == BLOCK_PLATFORM_DIAGONAL)
 		edge_direction = ((current_object->direction + 0x280u) & 0x3FFu) >> 8;
 	else
-		edge_direction = floor_block_at_offset(current_object->previous_floor_block)->travel_direction;
+		edge_direction = floor_block_numbered(current_object->previous_floor_block)->travel_direction;
 	switch (edge_direction)
 	{
 	case QUARTER_Y_DOWN:
@@ -775,16 +779,15 @@ static uint32_t face_edge_inside_block(void)
 static void start_teetering(void)
 {
 	const struct floor_block *block = NULL;
-	const struct teeter_record *animation = NULL;
+	const struct teeter_record *teetering = NULL;
 	uint32_t variant = 0;
 	int16_t side = 0;
-	bool no_time = false;
 
 	current_object->animation_speed = 3;
 	current_object->animation_timer = 3;
 	current_object->animation_frame = 0xFFu;
 	side = get_ledge_side();
-	block = floor_block_at_offset(current_object->previous_floor_block);
+	block = floor_block_numbered(current_object->previous_floor_block);
 	current_player->ledge_side = side;
 	switch (side)
 	{
@@ -817,11 +820,13 @@ static void start_teetering(void)
 		variant = face_edge_inside_block();
 		break;
 	}
-	animation = record_at(teetering_animations_data, teetering_animations[current_object->kind].offsets[variant]);
-	current_object->sprite_frame = animation->first_frame;
-	current_object->animation = (const void *)(animation + 1);
+	teetering = teetering_animations[current_object->kind].sides[variant];
+	current_object->sprite_frame = teetering->first_frame;
+	current_object->animation = teetering->teeter;
 	current_player->state_timer = 60;
-	no_time = (current_object->flags & FLAG_TOUCHED) != 0u && current_object->touched_by->kind == CONTACT_MOVING_BOX;
+
+	const bool no_time = (current_object->flags & FLAG_TOUCHED) != 0u && current_object->touched_by->kind == CONTACT_MOVING_BOX;
+
 	if (no_time)
 		current_player->state_timer = 0;
 	else if (current_player->ledge_side == SIDE_NONE)
@@ -928,7 +933,7 @@ static void check_fall_sinking(void)
 
 	if (current_object->floor_block >= 0)
 	{
-		block_type = floor_block_at_offset(current_object->floor_block)->type_index;
+		block_type = floor_block_numbered(current_object->floor_block)->type_index;
 		if ((block_type == BLOCK_SINKING || block_type == BLOCK_SINKING_TOO) && current_object->z_int >= 0 && current_object->y_int < object_or_first(game->group_leaders[0u])->y_int)
 		{
 			current_player->previous_state = current_player->state;
@@ -958,12 +963,12 @@ static void start_falling_off_edge(void)
 
 	set_fall_sprite_priority();
 	current_player->fall_draw_depth = screen_y_of_height(current_object->previous_floor_z);
-	block = floor_block_at_offset(current_object->floor_block);
+	block = floor_block_numbered(current_object->floor_block);
 	if (block->type_index == BLOCK_TWO_DEPTHS)
 		lower_fall_depth_by_half(block);
 	else
 	{
-		previous_type = floor_block_at_offset(current_object->previous_floor_block)->type_index;
+		previous_type = floor_block_numbered(current_object->previous_floor_block)->type_index;
 		if (previous_type == BLOCK_PLATFORM_END || previous_type == BLOCK_PLATFORM_EDGE)
 			draw_behind_platform(4u);
 		else if (current_object->floor_type == FLOOR_PLATFORM)
@@ -971,13 +976,13 @@ static void start_falling_off_edge(void)
 		else if (current_player->ledge_side < SIDE_Y_MAX)
 			current_player->fall_draw_depth -= game->stage != 10u ? 16u : 48u;
 	}
-	start_animation(edge_hang_record()->drop_animation, 3, 0xFFu);
+	start_animation(teeter_record_shown()->fall, 3, 0xFFu);
 	current_object->sprite_flags &= ~SPRITE_ANCHOR;
 	current_object->sprite_flags |= SPRITE_ANCHOR_HANGING;
 	current_object->sprite_palette |= 0x8000u;
 	current_object->projected_y -= 32 * 0x10000;
 	current_object->sprite_layer = current_object->projected_y_int;
-	current_object->projected_x -= (const void *)current_object->animation == (const void *)sonic_near_edge_fall_animation_data ? 24 : 20;
+	current_object->projected_x -= current_object->animation == sonic_near_edge_fall_animation ? 24 : 20;
 	current_object->speed_z = 0;
 	if (current_object->floor_type != FLOOR_DEEP && current_object->health <= 8)
 		play_character_voice(&voice_cry);
@@ -1024,27 +1029,10 @@ static void queue_hanging_sprite(void)
 static int player_past_edge(void)
 {
 	const struct object *edge = current_player->edge_object;
-	bool past = false;
 
-	switch (edge->direction)
-	{
-	case 0:
-	case 4:
-		past = current_object->y_int <= edge->y_int;
-		break;
-	case 1:
-		past = edge->y_int <= current_object->y_int;
-		break;
-	case 2:
-		past = current_object->x_int <= edge->x_int;
-		break;
-	case 3:
-		past = edge->x_int <= current_object->x_int;
-		break;
-	default:
+	if (edge->direction > HEADING_PLUS_Y_TOO)
 		return -1;
-	}
-	return past ? 1 : 0;
+	return is_passed_by(edge, edge->direction, 0) ? 1 : 0;
 }
 
 /* Has the player climbing back from an edge got onto the floor? (From an object's ledge: once it no longer
@@ -1099,7 +1087,6 @@ static void start_over_edge(void)
    player has stopped, or it jumped to the edge. */
 static void slide_over_edge(void)
 {
-	const struct flagged_animation_start *animation = NULL;
 	uint16_t health_limit = 0;
 	int32_t slip_limit = 0;
 
@@ -1121,8 +1108,9 @@ static void slide_over_edge(void)
 	   on, twice its step's number (collect_ring reads bit 8 of it) */
 	if (current_player->previous_state != PLAYER_SKIDDING)
 	{
-		animation = (const void *)current_object->animation;
-		if (((animation->first_flags | animation->second_flags) & ~SPRITE_FLIPS) == 0u)
+		const struct flagged_step *steps = flagged_steps(current_object->animation);
+
+		if (((steps[0].flags | steps[1].flags) & ~SPRITE_FLIPS) == 0u)
 		{
 			if (animate_flagged_steps().stepped)
 				health_limit = current_object->animation_frame * 2u;
@@ -1223,7 +1211,7 @@ void player_state_over_edge(void)
 		hang_over_edge();
 		return;
 	case EDGE_CLIMB_BACK_START:
-		start_animation(edge_hang_record()->climb_back_animation, 2, 0xFFu);
+		start_animation(edge_hang_record()->climb_back, 2, 0xFFu);
 		current_object->speed = 0x4000000;
 		current_object->direction = (current_player->heading + 0x200u) & 0x3FFu;
 		set_speed_from_direction();
@@ -1324,7 +1312,7 @@ static bool let_go_of_edge(void)
 	effect->animation_frame = 0u;
 	effect->animation_speed = 3;
 	effect->animation_timer = 0;
-	effect->animation = (const void *)(edge_hang_record()->slip_effect_animation);
+	effect->animation = edge_hang_record()->slip_effect;
 	effect->direction = current_player->ledge_side;
 	effect->projected_x = current_object->projected_x - 16;
 	effect->projected_y = current_object->projected_y - 40 * 0x10000;
@@ -1401,7 +1389,7 @@ void player_state_falling_into_pit(void)
 			current_player->ledge_direction = ((current_object->direction + 0x80u) & 0x3FFu) >> 8;
 		set_fall_sprite_priority();
 		current_player->fall_draw_depth = screen_y_of_height(current_object->previous_floor_z);
-		block = floor_block_at_offset(current_object->floor_block);
+		block = floor_block_numbered(current_object->floor_block);
 		if (block->type_index != BLOCK_TWO_DEPTHS)
 			lower_fall_depth_at_platform_edge();
 		else
@@ -1432,13 +1420,13 @@ static void queue_unless_hidden(void)
 /* The character's climbing animation. */
 static const void *climb_animation(void)
 {
-	return character_table(sonic_climb_animation_data, ray_climb_animation_data, mighty_climb_animation_data);
+	return character_table(sonic_climb_animation, ray_climb_animation, mighty_climb_animation);
 }
 
 /* The character's animation over the top of a wall, up or down. */
 static const void *climb_over_animation(void)
 {
-	return character_table(sonic_climb_over_animation_data, ray_climb_over_animation_data, mighty_climb_over_animation_data);
+	return character_table(sonic_climb_over_animation, ray_climb_over_animation, mighty_climb_over_animation);
 }
 
 /* Phases of climbing a wall; any other starts it. */
@@ -1454,7 +1442,7 @@ enum
    pit instead. */
 void player_state_climbing(uint32_t health_limit)
 {
-	const struct floor_attribute_record *wall = NULL;
+	const struct climb_wall *wall = NULL;
 
 	check_zone_contact();
 	health_limit = check_player_contacts(health_limit);
@@ -1465,7 +1453,7 @@ void player_state_climbing(uint32_t health_limit)
 		return;
 	}
 	current_player->state = PLAYER_CLIMBING;
-	wall = record_at(floor_types_data, current_object->floor_attribute);
+	wall = climb_wall_under(current_object);
 	update_player_blink();
 	if ((current_object->flags & FLAG_TOUCHED) != 0u && current_object->touched_by->kind == CONTACT_SOLID)
 	{
@@ -1498,7 +1486,7 @@ void player_state_climbing(uint32_t health_limit)
 }
 
 /* Takes hold of the wall: not attacking any more, stopped. */
-void player_climbing_start(const struct floor_attribute_record *wall)
+void player_climbing_start(const struct climb_wall *wall)
 {
 	current_object->flags &= ~(FLAG_ATTACKING | FLAG_HOLD_HEADING);
 	restore_normal_palette();
@@ -1509,7 +1497,7 @@ void player_climbing_start(const struct floor_attribute_record *wall)
 }
 
 /* A coordinate kept within the wall's span: at the end of it, with no fraction, when it is past that end. */
-static int32_t keep_on_wall(int32_t position, const struct floor_attribute_record *wall)
+static int32_t keep_on_wall(int32_t position, const struct climb_wall *wall)
 {
 	const int16_t place = position >> 16;
 	int16_t limit = wall->along_min;
@@ -1524,7 +1512,7 @@ static int32_t keep_on_wall(int32_t position, const struct floor_attribute_recor
 }
 
 /* Snaps the player onto the wall: from below at its foot, from the top over its edge. */
-void player_climbing_grab_wall(const struct floor_attribute_record *wall)
+void player_climbing_grab_wall(const struct climb_wall *wall)
 {
 	if (wall->axis == 0u)
 		current_object->y = keep_on_wall(current_object->y, wall);
@@ -1539,9 +1527,9 @@ void player_climbing_grab_wall(const struct floor_attribute_record *wall)
 		if (wall->axis != 0u)
 			current_object->sprite_flags &= ~SPRITE_FLIP_X;
 		if (wall->axis == 0u)
-			current_object->x = floor_block_at_offset(current_object->floor_block)->x_min;
+			current_object->x = floor_block_numbered(current_object->floor_block)->x_min;
 		else
-			current_object->y = floor_block_at_offset(current_object->floor_block)->y_max;
+			current_object->y = floor_block_numbered(current_object->floor_block)->y_max;
 		current_object->z = current_object->floor_z;
 		current_player->climb_base_z = current_object->floor_z;
 		project_object();
@@ -1550,7 +1538,7 @@ void player_climbing_grab_wall(const struct floor_attribute_record *wall)
 		player_climbing_begin_climb(wall);
 		return;
 	}
-	current_object->x = floor_block_at_offset(current_object->floor_block)->x_max;
+	current_object->x = floor_block_numbered(current_object->floor_block)->x_max;
 	project_object();
 	current_object->projected_x -= 24;
 	current_object->projected_y_int -= 28;
@@ -1566,7 +1554,7 @@ void player_climbing_grab_wall(const struct floor_attribute_record *wall)
 }
 
 /* Getting over the top edge to climb down, then on to climbing where the animation ended. */
-void player_climbing_descend_over_edge(const struct floor_attribute_record *wall)
+void player_climbing_descend_over_edge(const struct climb_wall *wall)
 {
 	if (!animate_around_anchor())
 	{
@@ -1584,7 +1572,7 @@ void player_climbing_descend_over_edge(const struct floor_attribute_record *wall
 }
 
 /* The player starts to climb a wall. */
-void player_climbing_begin_climb(const struct floor_attribute_record *wall)
+void player_climbing_begin_climb(const struct climb_wall *wall)
 {
 	current_player->step_accumulator = 0;
 	current_player->substate = CLIMB_MOVE;
@@ -1593,7 +1581,7 @@ void player_climbing_begin_climb(const struct floor_attribute_record *wall)
 
 /* On the wall: a step's animation runs its course; else the trackball's speed adds up, up and down or
    sideways, until it makes a step. */
-void player_climbing_move(const struct floor_attribute_record *wall)
+void player_climbing_move(const struct climb_wall *wall)
 {
 	uint32_t cos_speed = 0;
 	int16_t side_threshold = 0;
@@ -1611,7 +1599,7 @@ void player_climbing_move(const struct floor_attribute_record *wall)
 		cos_speed = set_speed_from_direction();
 	}
 	current_player->fast_climb = 0u;
-	if (floor_block_at_offset(current_object->floor_block)->type_index == BLOCK_CLIMB_SPLASH && current_object->z_int > 1246)
+	if (floor_block_numbered(current_object->floor_block)->type_index == BLOCK_CLIMB_SPLASH && current_object->z_int > 1246)
 		current_player->fast_climb = 0xFFu;
 	current_player->target_heading = current_object->direction;
 	/* more up or down than sideways */
@@ -1643,7 +1631,7 @@ void player_climbing_move(const struct floor_attribute_record *wall)
 
 /* A step sideways, 2 pixels across and 1 down on screen, unless the new spot leaves the wall or the
    screen. */
-void player_climbing_side_step(uint32_t cos_speed, const struct floor_attribute_record *wall)
+void player_climbing_side_step(uint32_t cos_speed, const struct climb_wall *wall)
 {
 	const void *sideways_animation = NULL;
 	uint32_t point_x = 0, point_y = 0;
@@ -1653,7 +1641,7 @@ void player_climbing_side_step(uint32_t cos_speed, const struct floor_attribute_
 
 	current_player->side_step_accumulator = 0;
 	current_player->step_accumulator = 0;
-	sideways_animation = character_table(sonic_climb_sideways_animation_data, ray_climb_sideways_animation_data, mighty_climb_sideways_animation_data);
+	sideways_animation = character_table(sonic_climb_sideways_animation, ray_climb_sideways_animation, mighty_climb_sideways_animation);
 	if (current_object->animation != sideways_animation)
 	{
 		current_object->animation = sideways_animation;
@@ -1685,7 +1673,7 @@ void player_climbing_side_step(uint32_t cos_speed, const struct floor_attribute_
 }
 
 /* A step down or up once the trackball has added 4 that way. */
-void player_climbing_check_vertical_step(const struct floor_attribute_record *wall)
+void player_climbing_check_vertical_step(const struct climb_wall *wall)
 {
 	if (current_player->step_accumulator_int >= 4)
 	{
@@ -1702,12 +1690,11 @@ void player_climbing_check_vertical_step(const struct floor_attribute_record *wa
 }
 
 /* A new step up or down, refused below the wall's foot or past the screen's edge. */
-void player_climbing_start_vertical_step(const struct floor_attribute_record *wall)
+void player_climbing_start_vertical_step(const struct climb_wall *wall)
 {
 	const void *climbing = NULL;
 	int32_t new_z = 0;
 	int16_t screen_y = 0;
-	bool refused = true;
 
 	current_player->step_accumulator = 0;
 	current_player->side_step_accumulator = 0;
@@ -1720,12 +1707,8 @@ void player_climbing_start_vertical_step(const struct floor_attribute_record *wa
 	current_object->animation_speed = 4;
 	current_object->animation_timer = 0;
 	new_z = current_object->z + ((current_object->flags & FLAG_BACKWARD) != 0u ? 0x180000 : -0x180000);
-	if (current_player->climb_base_z >= new_z)
-	{
-		screen_y = screen_y_of_height(new_z);
-		refused = (current_object->flags & FLAG_BACKWARD) != 0u ? screen_y >= 208 : screen_y <= 16;
-	}
-	if (refused)
+	screen_y = screen_y_of_height(new_z);
+	if (new_z > current_player->climb_base_z || ((current_object->flags & FLAG_BACKWARD) != 0u ? screen_y >= 208 : screen_y <= 16))
 	{
 		current_object->animation_speed = -1;
 		current_player->step_accumulator = 0;
@@ -1735,7 +1718,7 @@ void player_climbing_start_vertical_step(const struct floor_attribute_record *wa
 
 /* A step up or down as it goes: faster with a faster trackball (much slower with fast_climb), each frame
    of its animation moving the player 2 up or down along the wall's slant. */
-void player_climbing_animate_vertical_step(const struct floor_attribute_record *wall)
+void player_climbing_animate_vertical_step(const struct climb_wall *wall)
 {
 	int16_t climb_speed = 0;
 	int32_t z_step = 0, rise = 0;
@@ -1775,7 +1758,7 @@ void player_climbing_animate_vertical_step(const struct floor_attribute_record *
 
 /* The end of a climbing frame: at the top, the pull-up; at the foot, standing again. Else the player is
    placed from its screen position (with the waterfall's priority and splash on such a block) and drawn. */
-void player_climbing_update_position(const struct floor_attribute_record *wall)
+void player_climbing_update_position(const struct climb_wall *wall)
 {
 	uint32_t world_x = 0, world_y = 0;
 
@@ -1805,7 +1788,7 @@ void player_climbing_update_position(const struct floor_attribute_record *wall)
 	current_object->x = world_x;
 	current_object->y = world_y;
 	add_player_to_lists();
-	if (floor_block_at_offset(current_object->floor_block)->type_index != BLOCK_CLIMB_SPLASH)
+	if (floor_block_numbered(current_object->floor_block)->type_index != BLOCK_CLIMB_SPLASH)
 	{
 		queue_unless_hidden();
 		return;
@@ -1830,7 +1813,7 @@ void player_climbing_update_position(const struct floor_attribute_record *wall)
 }
 
 /* Pulling up over the top: at the end of the animation the player stands on the top, past the edge. */
-void player_climbing_pull_up(const struct floor_attribute_record *wall)
+void player_climbing_pull_up(const struct climb_wall *wall)
 {
 	game->pull_up_done = animate_around_anchor() ? 0xFFu : 0u;
 	update_screen_position();
@@ -1850,12 +1833,12 @@ void player_climbing_pull_up(const struct floor_attribute_record *wall)
 	current_player->animation_speed = 0;
 	if (wall->axis == 0u)
 	{
-		current_object->x = floor_block_at_offset(current_object->floor_block)->x_max;
+		current_object->x = floor_block_numbered(current_object->floor_block)->x_max;
 		current_object->x_int += 10;
 	}
 	else
 	{
-		current_object->y = floor_block_at_offset(current_object->floor_block)->y_min;
+		current_object->y = floor_block_numbered(current_object->floor_block)->y_min;
 		current_object->y_int -= 10;
 	}
 	current_player->target_heading = wall->axis != 0u ? 0x380u : 0x80u;
@@ -1885,7 +1868,7 @@ void player_state_not_playing(void)
 	current_player->in_game = 1;
 	current_player->rings = 0u;
 	current_player->stages_reached = 1u;
-	text = hud_message_blank_text_data;
+	text = hud_message_blank_text;
 	positions = (game->cabinet_config & 1u) != 0u ? hud_text_positions_3p : hud_text_positions_2p;
 	text_position = video_text_named(positions[current_object->player]);
 	erase_text_lines(&text, &text_position);
@@ -1914,7 +1897,7 @@ enum
    skid's animation and then turns into walking. */
 void player_animate_skidding(uint16_t health_limit)
 {
-	const uint16_t *animations = NULL;
+	const struct frame_animation *const *animations = NULL;
 
 	current_player->control_lock = 0xFFu;
 	start_jump_if_pressed();
@@ -1931,8 +1914,8 @@ void player_animate_skidding(uint16_t health_limit)
 	case SKID_START:
 	case SKID_START_AGAIN:
 		/* the skid's animation faces the other way */
-		animations = character_table(sonic_skid_animations_data, ray_skid_animations_data, mighty_skid_animations_data);
-		start_animation(facing_animation(animations, (current_player->facing + 8u) & 0xFu), 3, 0u);
+		animations = character_table(sonic_skid_animations, ray_skid_animations, mighty_skid_animations);
+		start_animation(animations[(current_player->facing + 8u) & 0xFu], 3, 0u);
 		current_player->skid_dust_timer = 0;
 		current_player->skid_speed_slowdown = skid_slowdown_of(current_object->speed);
 		current_player->skid_slowdown = skid_slowdown_of(current_player->ground_speed);
@@ -2011,7 +1994,7 @@ void player_state_short_animation(void)
 	if (current_player->substate == 0u)
 	{
 		current_player->substate++;
-		start_animation(character_table(sonic_short_animation_data, ray_short_animation_data, mighty_short_animation_data), 5, 0u);
+		start_animation(character_table(sonic_short_animation, ray_short_animation, mighty_short_animation), 5, 0u);
 		current_player->state_timer = 65;
 		restore_normal_palette();
 	}
@@ -2047,7 +2030,7 @@ void player_animate_hopping(void)
 	}
 	bounce_off_wall_in_air();
 	current_player->jump_delay = 2;
-	set_animation_for_facing(character_table(sonic_running_animations_data, ray_running_animations_data, mighty_running_animations_data));
+	set_animation_for_facing(character_table(sonic_running_animations, ray_running_animations, mighty_running_animations));
 	animate_flagged_steps();
 	current_object->speed_z += 0x6000;
 	current_object->z += current_object->speed_z;
@@ -2199,15 +2182,15 @@ void player_launch_along_x(void)
 /* Launches the player along its direction, in the attack jump's animation, and on to the flight. */
 void player_launch(void)
 {
-	const struct flagged_step *first_step = NULL;
+	const struct attack_jump_animation *jump = NULL;
 
 	face_movement_direction();
 	current_object->speed_z = -0x100000;
 	current_object->speed = 0x5000000;
 	set_speed_from_direction();
-	first_step = attack_jump_first_step();
-	show_flagged_step(first_step);
-	start_animation(first_step + 1, 3, 0u);
+	jump = attack_jump();
+	show_flagged_step(&jump->first);
+	start_animation(jump->rest, 3, 0u);
 	use_normal_look();
 	current_player->control_lock = 0u;
 	current_object->flags |= FLAG_NO_EDGE_PUSH;
@@ -2276,10 +2259,10 @@ static void lose_health_for_hit(void)
 	current_object->health = current_object->health > 4 ? current_object->health - 4 : 0;
 }
 
-/* Shows the step animation_frame of a hurt animation: the steps follow the animation's first word. */
+/* Shows the step animation_frame of a hurt animation. */
 static void show_hurt_step(void)
 {
-	show_flagged_step(record_at(current_object->animation, 2u + current_object->animation_frame * 4u));
+	show_flagged_step(&flagged_steps(current_object->animation)[current_object->animation_frame]);
 }
 
 /* A player with no health left dies instead of being hurt: true when it does. */
@@ -2432,7 +2415,7 @@ static void start_shock(void)
 		current_object->direction = 0x300u;
 	}
 	face_movement_direction();
-	set_animation_for_facing(character_table(sonic_shocked_animations_data, ray_shocked_animations_data, mighty_shocked_animations_data));
+	set_animation_for_facing(character_table(sonic_shocked_animations, ray_shocked_animations, mighty_shocked_animations));
 	restart_animation(2, 0u);
 	play_sound(SOUND_SHOCK);
 	play_character_voice(&voice_cry);
@@ -2576,7 +2559,7 @@ void player_hurt_knockback(void)
    flight. */
 void player_hurt_set_animation(void)
 {
-	set_animation_for_facing(character_table(sonic_hurt_animations_data, ray_hurt_animations_data, mighty_hurt_animations_data));
+	set_animation_for_facing(character_table(sonic_hurt_animations, ray_hurt_animations, mighty_hurt_animations));
 	current_object->animation_frame = 0u;
 	show_hurt_step();
 	current_object->player_view.hurt_flash_period = 3u;
@@ -2704,12 +2687,12 @@ static void begin_bounce(void)
 {
 	const struct player_bounce_record *records = NULL, *bounce = NULL;
 
-	records = character_table(sonic_bounce_records_data, ray_bounce_records_data, mighty_bounce_records_data);
+	records = character_table(sonic_bounce_records, ray_bounce_records, mighty_bounce_records);
 	bounce = &records[current_player->bounce_direction];
 	current_object->direction = bounce->direction;
 	current_object->sprite_flags &= ~SPRITE_FLIP_X;
 	current_object->sprite_flags |= bounce->sprite_flags;
-	current_object->animation = record_at(records, bounce->animation_offset);
+	current_object->animation = bounce->animation;
 	face_movement_direction();
 	current_object->speed = 0x1000000;
 	current_object->speed_z = -0x68000;

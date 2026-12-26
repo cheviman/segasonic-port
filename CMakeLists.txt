@@ -83,6 +83,7 @@ if(SONIC_ROM_FILES AND Python3_FOUND)
 			${CMAKE_SOURCE_DIR}/tools/fm_samples.py ${CMAKE_SOURCE_DIR}/tools/fm_designs.json
 			${CMAKE_SOURCE_DIR}/extract_assets.py ${CMAKE_SOURCE_DIR}/tools/make_pack.py
 			${CMAKE_SOURCE_DIR}/data_links.txt ${CMAKE_SOURCE_DIR}/symbols.txt
+			${CMAKE_SOURCE_DIR}/src/table.c ${CMAKE_SOURCE_DIR}/src/records.c
 			${CMAKE_SOURCE_DIR}/tools/sonic_rom.py ${CMAKE_SOURCE_DIR}/tools/core/asset_formats.py
 			${CMAKE_SOURCE_DIR}/tools/core/data_formats.py
 		COMMENT "Taking the assets out of the ROM set and packing them for the game")
@@ -98,7 +99,7 @@ file(GLOB_RECURSE SONIC_DECOMPILED CONFIGURE_DEPENDS ${SONIC_DECOMPILED_DIR}/*.c
 if(SONIC_DECOMPILED)
 	add_library(sonic_game STATIC runtime/src/game.c runtime/src/clock.c runtime/src/cabinet.c runtime/src/saved.c
 		runtime/src/tables.c runtime/src/video_layer_native.c runtime/src/video_lists.c runtime/src/video_draw.c
-		runtime/src/sound_data.c runtime/src/sound_events_log.c runtime/src/sound_program_data.c
+		runtime/src/sound_data.c runtime/src/sound_events_log.c
 		runtime/src/sound_schedule.c runtime/src/sound_layer.c runtime/src/sampler.c ${SONIC_DECOMPILED})
 	# (/O1 for the game's C: with /O2, MSVC 14.50 unrolls init_sprite_hardware's loop with float sums over registers
 	# nothing loads in place of the step of its place, and its four writes fall on one register; tools/check_float.py
@@ -121,24 +122,6 @@ if(SONIC_DECOMPILED)
 		target_link_options(sonic_game INTERFACE /OPT:NOICF)
 	else()
 		target_compile_options(sonic_game PRIVATE -fno-strict-aliasing)
-	endif()
-
-	# The program's data in the host's order (game/data_order.h), which a big-endian host needs: tools/data_order.py
-	# writes the map of its values from the assets and the C
-	if(CMAKE_C_BYTE_ORDER STREQUAL "BIG_ENDIAN")
-		if(NOT TARGET sonic_assets)
-			message(FATAL_ERROR "The data's map needs a ROM set (SONIC_ROM) and Python")
-		endif()
-		set(SONIC_DATA_MAP ${CMAKE_BINARY_DIR}/generated/data_order_map.c)
-		add_custom_command(OUTPUT ${SONIC_DATA_MAP}
-			COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/data_order.py --map ${SONIC_DATA_MAP}
-				--src ${SONIC_DECOMPILED_DIR}
-			DEPENDS ${SONIC_ASSETS_PACK} ${CMAKE_SOURCE_DIR}/tools/data_order.py ${SONIC_DECOMPILED_DIR}/ram.h
-				${SONIC_DECOMPILED}
-			COMMENT "Mapping the values of the program's data")
-		target_sources(sonic_game PRIVATE runtime/src/data_order.c ${SONIC_DATA_MAP})
-		target_compile_definitions(sonic_game PUBLIC SONIC_DATA_ORDER=1)
-		add_dependencies(sonic_game sonic_assets)
 	endif()
 
 	add_executable(sonic_game_headless ports/headless/main.c ports/headless/script.c ports/headless/state/state_notes.c

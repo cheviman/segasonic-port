@@ -3,7 +3,7 @@
  *    Description: the game's functions, and the accessors of the members that lead to an object or to data
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -31,12 +31,6 @@ extern struct object *object_cursor;
 extern struct object *last_object;
 
 /* What a frame hands to the game modes and a mode to the one it runs next (stage/game_modes.c). */
-
-/* The function a number of the program's data (a row of game_functions) stands for */
-static inline handler_function function_of(uint32_t number)
-{
-	return number < game_function_count ? game_functions[number].function : NULL;
-}
 
 extern const handler_function timed_spawns_handlers[6];
 extern const handler_function timed_spawns_2_handlers[22];
@@ -80,7 +74,7 @@ uint16_t point_to_screen(uint32_t z, uint32_t projected_y);
 void project_object_in_own_view(void);
 void find_nearby_floor_blocks(void);
 const struct sprite_frame_record *sprite_frame_record_across(uint16_t tile);
-const struct floor_block *floor_block_across(const void *blocks, int32_t offset);
+const struct floor_block *floor_block_before_first(const struct floor_block_list *list);
 void find_floor_handing_back(uint32_t *x, uint32_t *depth);
 void find_floor(void);
 const struct floor_block *get_floor_z_at_point(uint32_t x, uint32_t y, uint32_t *floor_z);
@@ -209,7 +203,18 @@ struct animation_progress
 	bool at_last_step; /* the new step is the last (0 going back) */
 };
 struct animation_progress animate_flagged_steps(void);
+/* the steps of an animation whose steps are flips and a frame */
+static inline const struct flagged_step *flagged_steps(const struct frame_animation *animation)
+{
+	return (const struct flagged_step *)animation->frames;
+}
+/* and of one whose steps are a frame, dx and dy */
+static inline const struct animation_step *moving_steps(const struct frame_animation *animation)
+{
+	return (const struct animation_step *)animation->frames;
+}
 struct animation_progress animate_flagged_step(void);
+const struct edge_hang_animations *edge_hang_record(void);
 struct animation_progress animate(void);
 struct animation_progress animate_step(void);
 bool animate_and_move(void);
@@ -225,7 +230,7 @@ void init_sprites_swapping_every_frame(void);
 void init_sprites(void);
 void init_sprite_hardware(void);
 void clear_sprite_buckets(void);
-void set_sprite_of_table(struct object *object, const uint16_t *sprite);
+void set_sprite_of_record(struct object *object, const struct record_sprite *sprite);
 void queue_sprite(void);
 uint16_t queue_sprite_at_depth(uint32_t depth);
 void queue_sprite_in_layer(void);
@@ -343,7 +348,10 @@ void spawn_roller_back_zone(uint32_t zone_index);
 void roller_back_zone_update(void);
 void player_pacer_start(void);
 void player_pacer_update(void);
-void get_pacing_axis(struct player *player, bool *along_y, bool *decreasing);
+uint32_t pacing_quarter(const struct player *player);
+bool is_passed_by(const struct object *leader, uint32_t heading, int16_t margin);
+bool has_reached(const struct object *object, uint32_t quarter, int16_t coordinate);
+bool chaser_past_threshold(void);
 void sign_start(void);
 void spawn_sign(uint16_t x, uint16_t y, uint16_t kind, uint16_t z);
 void spawn_listed_sign(uint16_t x, uint16_t y, uint16_t kind, uint16_t z);
@@ -513,7 +521,7 @@ void catapult_y_start(void);
 void catapult_wait_for_platform(void);
 void catapult_y_start_on_floor(void);
 void catapult_x_start_on_floor(void);
-void catapult_wait_for_platform_setup(uint32_t template_offset);
+void catapult_wait_for_platform_setup(uint32_t template_number);
 void catapult_update(void);
 void catapult_wait_for_rider(void);
 void catapult_launch(void);
@@ -1044,7 +1052,7 @@ uint32_t try_continue(void);
 uint32_t try_join(void);
 void check_scene_states(void);
 void set_fall_sprite_priority(void);
-void start_climb_at_spawn(uint32_t climbed_height);
+void start_climb_at_spawn(uint16_t leftover);
 void start_climb(void);
 void add_push_to_player_motion(void);
 void apply_floor_push(void);
@@ -1102,9 +1110,9 @@ extern const struct character_voice voice_yell, voice_struggle, voice_climb_step
 uint16_t character_value(uint16_t sonic, uint16_t ray, uint16_t mighty);
 const void *character_table(const void *sonic, const void *ray, const void *mighty);
 void play_character_voice(const struct character_voice *voice);
-uint16_t set_animation_for_facing(const uint16_t *animations);
+void set_animation_for_facing(const struct frame_animation *const *animations);
 void restart_animation(int8_t speed, uint8_t frame);
-void start_animation(const void *animation, int8_t speed, uint8_t frame);
+void start_animation(const struct frame_animation *animation, int8_t speed, uint8_t frame);
 void use_normal_look(void);
 bool lose_8_health(void);
 void fly_a_frame(int32_t gravity);
@@ -1131,9 +1139,9 @@ void player_animate_standing(void);
 void player_animate_walking(void);
 void player_animate_running_fast(void);
 void player_animate_running(void);
-void player_animate_run_cycle(const uint16_t *animations);
+void player_animate_run_cycle(const struct frame_animation *const *animations);
 void player_animate_run_cycle_alternate(void);
-void player_animate_run_from_table(const uint16_t *animations);
+void player_animate_run_from_table(const struct frame_animation *const *animations);
 void player_animate_falling(void);
 void player_state_inactive(void);
 void player_animate_jumping(void);
@@ -1148,17 +1156,17 @@ void player_over_edge_hang_finish(void);
 void player_state_dropping(void);
 void player_state_falling_into_pit(void);
 void player_state_climbing(uint32_t health_limit);
-void player_climbing_start(const struct floor_attribute_record *wall);
-void player_climbing_grab_wall(const struct floor_attribute_record *wall);
-void player_climbing_descend_over_edge(const struct floor_attribute_record *wall);
-void player_climbing_begin_climb(const struct floor_attribute_record *wall);
-void player_climbing_move(const struct floor_attribute_record *wall);
-void player_climbing_side_step(uint32_t cos_speed, const struct floor_attribute_record *wall);
-void player_climbing_check_vertical_step(const struct floor_attribute_record *wall);
-void player_climbing_start_vertical_step(const struct floor_attribute_record *wall);
-void player_climbing_animate_vertical_step(const struct floor_attribute_record *wall);
-void player_climbing_update_position(const struct floor_attribute_record *wall);
-void player_climbing_pull_up(const struct floor_attribute_record *wall);
+void player_climbing_start(const struct climb_wall *wall);
+void player_climbing_grab_wall(const struct climb_wall *wall);
+void player_climbing_descend_over_edge(const struct climb_wall *wall);
+void player_climbing_begin_climb(const struct climb_wall *wall);
+void player_climbing_move(const struct climb_wall *wall);
+void player_climbing_side_step(uint32_t cos_speed, const struct climb_wall *wall);
+void player_climbing_check_vertical_step(const struct climb_wall *wall);
+void player_climbing_start_vertical_step(const struct climb_wall *wall);
+void player_climbing_animate_vertical_step(const struct climb_wall *wall);
+void player_climbing_update_position(const struct climb_wall *wall);
+void player_climbing_pull_up(const struct climb_wall *wall);
 void player_state_not_playing(void);
 void player_animate_skidding(uint16_t health_limit);
 void player_animate_skidding_slow_down(void);
@@ -1345,7 +1353,6 @@ void init_stage_view(void);
 void update_stage_tile_layers(void);
 void reload_changed_tile_set(void);
 void load_tile_set(uint32_t tile_set);
-const uint32_t *get_tile_set_list(uint32_t tile_set);
 void clamp_camera_pixels(void);
 void update_scroll(uint32_t speed);
 void scroll_stage(uint32_t speed);
@@ -1539,13 +1546,13 @@ uint16_t add_coin(uint32_t chute, uint32_t bookkeeping_chute, uint16_t coin_cred
 void save_credits(void);
 void draw_attract_credits(void);
 void erase_attract_credits(void);
-void blink_start_prompt(struct credit_block *credit_block, const uint16_t *prompt_texts, uint32_t *p_blink_bit, const uint8_t **p_text, video_text_place *p_text_position);
-void erase_start_prompt(video_text_place text_position, const uint16_t *prompt_texts);
-void draw_credit_count(struct credit_block *credit_block, uint32_t *p_credits, uint32_t *p_coins_per_credit, const uint8_t **p_text, video_text_place *p_text_position);
-void draw_credit_count_now(struct credit_block *credit_block, uint32_t *p_credits, uint32_t *p_coins_per_credit, const uint8_t **p_text, video_text_place *p_text_position);
+void blink_start_prompt(struct credit_block *credit_block, const uint8_t *const *prompt_texts, video_text_place text_position);
+void erase_start_prompt(video_text_place text_position, const uint8_t *const *prompt_texts);
+void draw_credit_count(struct credit_block *credit_block, video_text_place *text_position);
+void draw_credit_count_now(struct credit_block *credit_block, video_text_place *text_position);
 void build_fraction_glyph(uint32_t numerator, uint32_t denominator, uint32_t *p_numerator_top_rows, uint32_t *p_numerator_bottom_rows, uint32_t *p_denominator_top_rows, uint32_t *p_denominator_bottom_rows);
 void erase_credit_count(video_text_place text_position);
-uint32_t add_to_credit_pool(uint32_t credits_to_add);
+uint8_t add_to_credit_pool(uint8_t credits_to_add);
 void take_from_credit_pool(uint8_t credits_to_take);
 
 /* system/main.c: the main program: power-on and boot, the frame loop, the attract and system modes, the frame wait, the controls and the frame signals */
@@ -1663,8 +1670,8 @@ void draw_vertical_line_8bpp(video_pixel at, uint8_t color, uint16_t length, int
 uint32_t fill_span_4bpp(int16_t end_x, int16_t start_x, uint16_t start_y, uint32_t color);
 void draw_dotted_line_8bpp(int16_t from_x, int16_t from_y, int16_t to_x, int16_t to_y, uint8_t color);
 void draw_rect_outline(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, uint32_t color);
-uint32_t fill_rect(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, uint32_t color);
-uint32_t fill_rect_unclipped(uint16_t left, uint16_t right, uint16_t bottom, uint16_t top, uint32_t color);
+uint16_t fill_rect(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, uint16_t color);
+uint16_t fill_rect_unclipped(uint16_t left, uint16_t right, uint16_t bottom, uint16_t top, uint16_t color);
 
 /* video/shapes.c: shapes on the bitmap layer, mostly unused: triangles, quadrilaterals, circles, flood fill, saved rectangles, and the clipping the lines and rectangles use */
 void fill_triangle(const struct quad_vertex corners[3], uint8_t color);
@@ -1687,7 +1694,7 @@ uint32_t load_text_font(void);
 uint32_t expand_font(const uint8_t *rows, uint32_t dest);
 void expand_font_2bpp(uint8_t color, uint16_t count, const uint16_t *source, uint32_t dest);
 void expand_font_2bpp_transparent(uint8_t color, uint16_t count, const uint16_t *source, uint32_t dest);
-void draw_fraction(uint16_t attribute, uint32_t *numerator, uint32_t *denominator, video_text_place *place);
+void draw_fraction(uint16_t attribute, uint32_t numerator, uint32_t denominator, video_text_place *place);
 const uint8_t *draw_text_list(const uint8_t *text);
 const uint8_t *draw_text(const uint8_t *text);
 uint16_t print_text_here(const uint8_t **text, video_text_place *place);
@@ -1733,418 +1740,399 @@ void layer_script_fill_down_wide(const uint8_t **script, video_cell_place *dest)
 void layer_script_repeat(video_cell_place dest, const uint8_t **script);
 void erase_layer_script(const uint8_t *script, video_cell_place dest);
 void load_default_palettes(void);
-void load_palette_list(const uint8_t *palette_list);
-video_colour_place copy_palettes_with_pen_0(uint16_t pen_0_color, uint32_t size, const uint16_t *source, video_colour_place dest);
-video_colour_place copy_palette_block(uint32_t size, const uint16_t *source, video_colour_place dest);
-video_colour_place repeat_palette_block(uint32_t size, const uint16_t *repeat_counts, video_colour_place dest, const uint16_t *palettes);
+void load_palette_list(const struct palette_load_list *list);
+video_colour_place copy_palettes_with_pen_0(uint16_t pen_0_color, uint32_t count, const uint16_t *source, video_colour_place dest);
+video_colour_place copy_palette_block(uint32_t count, const uint16_t *source, video_colour_place dest);
+video_colour_place repeat_palette_block(uint32_t count, const uint16_t *repeat_counts, video_colour_place dest, const uint16_t *palettes);
 void queue_vblank_copy(const struct palette_row *source, video_colour_place dest);
 
 /* (labels of the data the C reaches by a pointer: the loader gives them as it gives the tables) */
-extern const struct object_start_list *player_objects_data;
-extern const struct object_start_list *player_restart_objects_data;
-extern const uint8_t *stage_select_mode_text_data;
-extern const uint8_t *stage_number_text_data;
-extern const uint8_t *continue_text_data;
-extern const struct frame_animation *cleared_banner_animation_data;
-extern const struct frame_animation *banner_letter_animation_data;
-extern const struct frame_animation *banner_sparkle_animation_data;
-extern const struct frame_animation *player_effect_animation_data;
-extern const struct frame_animation *floor_8_idle_animation_sonic_data;
-extern const struct frame_animation *floor_8_escape_animation_sonic_data;
-extern const struct frame_animation *floor_8_idle_animation_ray_data;
-extern const struct frame_animation *floor_8_escape_animation_ray_data;
-extern const struct frame_animation *floor_8_idle_animation_mighty_data;
-extern const struct frame_animation *floor_8_escape_animation_mighty_data;
-extern const struct frame_animation *flail_animation_sonic_data;
-extern const struct frame_animation *flail_animation_ray_data;
-extern const struct frame_animation *flail_animation_mighty_data;
-extern const struct frame_animation *object_climb_animation_sonic_data;
-extern const struct frame_animation *object_climb_animation_ray_2_data;
-extern const struct frame_animation *object_climb_animation_ray_data;
-extern const struct frame_animation *object_climb_animation_mighty_data;
-extern const uint8_t *hud_mighty_name_text_data;
-extern const struct hud_step_list *hud_gauge_ring_palettes_data;
-extern const struct hud_step_list *hud_gauge_hit_palettes_data;
-extern const struct hud_step_list *hud_gauge_low_health_palettes_data;
-extern const struct hud_step_list *hud_portrait_hurt_palettes_sonic_data;
-extern const struct hud_step_list *hud_portrait_hurt_palettes_ray_data;
-extern const struct hud_step_list *hud_portrait_hurt_palettes_mighty_data;
-extern const struct hud_step_list *hud_portrait_low_health_palettes_sonic_data;
-extern const struct hud_step_list *hud_portrait_low_health_palettes_ray_data;
-extern const struct hud_step_list *hud_portrait_low_health_palettes_mighty_data;
-extern const uint8_t *hud_no_continue_text_data;
-extern const struct frame_animation *climb_zone_effect_animation_data;
-extern const struct frame_animation *intro_marker_animation_data;
-extern const uint8_t *scroll_skip_panel_text_data;
-extern const uint8_t *scroll_skip_blank_text_data;
-extern const struct timed_spawn *timed_spawns_2_data;
-extern const struct ending_tower_frame *ending_tower_frames_data;
-extern const struct dust_cloud_frame *ending_dust_cloud_frames_data;
-extern const struct ending_music_cue *ending_music_cues_data;
-extern const struct credit_part *credits_team_logo_parts_data;
-extern const struct credit_part *credits_director_parts_data;
-extern const struct credit_part *credits_program_parts_data;
-extern const struct credit_part *credits_design_parts_data;
-extern const struct credit_part *credits_sound_parts_data;
-extern const struct credit_part *credits_voice_actor_parts_data;
-extern const struct credit_part *credits_special_thanks_parts_data;
-extern const struct ending_timed_frame *ending_portrait_frames_data;
-extern const struct ending_timed_frame *ending_name_plate_frames_data;
-extern const struct ending_timed_palette *ending_portrait_palettes_data;
-extern const struct ending_timed_palette *ending_portrait_backdrop_palettes_data;
-extern const struct timed_spawn *timed_spawns_3_data;
-extern const struct ending_timed_frame *ending_eggman_turn_frames_data;
-extern const uint16_t *ending_sonic_run_frames_data;
-extern const uint16_t *ending_ray_run_frames_data;
-extern const uint16_t *ending_mighty_run_frames_data;
-extern const uint16_t *ending_sonic_body_frames_data;
-extern const uint16_t *ending_sonic_leg_frames_data;
-extern const uint16_t *ending_ray_body_frames_data;
-extern const uint16_t *ending_ray_leg_frames_data;
-extern const uint16_t *ending_mighty_body_frames_data;
-extern const uint16_t *ending_mighty_leg_frames_data;
-extern const struct debris_path_step *ending_debris_1_path_data;
-extern const struct debris_path_step *ending_debris_2_path_data;
-extern const struct debris_path_step *ending_debris_3_path_data;
-extern const uint16_t *ending_tower_blast_frames_data;
-extern const uint16_t *ending_horizon_blast_frames_data;
-extern const struct ending_explosion_frame *ending_big_explosion_frames_data;
-extern const struct ending_explosion_frame *ending_big_explosion_frames_2_data;
-extern const struct frame_animation *ring_animation_data;
-extern const struct frame_animation *ring_glint_animation_data;
-extern const struct frame_animation *ring_sparkle_animation_data;
-extern const struct object_pair_template *object_pair_templates_data;
-extern const struct frame_animation *spiked_roller_animation_data;
-extern const struct frame_animation *flame_animation_data;
-extern const struct frame_animation *fireball_animation_data;
-extern const struct frame_animation *blank_fireball_animation_data;
-extern const struct frame_animation *boulder_animation_data;
-extern const struct sign_kind *object_kinds_data;
-extern const struct sprite_palette_cycle *sign_palette_lists_data;
-extern const struct frame_animation *cage_bar_animation_data;
-extern const struct frame_animation *bubble_animation_data;
-extern const struct frame_animation *opening_ground_animation_data;
-extern const struct frame_animation *opening_machine_landed_animation_data;
-extern const struct frame_animation *opening_machine_fly_away_animation_data;
-extern const struct frame_animation *opening_machine_leap_animation_data;
-extern const struct frame_animation *how_to_play_button_hand_animation_data;
-extern const struct sprite_part_list *how_to_play_button_hand_parts_data;
-extern const struct frame_animation *how_to_play_trackball_animation_data;
-extern const struct how_to_play_button_press *how_to_play_button_presses_data;
-extern const struct frame_animation *machine_animation_data;
-extern const struct frame_animation *machine_flame_animation_data;
-extern const struct machine_fire_script_step *machine_fire_script_data;
-extern const struct fire_vent_spawn *fire_vent_list_data;
-extern const struct frame_animation *fire_vent_blast_animation_data;
-extern const struct sprite_palette_cycle *fire_vent_glow_palettes_data;
-extern const struct sprite_part_list *ram_target_part_list_2_data;
-extern const struct sprite_part_list *ram_target_part_list_3_data;
-extern const struct sprite_palette_cycle *scenery_sprite_palettes_data;
-extern const void *ram_target_damage_script_data;
-extern const struct frame_animation *ram_target_animation_data;
-extern const struct frame_animation *ram_target_debris_animations_data;
-extern const struct frame_animation *collapsing_bridge_plank_animation_data;
-extern const struct burning_boulder_flame_offset *burning_boulder_flame_layout_data;
-extern const struct frame_animation *burning_boulder_flame_animations_data;
-extern const struct frame_animation *burning_boulder_roll_animation_data;
-extern const struct frame_animation *falling_ember_animation_data;
-extern const struct frame_animation *falling_ember_slope_burst_animation_data;
-extern const struct frame_animation *falling_ember_burst_animation_data;
-extern const struct burning_boulder_record *burning_boulder_records_data;
-extern const struct frame_animation *seesaw_animation_data;
-extern const struct frame_animation *fire_trench_flame_animation_data;
-extern const struct bridge_fire_script_entry *bridge_fire_script_data;
-extern const struct frame_animation *lava_flow_animation_data;
-extern const struct chase_step_with_limit *lava_flow_script_data;
-extern const struct frame_animation *lava_steam_animation_data;
-extern const struct lava_steam_puff_offset *lava_steam_puff_offsets_data;
-extern const struct frame_animation *lava_flame_animation_data;
-extern const struct frame_animation *lava_flame_animation_2_data;
-extern const struct frame_animation *fire_wall_animation_data;
-extern const void *icicle_dropper_scripts_data;
-extern const struct frame_animation *icicle_crack_animation_data;
-extern const struct frame_animation *sand_face_animation_data;
-extern const struct frame_animation *sand_face_fall_animation_data;
-extern const struct frame_animation *sinkhole_animation_data;
-extern const struct frame_animation *rimmed_sinkhole_animation_data;
-extern const struct sinkhole_growth *sinkhole_growth_records_data;
-extern const struct sprite_palette_cycle *quicksand_palettes_data;
-extern const struct frame_animation *tornado_column_animation_data;
-extern const struct tornado_path_step *tornado_kind_0_end_record_data;
-extern const struct tornado_hazard *tornado_hazard_lists_data;
-extern const struct frame_animation *quicksand_animation_data;
-extern const struct biting_head_bite_step *biting_head_bite_step_records_data;
-extern const struct brick_look *brick_animations_data;
-extern const struct brick_wall_brick *brick_wall_brick_records_data;
-extern const struct brick_dust_puff *brick_wall_dust_records_data;
-extern const struct frame_animation *brick_dust_animation_data;
-extern const struct frame_animation *saw_blade_animation_data;
-extern const struct frame_animation *saw_sparks_animation_data;
-extern const struct frame_animation *saw_shaft_animation_data;
-extern const struct frame_animation *grate_step_cut_animation_data;
-extern const struct frame_animation *grate_step_debris_animations_data;
-extern const struct frame_animation *geyser_animation_data;
-extern const struct frame_animation *geyser_jet_animation_data;
-extern const void *geyser_lists_data;
-extern const struct frame_animation *waterfall_animation_data;
-extern const struct frame_animation *river_raft_fall_animation_data;
-extern const struct frame_animation *river_raft_foam_animation_data;
-extern const struct geyser_line_step *geyser_line_scripts_data;
-extern const struct frame_animation *geyser_burst_animation_data;
-extern const struct frame_animation *geyser_burst_spray_animation_data;
-extern const struct frame_animation *propeller_machine_animation_data;
-extern const struct chase_step_with_limit *propeller_machine_path_data;
-extern const struct frame_animation *barred_gate_animation_data;
-extern const struct sprite_part_list *railing_parts_data;
-extern const struct ranking_row_number *ranking_row_numbers_data;
-extern const void *wall_kinds_data;
-extern const struct frame_animation *falling_grate_animation_data;
-extern const struct frame_animation *lava_column_animation_data;
-extern const struct sprite_palette_cycle *lava_rock_glow_palettes_data;
-extern const void *group_slot_triggers_data;
-extern const struct sprite_part_list *ice_platform_falling_piece_parts_data;
-extern const void *group_leader_data_data;
-extern const struct rock_debris_piece *stage_00_rock_pieces_data;
-extern const struct frame_animation *stage_00_platform_break_animation_data;
-extern const struct frame_animation *stage_00_geyser_animation_data;
-extern const struct frame_animation *rock_debris_animations_data;
-extern const struct geyser_rise_step *stage_00_geyser_speeds_data;
-extern const struct falling_rock *falling_rocks_data;
-extern const struct messages_mode_entry *messages_mode_list_data;
-extern const struct stage_06_lightning_strike *stage_06_lightning_strikes_data;
-extern const struct wipe_window *map_wipe_in_windows_data;
-extern const struct wipe_window *map_wipe_out_windows_data;
-extern const struct wipe_window *map_wipe_next_windows_data;
-extern const struct map_marker_layout *map_marker_layouts_data;
-extern const struct timed_spawn *timed_spawns_data;
-extern const uint16_t *title_smoke_puff_frames_data;
-extern const uint8_t *sprite_control_init_data;
-extern const struct screen_point *ending_eggman_flight_path_data;
-extern const uint8_t *warning_screen_text_data;
-extern const struct floor_block *no_floor_block_data;
-extern const uint16_t *sonic_standing_animations_data;
-extern const uint16_t *mighty_standing_animations_data;
-extern const uint16_t *ray_standing_animations_data;
-extern const uint16_t *sonic_walking_animations_data;
-extern const uint16_t *mighty_walking_animations_data;
-extern const uint16_t *ray_walking_animations_data;
-extern const uint16_t *sonic_running_animations_data;
-extern const uint16_t *mighty_running_animations_data;
-extern const uint16_t *ray_running_animations_data;
-extern const uint16_t *sonic_running_fast_animations_data;
-extern const uint16_t *mighty_running_fast_animations_data;
-extern const uint16_t *ray_running_fast_animations_data;
-extern const uint16_t *sonic_alternate_run_animations_data;
-extern const uint16_t *mighty_alternate_run_animations_data;
-extern const uint16_t *ray_alternate_run_animations_data;
-extern const uint16_t *sonic_attack_jump_animations_data;
-extern const uint16_t *sonic_plain_jump_animations_data;
-extern const uint16_t *mighty_attack_jump_animations_data;
-extern const uint16_t *mighty_plain_jump_animations_data;
-extern const uint16_t *ray_attack_jump_animations_data;
-extern const uint16_t *ray_plain_jump_animations_data;
-extern const struct frame_animation *sonic_near_edge_fall_animation_data;
-extern const struct frame_animation *mighty_near_edge_fall_animation_data;
-extern const struct frame_animation *ray_near_edge_fall_animation_data;
-extern const uint16_t *sonic_far_edge_hang_animations_data;
-extern const uint16_t *sonic_near_edge_hang_animations_data;
-extern const uint16_t *mighty_far_edge_hang_animations_data;
-extern const uint16_t *mighty_near_edge_hang_animations_data;
-extern const uint16_t *ray_far_edge_hang_animations_data;
-extern const uint16_t *ray_near_edge_hang_animations_data;
-extern const struct frame_animation *sonic_climb_animation_data;
-extern const struct frame_animation *sonic_climb_over_animation_data;
-extern const struct frame_animation *sonic_climb_sideways_animation_data;
-extern const struct frame_animation *mighty_climb_animation_data;
-extern const struct frame_animation *mighty_climb_over_animation_data;
-extern const struct frame_animation *mighty_climb_sideways_animation_data;
-extern const struct frame_animation *ray_climb_animation_data;
-extern const struct frame_animation *ray_climb_over_animation_data;
-extern const struct frame_animation *ray_climb_sideways_animation_data;
-extern const uint16_t *sonic_skid_animations_data;
-extern const uint16_t *mighty_skid_animations_data;
-extern const uint16_t *ray_skid_animations_data;
-extern const uint16_t *sonic_hurt_animations_data;
-extern const uint16_t *mighty_hurt_animations_data;
-extern const uint16_t *ray_hurt_animations_data;
-extern const uint16_t *sonic_shocked_animations_data;
-extern const uint16_t *mighty_shocked_animations_data;
-extern const uint16_t *ray_shocked_animations_data;
-extern const uint16_t *attack_power_3_effect_animations_data;
-extern const uint16_t *attack_power_4_effect_animations_data;
-extern const struct frame_animation *sonic_drift_animation_data;
-extern const struct frame_animation *drift_minus_x_start_animation_data;
-extern const struct frame_animation *drift_minus_x_animation_data;
-extern const struct frame_animation *drift_plus_x_start_animation_data;
-extern const struct frame_animation *drift_plus_x_animation_data;
-extern const struct frame_animation *ray_drift_animation_data;
-extern const struct frame_animation *mighty_drift_animation_data;
-extern const struct frame_animation *sonic_geyser_hop_animation_data;
-extern const struct frame_animation *ray_geyser_hop_animation_data;
-extern const struct frame_animation *mighty_geyser_hop_animation_data;
-extern const struct frame_animation *sonic_shrink_away_animation_data;
-extern const struct frame_animation *ray_shrink_away_animation_data;
-extern const struct frame_animation *mighty_shrink_away_animation_data;
-extern const struct frame_animation *sonic_short_animation_data;
-extern const struct frame_animation *ray_short_animation_data;
-extern const struct frame_animation *mighty_short_animation_data;
-extern const struct frame_animation *sonic_opening_run_animation_data;
-extern const struct frame_animation *sonic_opening_voice_animation_data;
-extern const struct frame_animation *ray_opening_run_animation_data;
-extern const struct frame_animation *ray_opening_voice_animation_data;
-extern const struct frame_animation *mighty_opening_run_animation_data;
-extern const struct frame_animation *mighty_opening_voice_animation_data;
-extern const struct frame_animation *sonic_stuck_animation_data;
-extern const struct frame_animation *ray_stuck_animation_data;
-extern const struct frame_animation *mighty_stuck_animation_data;
-extern const struct frame_animation *sonic_stuck_escape_animation_data;
-extern const struct frame_animation *ray_stuck_escape_animation_data;
-extern const struct frame_animation *mighty_stuck_escape_animation_data;
-extern const struct frame_animation *stuck_effect_animation_data;
-extern const struct frame_animation *skid_dust_animation_data;
-extern const uint8_t *hud_wait_text_data;
-extern const uint8_t *hud_message_blank_text_data;
-extern const struct frame_animation *sinking_shadow_animation_data;
-extern const struct frame_animation *sonic_floor_8_ride_animation_data;
-extern const struct frame_animation *ray_floor_8_ride_animation_data;
-extern const struct frame_animation *mighty_floor_8_ride_animation_data;
-extern const struct frame_animation *sonic_floor_8_landing_animation_data;
-extern const struct frame_animation *ray_floor_8_landing_animation_data;
-extern const struct frame_animation *mighty_floor_8_landing_animation_data;
-extern const uint8_t *hud_continue_text_data;
-extern const uint8_t *hud_game_over_text_data;
-extern const uint8_t *hud_ring_count_blank_text_data;
-extern const struct frame_animation *sonic_stun_recover_animation_data;
-extern const struct frame_animation *ray_stun_recover_animation_data;
-extern const struct frame_animation *mighty_stun_recover_animation_data;
-extern const struct frame_animation *ray_stunned_animation_data;
-extern const struct frame_animation *blown_away_effect_animation_data;
-extern const struct frame_animation *tumble_effect_animation_data;
-extern const uint16_t *sonic_tumble_animations_data;
-extern const uint16_t *ray_tumble_animations_data;
-extern const uint16_t *mighty_tumble_animations_data;
-extern const uint16_t *sonic_knocked_out_animations_data;
-extern const uint16_t *ray_knocked_out_animations_data;
-extern const uint16_t *mighty_knocked_out_animations_data;
-extern const struct frame_animation *sonic_seesaw_launch_animation_data;
-extern const struct frame_animation *ray_seesaw_launch_animation_data;
-extern const struct frame_animation *mighty_seesaw_launch_animation_data;
-extern const struct frame_animation *sonic_trapped_animation_data;
-extern const struct frame_animation *ray_trapped_animation_data;
-extern const struct frame_animation *mighty_trapped_animation_data;
-extern const struct frame_animation *sonic_pit_sinking_animation_data;
-extern const struct frame_animation *ray_pit_sinking_animation_data;
-extern const struct frame_animation *mighty_pit_sinking_animation_data;
-extern const struct frame_animation *pit_sinking_shadow_animation_data;
-extern const uint8_t *test_menu_text_data;
-extern const uint8_t *individual_mode_text_data;
-extern const uint8_t *test_menu_output_test_text_data;
-extern const uint8_t *continue_mode_text_data;
-extern const uint8_t *sound_test_text_data;
-extern const struct crt_test_color_bar_row *crt_test_color_bars_data;
-extern const uint8_t *crt_test_1_text_data;
-extern const uint8_t *crt_test_2_text_data;
-extern const uint8_t *game_assignments_text_data;
-extern const uint8_t *monitor_flip_normal_text_data;
-extern const uint8_t *monitor_flip_reverse_text_data;
-extern const uint8_t *moving_seat_erase_text_data;
-extern const uint8_t *advertise_sound_off_text_data;
-extern const uint8_t *advertise_sound_on_text_data;
-extern const uint8_t *start_button_use_text_data;
-extern const uint8_t *start_button_no_use_text_data;
-extern const uint8_t *moving_seat_use_text_data;
-extern const uint8_t *moving_seat_no_use_text_data;
-extern const uint8_t *output_test_seat_text_data;
-extern const uint8_t *output_test_no_use_text_data;
-extern const uint8_t *output_test_text_data;
-extern const uint8_t *output_test_1p_on_text_data;
-extern const uint8_t *output_test_1p_off_text_data;
-extern const uint8_t *output_test_2p_on_text_data;
-extern const uint8_t *output_test_2p_off_text_data;
-extern const uint8_t *input_test_start_erase_text_data;
-extern const uint8_t *input_test_text_3p_data;
-extern const uint8_t *input_test_text_data;
-extern const uint8_t *input_test_chute_3_text_data;
-extern const uint8_t *input_test_chute_2_text_data;
-extern const uint8_t *input_test_coin_1_on_text_data;
-extern const uint8_t *input_test_coin_1_off_text_data;
-extern const uint8_t *input_test_coin_2_on_text_data;
-extern const uint8_t *input_test_coin_2_off_text_data;
-extern const uint8_t *input_test_coin_3_on_text_data;
-extern const uint8_t *input_test_coin_3_off_text_data;
-extern const uint8_t *input_test_trackball_1_good_text_data;
-extern const uint8_t *input_test_trackball_2_good_text_data;
-extern const uint8_t *input_test_trackball_3_good_text_data;
-extern const uint8_t *backup_clear_text_data;
-extern const uint8_t *backup_clear_done_text_data;
-extern const uint8_t *backup_clear_completed_text_data;
-extern const uint8_t *memory_test_text_data;
-extern const uint8_t *memory_test_done_text_data;
-extern const uint8_t *memory_test_error_text_data;
-extern const uint8_t *memory_test_dashes_text_data;
-extern const uint8_t *memory_test_result_texts_data;
-extern const uint8_t *eeprom_caution_text_data;
-extern const struct demo_header *attract_demo_1_inputs_data;
-extern const struct demo_header *attract_demo_2_inputs_data;
-extern const uint8_t *stage_0c_far_layer_script_data;
-extern const uint8_t *stage_0d_far_layer_script_data;
-extern const uint8_t *stage_0e_far_layer_script_data;
-extern const uint8_t *stage_0f_far_layer_script_data;
-extern const uint8_t *clear_tile_page_00_script_data;
-extern const uint8_t *clear_tile_page_03_script_data;
-extern const uint8_t *clear_tile_page_0a_script_data;
-extern const uint8_t *clear_tile_page_0b_script_data;
-extern const uint8_t *clear_tile_page_0c_script_data;
-extern const uint8_t *clear_tile_page_0d_script_data;
-extern const uint8_t *clear_tile_page_0f_script_data;
-extern const uint8_t *clear_tile_page_10_script_data;
-extern const uint8_t *clear_tile_page_11_script_data;
-extern const uint8_t *clear_tile_page_12_script_data;
-extern const uint8_t *clear_tile_page_05_script_data;
-extern const uint8_t *clear_tile_page_06_script_data;
-extern const uint8_t *clear_tile_page_07_script_data;
-extern const uint8_t *clear_tile_page_08_script_data;
-extern const uint8_t *stage_00_tower_top_page_1_script_data;
-extern const uint8_t *stage_00_tower_top_page_3_script_data;
-extern const uint8_t *stage_00_tower_top_page_0_script_data;
-extern const uint8_t *stage_00_tower_top_page_2_script_data;
-extern const uint8_t *stage_00_exit_tower_wall_script_data;
-extern const uint8_t *stage_00_exit_beam_script_data;
-extern const uint8_t *stage_00_exit_beam_end_script_data;
-extern const uint8_t *stage_00_exit_zoom_page_0_script_data;
-extern const uint8_t *stage_00_exit_zoom_page_1_script_data;
-extern const uint8_t *stage_00_exit_zoom_page_2_script_data;
-extern const uint8_t *cloudy_horizon_script_data;
-extern const uint8_t *stage_06_island_tower_script_data;
-extern const uint8_t *stage_06_upper_jaw_script_data;
-extern const uint8_t *stage_06_lower_jaw_script_data;
-extern const uint8_t *stage_06_forest_script_data;
-extern const uint8_t *stage_00_coast_script_data;
-extern const uint8_t *stage_00_horizon_script_data;
-extern const uint8_t *blue_sky_script_data;
-extern const uint8_t *aerial_city_script_data;
-extern const uint8_t *default_far_layer_script_data;
-extern const uint8_t *stage_04_far_layer_script_data;
-extern const uint8_t *stage_04_far_layer_fill_script_data;
-extern const uint8_t *map_monitor_script_data;
-extern const uint8_t *map_eggman_head_script_data;
-extern const uint8_t *stage_0a_far_layer_script_data;
-extern const uint8_t *stage_10_far_layer_script_data;
-extern const uint8_t *ending_eggman_machine_script_data;
-extern const uint8_t *ending_stripes_script_data;
-extern const uint8_t *sonic_head_pattern_script_data;
-extern const uint8_t *ending_logo_script_data;
-extern const uint8_t *ending_bars_script_data;
-extern const uint8_t *winners_dont_use_drugs_script_data;
-extern const uint8_t *recycle_it_script_data;
-extern const uint8_t *stage_08_far_layer_script_data;
-extern const uint8_t *title_sky_script_data;
-extern const uint8_t *title_waving_background_script_data;
-
-/* the path in the record of the boulder that follows the leader */
-#define BOULDER_NO_PATH 0xFFFFFFFFu
-
-
+extern const struct object_start_list *player_objects;
+extern const struct object_start_list *player_restart_objects;
+extern const uint8_t *stage_select_mode_text;
+extern const uint8_t *stage_number_text;
+extern const uint8_t *continue_text;
+extern const struct frame_animation *cleared_banner_animation;
+extern const struct frame_animation *banner_letter_animation;
+extern const struct frame_animation *banner_sparkle_animation;
+extern const struct frame_animation *player_effect_animation;
+extern const struct frame_animation *floor_8_idle_animation_sonic;
+extern const struct frame_animation *floor_8_escape_animation_sonic;
+extern const struct frame_animation *floor_8_idle_animation_ray;
+extern const struct frame_animation *floor_8_escape_animation_ray;
+extern const struct frame_animation *floor_8_idle_animation_mighty;
+extern const struct frame_animation *floor_8_escape_animation_mighty;
+extern const struct frame_animation *flail_animation_sonic;
+extern const struct frame_animation *flail_animation_ray;
+extern const struct frame_animation *flail_animation_mighty;
+extern const struct frame_animation *object_climb_animation_sonic;
+extern const struct frame_animation *object_climb_animation_ray_2;
+extern const struct frame_animation *object_climb_animation_ray;
+extern const struct frame_animation *object_climb_animation_mighty;
+extern const uint8_t *hud_mighty_name_text;
+extern const struct hud_step_list *hud_gauge_ring_palettes;
+extern const struct hud_step_list *hud_gauge_hit_palettes;
+extern const struct hud_step_list *hud_gauge_low_health_palettes;
+extern const struct hud_step_list *hud_portrait_hurt_palettes_sonic;
+extern const struct hud_step_list *hud_portrait_hurt_palettes_ray;
+extern const struct hud_step_list *hud_portrait_hurt_palettes_mighty;
+extern const struct hud_step_list *hud_portrait_low_health_palettes_sonic;
+extern const struct hud_step_list *hud_portrait_low_health_palettes_ray;
+extern const struct hud_step_list *hud_portrait_low_health_palettes_mighty;
+extern const uint8_t *hud_no_continue_text;
+extern const struct frame_animation *climb_zone_effect_animation;
+extern const struct frame_animation *intro_marker_animation;
+extern const uint8_t *scroll_skip_panel_text;
+extern const uint8_t *scroll_skip_blank_text;
+extern const struct timed_spawn *timed_spawns_2;
+extern const struct ending_tower_frame *ending_tower_frames;
+extern const struct dust_cloud_frame *ending_dust_cloud_frames;
+extern const struct ending_music_cue *ending_music_cues;
+extern const struct credit_part *credits_team_logo_parts;
+extern const struct credit_part *credits_director_parts;
+extern const struct credit_part *credits_program_parts;
+extern const struct credit_part *credits_design_parts;
+extern const struct credit_part *credits_sound_parts;
+extern const struct credit_part *credits_voice_actor_parts;
+extern const struct credit_part *credits_special_thanks_parts;
+extern const struct ending_timed_frame *ending_portrait_frames;
+extern const struct ending_timed_frame *ending_name_plate_frames;
+extern const struct ending_timed_palette *ending_portrait_palettes;
+extern const struct ending_timed_palette *ending_portrait_backdrop_palettes;
+extern const struct timed_spawn *timed_spawns_3;
+extern const struct ending_timed_frame *ending_eggman_turn_frames;
+extern const uint16_t *ending_sonic_run_frames;
+extern const uint16_t *ending_ray_run_frames;
+extern const uint16_t *ending_mighty_run_frames;
+extern const uint16_t *ending_sonic_body_frames;
+extern const uint16_t *ending_sonic_leg_frames;
+extern const uint16_t *ending_ray_body_frames;
+extern const uint16_t *ending_ray_leg_frames;
+extern const uint16_t *ending_mighty_body_frames;
+extern const uint16_t *ending_mighty_leg_frames;
+extern const struct debris_path_step *ending_debris_1_path;
+extern const struct debris_path_step *ending_debris_2_path;
+extern const struct debris_path_step *ending_debris_3_path;
+extern const uint16_t *ending_tower_blast_frames;
+extern const uint16_t *ending_horizon_blast_frames;
+extern const struct ending_explosion_frame *ending_big_explosion_frames;
+extern const struct ending_explosion_frame *ending_big_explosion_frames_2;
+extern const struct frame_animation *ring_animation;
+extern const struct frame_animation *ring_glint_animation;
+extern const struct frame_animation *ring_sparkle_animation;
+extern const struct object_pair_template *object_pair_templates;
+extern const struct frame_animation *spiked_roller_animation;
+extern const struct frame_animation *flame_animation;
+extern const struct frame_animation *fireball_animation;
+extern const struct frame_animation *boulder_animation;
+extern const struct sign_kind *object_kinds;
+extern const struct frame_animation *cage_bar_animation;
+extern const struct frame_animation *bubble_animation;
+extern const struct frame_animation *opening_ground_animation;
+extern const struct part_list_animation *opening_machine_landed_animation;
+extern const struct part_list_animation *opening_machine_fly_away_animation;
+extern const struct part_list_animation *opening_machine_leap_animation;
+extern const struct part_list_animation *how_to_play_button_hand_animation;
+extern const struct sprite_part_list *how_to_play_button_hand_parts;
+extern const struct frame_animation *how_to_play_trackball_animation;
+extern const struct how_to_play_button_press *how_to_play_button_presses;
+extern const struct frame_animation *machine_animation;
+extern const struct frame_animation *machine_flame_animation;
+extern const struct machine_fire_script_step *machine_fire_script;
+extern const struct fire_vent_spawn *fire_vent_list;
+extern const struct frame_animation *fire_vent_blast_animation;
+extern const struct sprite_palette_cycle *fire_vent_glow_palettes;
+extern const struct sprite_part_list *ram_target_part_list_2;
+extern const struct sprite_part_list *ram_target_part_list_3;
+extern const struct sprite_palette_cycle *scenery_sprite_palettes;
+extern const struct ram_target_damage_step *ram_target_damage_script;
+extern const struct frame_animation *ram_target_animation;
+extern const struct frame_animation *collapsing_bridge_plank_animation;
+extern const struct burning_boulder_flame_offset *burning_boulder_flame_layout;
+extern const struct frame_animation *burning_boulder_roll_animation;
+extern const struct frame_animation *falling_ember_animation;
+extern const struct frame_animation *falling_ember_slope_burst_animation;
+extern const struct frame_animation *falling_ember_burst_animation;
+extern const struct burning_boulder_record *burning_boulder_records;
+extern const struct frame_animation *seesaw_animation;
+extern const struct frame_animation *fire_trench_flame_animation;
+extern const struct bridge_fire_script_entry *bridge_fire_script;
+extern const struct frame_animation *lava_flow_animation;
+extern const struct chase_step_with_limit *lava_flow_script;
+extern const struct frame_animation *lava_steam_animation;
+extern const struct lava_steam_puff_offset *lava_steam_puff_offsets;
+extern const struct frame_animation *lava_flame_animation;
+extern const struct frame_animation *lava_flame_animation_2;
+extern const struct frame_animation *fire_wall_animation;
+extern const struct frame_animation *icicle_crack_animation;
+extern const struct frame_animation *sand_face_animation;
+extern const struct frame_animation *sand_face_fall_animation;
+extern const struct frame_animation *sinkhole_animation;
+extern const struct frame_animation *rimmed_sinkhole_animation;
+extern const struct sinkhole_growth *sinkhole_growth_records;
+extern const struct sprite_palette_cycle *quicksand_palettes;
+extern const struct frame_animation *tornado_column_animation;
+extern const struct tornado_path_step *tornado_kind_0_end_record;
+extern const struct frame_animation *quicksand_animation;
+extern const struct biting_head_bite_step *biting_head_bite_step_records;
+extern const struct brick_wall_brick *brick_wall_brick_records;
+extern const struct brick_dust_puff *brick_wall_dust_records;
+extern const struct frame_animation *brick_dust_animation;
+extern const struct frame_animation *saw_blade_animation;
+extern const struct frame_animation *saw_sparks_animation;
+extern const struct frame_animation *saw_shaft_animation;
+extern const struct frame_animation *grate_step_cut_animation;
+extern const struct frame_animation *geyser_animation;
+extern const struct frame_animation *geyser_jet_animation;
+extern const struct frame_animation *waterfall_animation;
+extern const struct frame_animation *river_raft_fall_animation;
+extern const struct frame_animation *river_raft_foam_animation;
+extern const struct frame_animation *geyser_burst_animation;
+extern const struct frame_animation *geyser_burst_spray_animation;
+extern const struct propeller_machine_animation *propeller_machine_animation;
+extern const struct chase_step_with_limit *propeller_machine_path;
+extern const struct frame_animation *barred_gate_animation;
+extern const struct sprite_part_list *railing_parts;
+extern const struct ranking_row_number *ranking_row_numbers;
+extern const struct wall_kind *wall_kinds;
+extern const struct frame_animation *falling_grate_animation;
+extern const struct frame_animation *lava_column_animation;
+extern const struct sprite_palette_cycle *lava_rock_glow_palettes;
+extern const struct sprite_part_list *ice_platform_falling_piece_parts;
+extern const struct rock_debris_piece *stage_00_rock_pieces;
+extern const struct frame_animation *stage_00_platform_break_animation;
+extern const struct frame_animation *stage_00_geyser_animation;
+extern const struct geyser_rise_step *stage_00_geyser_speeds;
+extern const struct falling_rock *falling_rocks;
+extern const struct messages_mode_entry *messages_mode_list;
+extern const struct stage_06_lightning_strike *stage_06_lightning_strikes;
+extern const struct wipe_window *map_wipe_in_windows;
+extern const struct wipe_window *map_wipe_out_windows;
+extern const struct wipe_window *map_wipe_next_windows;
+extern const struct map_marker_layout *map_marker_layouts;
+extern const struct timed_spawn *timed_spawns;
+extern const uint16_t *title_smoke_puff_frames;
+extern const uint8_t *sprite_control_init;
+extern const struct screen_point *ending_eggman_flight_path;
+extern const uint8_t *warning_screen_text;
+extern const struct floor_block *no_floor_block;
+extern const struct frame_animation *const *sonic_standing_animations;
+extern const struct frame_animation *const *mighty_standing_animations;
+extern const struct frame_animation *const *ray_standing_animations;
+extern const struct frame_animation *const *sonic_walking_animations;
+extern const struct frame_animation *const *mighty_walking_animations;
+extern const struct frame_animation *const *ray_walking_animations;
+extern const struct frame_animation *const *sonic_running_animations;
+extern const struct frame_animation *const *mighty_running_animations;
+extern const struct frame_animation *const *ray_running_animations;
+extern const struct frame_animation *const *sonic_running_fast_animations;
+extern const struct frame_animation *const *mighty_running_fast_animations;
+extern const struct frame_animation *const *ray_running_fast_animations;
+extern const struct frame_animation *const *sonic_alternate_run_animations;
+extern const struct frame_animation *const *mighty_alternate_run_animations;
+extern const struct frame_animation *const *ray_alternate_run_animations;
+extern const struct attack_jump_animation *const *sonic_attack_jump_animations;
+extern const struct frame_animation *const *sonic_plain_jump_animations;
+extern const struct attack_jump_animation *const *mighty_attack_jump_animations;
+extern const struct frame_animation *const *mighty_plain_jump_animations;
+extern const struct attack_jump_animation *const *ray_attack_jump_animations;
+extern const struct frame_animation *const *ray_plain_jump_animations;
+extern const struct frame_animation *sonic_near_edge_fall_animation;
+extern const struct frame_animation *mighty_near_edge_fall_animation;
+extern const struct frame_animation *ray_near_edge_fall_animation;
+extern const struct edge_hang_animations *sonic_far_edge_hang_animations;
+extern const struct edge_hang_animations *sonic_near_edge_hang_animations;
+extern const struct edge_hang_animations *mighty_far_edge_hang_animations;
+extern const struct edge_hang_animations *mighty_near_edge_hang_animations;
+extern const struct edge_hang_animations *ray_far_edge_hang_animations;
+extern const struct edge_hang_animations *ray_near_edge_hang_animations;
+extern const struct frame_animation *sonic_climb_animation;
+extern const struct frame_animation *sonic_climb_over_animation;
+extern const struct frame_animation *sonic_climb_sideways_animation;
+extern const struct frame_animation *mighty_climb_animation;
+extern const struct frame_animation *mighty_climb_over_animation;
+extern const struct frame_animation *mighty_climb_sideways_animation;
+extern const struct frame_animation *ray_climb_animation;
+extern const struct frame_animation *ray_climb_over_animation;
+extern const struct frame_animation *ray_climb_sideways_animation;
+extern const struct frame_animation *const *sonic_skid_animations;
+extern const struct frame_animation *const *mighty_skid_animations;
+extern const struct frame_animation *const *ray_skid_animations;
+extern const struct frame_animation *const *sonic_hurt_animations;
+extern const struct frame_animation *const *mighty_hurt_animations;
+extern const struct frame_animation *const *ray_hurt_animations;
+extern const struct frame_animation *const *sonic_shocked_animations;
+extern const struct frame_animation *const *mighty_shocked_animations;
+extern const struct frame_animation *const *ray_shocked_animations;
+extern const struct frame_animation *const *attack_power_3_effect_animations;
+extern const struct frame_animation *const *attack_power_4_effect_animations;
+extern const struct frame_animation *sonic_drift_animation;
+extern const struct frame_animation *drift_minus_x_start_animation;
+extern const struct frame_animation *drift_minus_x_animation;
+extern const struct frame_animation *drift_plus_x_start_animation;
+extern const struct frame_animation *drift_plus_x_animation;
+extern const struct frame_animation *ray_drift_animation;
+extern const struct frame_animation *mighty_drift_animation;
+extern const struct frame_animation *sonic_geyser_hop_animation;
+extern const struct frame_animation *ray_geyser_hop_animation;
+extern const struct frame_animation *mighty_geyser_hop_animation;
+extern const struct frame_animation *sonic_shrink_away_animation;
+extern const struct frame_animation *ray_shrink_away_animation;
+extern const struct frame_animation *mighty_shrink_away_animation;
+extern const struct frame_animation *sonic_short_animation;
+extern const struct frame_animation *ray_short_animation;
+extern const struct frame_animation *mighty_short_animation;
+extern const struct frame_animation *sonic_opening_run_animation;
+extern const struct frame_animation *sonic_opening_voice_animation;
+extern const struct frame_animation *ray_opening_run_animation;
+extern const struct frame_animation *ray_opening_voice_animation;
+extern const struct frame_animation *mighty_opening_run_animation;
+extern const struct frame_animation *mighty_opening_voice_animation;
+extern const struct frame_animation *sonic_stuck_animation;
+extern const struct frame_animation *ray_stuck_animation;
+extern const struct frame_animation *mighty_stuck_animation;
+extern const struct frame_animation *sonic_stuck_escape_animation;
+extern const struct frame_animation *ray_stuck_escape_animation;
+extern const struct frame_animation *mighty_stuck_escape_animation;
+extern const struct frame_animation *stuck_effect_animation;
+extern const struct frame_animation *skid_dust_animation;
+extern const uint8_t *hud_wait_text;
+extern const uint8_t *hud_message_blank_text;
+extern const struct frame_animation *sinking_shadow_animation;
+extern const struct frame_animation *sonic_floor_8_ride_animation;
+extern const struct frame_animation *ray_floor_8_ride_animation;
+extern const struct frame_animation *mighty_floor_8_ride_animation;
+extern const struct frame_animation *sonic_floor_8_landing_animation;
+extern const struct frame_animation *ray_floor_8_landing_animation;
+extern const struct frame_animation *mighty_floor_8_landing_animation;
+extern const uint8_t *hud_continue_text;
+extern const uint8_t *hud_game_over_text;
+extern const uint8_t *hud_ring_count_blank_text;
+extern const struct frame_animation *sonic_stun_recover_animation;
+extern const struct frame_animation *ray_stun_recover_animation;
+extern const struct frame_animation *mighty_stun_recover_animation;
+extern const struct frame_animation *ray_stunned_animation;
+extern const struct frame_animation *blown_away_effect_animation;
+extern const struct frame_animation *tumble_effect_animation;
+extern const struct frame_animation *const *sonic_tumble_animations;
+extern const struct frame_animation *const *ray_tumble_animations;
+extern const struct frame_animation *const *mighty_tumble_animations;
+extern const struct knocked_out_entry *sonic_knocked_out_animations;
+extern const struct knocked_out_entry *ray_knocked_out_animations;
+extern const struct knocked_out_entry *mighty_knocked_out_animations;
+extern const struct frame_animation *sonic_seesaw_launch_animation;
+extern const struct frame_animation *ray_seesaw_launch_animation;
+extern const struct frame_animation *mighty_seesaw_launch_animation;
+extern const struct frame_animation *sonic_trapped_animation;
+extern const struct frame_animation *ray_trapped_animation;
+extern const struct frame_animation *mighty_trapped_animation;
+extern const struct frame_animation *sonic_pit_sinking_animation;
+extern const struct frame_animation *ray_pit_sinking_animation;
+extern const struct frame_animation *mighty_pit_sinking_animation;
+extern const struct frame_animation *pit_sinking_shadow_animation;
+extern const uint8_t *test_menu_text;
+extern const uint8_t *individual_mode_text;
+extern const uint8_t *test_menu_output_test_text;
+extern const uint8_t *continue_mode_text;
+extern const uint8_t *sound_test_text;
+extern const struct crt_test_color_bar_row *crt_test_color_bars;
+extern const uint8_t *crt_test_1_text;
+extern const uint8_t *crt_test_2_text;
+extern const uint8_t *game_assignments_text;
+extern const uint8_t *monitor_flip_normal_text;
+extern const uint8_t *monitor_flip_reverse_text;
+extern const uint8_t *moving_seat_erase_text;
+extern const uint8_t *advertise_sound_off_text;
+extern const uint8_t *advertise_sound_on_text;
+extern const uint8_t *start_button_use_text;
+extern const uint8_t *start_button_no_use_text;
+extern const uint8_t *moving_seat_use_text;
+extern const uint8_t *moving_seat_no_use_text;
+extern const uint8_t *output_test_seat_text;
+extern const uint8_t *output_test_no_use_text;
+extern const uint8_t *output_test_text;
+extern const uint8_t *output_test_1p_on_text;
+extern const uint8_t *output_test_1p_off_text;
+extern const uint8_t *output_test_2p_on_text;
+extern const uint8_t *output_test_2p_off_text;
+extern const uint8_t *input_test_start_erase_text;
+extern const uint8_t *input_test_text_3p;
+extern const uint8_t *input_test_text;
+extern const uint8_t *input_test_chute_3_text;
+extern const uint8_t *input_test_chute_2_text;
+extern const uint8_t *input_test_coin_1_on_text;
+extern const uint8_t *input_test_coin_1_off_text;
+extern const uint8_t *input_test_coin_2_on_text;
+extern const uint8_t *input_test_coin_2_off_text;
+extern const uint8_t *input_test_coin_3_on_text;
+extern const uint8_t *input_test_coin_3_off_text;
+extern const uint8_t *input_test_trackball_1_good_text;
+extern const uint8_t *input_test_trackball_2_good_text;
+extern const uint8_t *input_test_trackball_3_good_text;
+extern const uint8_t *backup_clear_text;
+extern const uint8_t *backup_clear_done_text;
+extern const uint8_t *backup_clear_completed_text;
+extern const uint8_t *memory_test_text;
+extern const uint8_t *memory_test_done_text;
+extern const uint8_t *memory_test_error_text;
+extern const uint8_t *memory_test_dashes_text;
+extern const uint8_t *eeprom_caution_text;
+extern const struct attract_demo *attract_demo_1_recording;
+extern const struct attract_demo *attract_demo_2_recording;
+extern const uint8_t *stage_0c_far_layer_script;
+extern const uint8_t *stage_0d_far_layer_script;
+extern const uint8_t *stage_0e_far_layer_script;
+extern const uint8_t *stage_0f_far_layer_script;
+extern const uint8_t *clear_tile_page_00_script;
+extern const uint8_t *clear_tile_page_03_script;
+extern const uint8_t *clear_tile_page_0a_script;
+extern const uint8_t *clear_tile_page_0b_script;
+extern const uint8_t *clear_tile_page_0c_script;
+extern const uint8_t *clear_tile_page_0d_script;
+extern const uint8_t *clear_tile_page_0f_script;
+extern const uint8_t *clear_tile_page_10_script;
+extern const uint8_t *clear_tile_page_11_script;
+extern const uint8_t *clear_tile_page_12_script;
+extern const uint8_t *clear_tile_page_05_script;
+extern const uint8_t *clear_tile_page_06_script;
+extern const uint8_t *clear_tile_page_07_script;
+extern const uint8_t *clear_tile_page_08_script;
+extern const uint8_t *stage_00_tower_top_page_1_script;
+extern const uint8_t *stage_00_tower_top_page_3_script;
+extern const uint8_t *stage_00_tower_top_page_0_script;
+extern const uint8_t *stage_00_tower_top_page_2_script;
+extern const uint8_t *stage_00_exit_tower_wall_script;
+extern const uint8_t *stage_00_exit_beam_script;
+extern const uint8_t *stage_00_exit_beam_end_script;
+extern const uint8_t *stage_00_exit_zoom_page_0_script;
+extern const uint8_t *stage_00_exit_zoom_page_1_script;
+extern const uint8_t *stage_00_exit_zoom_page_2_script;
+extern const uint8_t *cloudy_horizon_script;
+extern const uint8_t *stage_06_island_tower_script;
+extern const uint8_t *stage_06_upper_jaw_script;
+extern const uint8_t *stage_06_lower_jaw_script;
+extern const uint8_t *stage_06_forest_script;
+extern const uint8_t *stage_00_coast_script;
+extern const uint8_t *stage_00_horizon_script;
+extern const uint8_t *blue_sky_script;
+extern const uint8_t *aerial_city_script;
+extern const uint8_t *default_far_layer_script;
+extern const uint8_t *stage_04_far_layer_script;
+extern const uint8_t *stage_04_far_layer_fill_script;
+extern const uint8_t *map_monitor_script;
+extern const uint8_t *map_eggman_head_script;
+extern const uint8_t *stage_0a_far_layer_script;
+extern const uint8_t *stage_10_far_layer_script;
+extern const uint8_t *ending_eggman_machine_script;
+extern const uint8_t *ending_stripes_script;
+extern const uint8_t *sonic_head_pattern_script;
+extern const uint8_t *ending_logo_script;
+extern const uint8_t *ending_bars_script;
+extern const uint8_t *winners_dont_use_drugs_script;
+extern const uint8_t *recycle_it_script;
+extern const uint8_t *stage_08_far_layer_script;
+extern const uint8_t *title_sky_script;
+extern const uint8_t *title_waving_background_script;
 
 /* The whole object, its pointers with it */
 static inline void copy_object(struct object *copy, const struct object *object)
@@ -2166,16 +2154,23 @@ static inline void take_current_player(void)
 	reflection_owner = NULL;
 }
 
+/* an object's part list, to write its parts */
+static inline struct sprite_part_list *part_list_of(const struct object *object)
+{
+	return (struct sprite_part_list *)(uintptr_t)object->part_list;
+}
+
 /* the object that holds a list of parts (its member parts) */
-static inline struct object *part_list_holder(const void *part_list)
+static inline struct object *part_list_holder(const struct sprite_part_list *part_list)
 {
 	return (struct object *)(uintptr_t)((const uint8_t *)part_list - offsetof(struct object, parts));
 }
 
 /* copies a list of parts of the program's data into an object taken to hold it */
-static inline struct sprite_part_list *hold_part_list(struct object *holder, const void *list, uint32_t bytes)
+static inline struct sprite_part_list *hold_part_list(struct object *holder, const struct sprite_part_list *list)
 {
-	memcpy(&holder->parts, list, bytes);
+	holder->parts.count = list->count;
+	memcpy(holder->parts.parts, list->parts, list->count * sizeof list->parts[0]);
 	return &holder->parts;
 }
 
@@ -2190,89 +2185,84 @@ static inline uint8_t *object_fireball_lane_timer(struct object *object, uint32_
 /* the program's record of the sprite frame 'tile' past the stage's frames */
 static inline const struct sprite_frame_record *sprite_frame_record_by_tile(uint16_t tile)
 {
-	if ((tile & 1u) != 0u)
+	if (tile % 8u != 0u)
 		return sprite_frame_record_across(tile);
-	return record_at(sprite_frame_records_data, tile);
+	return &sprite_frame_records[tile / 8u];
 }
 
-/* the floor block 'offset' bytes into a stage's blocks, which follow their count */
-static inline const struct floor_block *floor_block_in(const void *blocks, int32_t offset)
+/* a floor block of the stage's: what floor_block and previous_floor_block hold; -1 is no floor */
+static inline const struct floor_block *floor_block_numbered(int32_t number)
 {
-	if (offset % (int32_t)sizeof(struct floor_block) != 0)
-		return floor_block_across(blocks, offset);
-	return (const struct floor_block *)(const void *)((const uint8_t *)blocks + 2 + offset);
+	return number < 0 ? floor_block_before_first(game->floor_blocks) : &game->floor_blocks->blocks[number];
 }
 
-/* the floor block 'offset' bytes into the stage's blocks: what floor_block and previous_floor_block hold */
-static inline const struct floor_block *floor_block_at_offset(int32_t offset)
-{
-	return floor_block_in(game->floor_blocks, offset);
-}
-
-/* the frames of a character's portrait in the ranking */
-static inline const uint16_t *ranking_portrait_frame_list(uint32_t character)
-{
-	return data_link(ranking_portrait_frames[character]);
-}
-
-/* a character's portrait in the ring tally */
-static inline const struct ring_tally_portrait *ring_tally_portrait_at(uint32_t character)
-{
-	return data_link(ring_tally_portraits[character]);
-}
-
-/* what video/shapes.c keeps at bitmap_draw_buffer */
-static inline union bitmap_draw_area *game_bitmap_draw_area(void)
-{
-	return (union bitmap_draw_area *)(void *)&game->bitmap_draw_buffer;
-}
+/* the wall of the floor an object climbs */
+const struct climb_wall *climb_wall_under(const struct object *object);
 
 #include "game/saved_game.h"
 
-extern const uint8_t *bridge_sag_curve_data;
-extern const struct string_record *game_over_string_data;
-extern const struct string_record *you_failed_string_data;
-extern const uint8_t *far_layer_quadrant_grid_data;
-extern const struct falling_ember_speed *falling_ember_speeds_data;
-extern const uint8_t *seesaw_parts_data;
-extern const uint8_t *fire_wall_parts_data;
-extern const uint8_t *lava_flow_parts_data;
-extern const uint16_t *sand_face_parts_data;
-extern const uint16_t *sand_stream_parts_data;
-extern const uint16_t *quicksand_parts_data;
-extern const uint16_t *tornado_whirlwind_lists_data;
-extern const uint8_t *biting_head_parts_data;
-extern const uint8_t *biting_head_clip_entry_data;
-extern const uint16_t *waterfall_parts_data;
-extern const uint16_t *propeller_machine_parts_data;
-extern const uint8_t *ranking_rank_texts_data;
-extern const uint8_t *countdown_second_texts_data;
-extern const uint8_t *out_of_rank_text_data;
-extern const void *stage_object_records_data;
-extern const uint8_t *lava_rock_parts_data;
-extern const uint8_t *lava_column_parts_data;
-extern const struct message_box_kind *message_box_kinds_data;
-extern const struct event_1a_scroll_step *event_1a_scroll_script_data;
-extern const struct map_icon_position *map_stage_positions_data;
-extern const uint8_t *title_sonic_loop_frames_data;
-extern const void *sprite_list_header_data;
-extern const uint8_t *default_settings_data;
-extern const uint8_t *text_font_data;
-extern const uint8_t *default_palette_list_data;
-extern const uint8_t *tile_bank_1_palette_list_data;
-extern const uint8_t *tile_bank_0_palette_list_data;
-extern const struct slope_speed_pair *slope_speed_direction_pairs_data;
-extern const uint8_t *attack_text_data;
+extern const uint8_t *bridge_sag_curve;
+extern const struct string_record *game_over_string;
+extern const struct string_record *you_failed_string;
+extern const uint8_t (*far_layer_quadrant_grid)[3];
+extern const struct falling_ember_speed *falling_ember_speeds;
+extern const struct sprite_part_list *seesaw_parts;
+extern const struct sprite_part_list *fire_wall_parts;
+extern const struct sprite_part_list *lava_flow_parts;
+extern const struct sprite_part_list *sand_face_parts;
+extern const struct sprite_part_list *sand_stream_parts;
+extern const struct sprite_part_list *quicksand_parts;
+extern const struct sprite_part_list *biting_head_parts;
+extern const uint8_t *biting_head_clip_entry;
+extern const struct sprite_part_list *waterfall_parts;
+extern const struct sprite_part_list *propeller_machine_parts;
+extern const uint8_t (*ranking_rank_texts)[10];
+extern const uint8_t (*countdown_second_texts)[3];
+extern const uint8_t *out_of_rank_text;
+extern const struct stage_object_record *stage_object_records;
+extern const struct sprite_part_list *lava_rock_parts;
+extern const struct sprite_part_list *lava_column_parts;
+extern const struct message_box_kind *message_box_kinds;
+extern const struct event_1a_scroll_step *event_1a_scroll_script;
+extern const struct map_icon_position *map_stage_positions;
+extern const uint8_t *title_sonic_loop_frames;
+extern const uint16_t *sprite_list_header;
+extern const uint8_t *default_settings;
+#define FONT_4BPP_CHARACTERS 154    /* the font's characters of 4 bits a pixel, 32 bytes each */
+extern const uint16_t *text_font;
+extern const uint8_t *text_font_rows;
+extern const struct palette_load_list *default_palette_list;
+extern const struct palette_load_list *tile_bank_1_palette_list;
+extern const struct palette_load_list *tile_bank_0_palette_list;
+extern const struct slope_speed_pair *slope_speed_direction_pairs;
+extern const uint8_t *attack_text;
+/* The next byte of a text or a script, and its next 16-bit number, which may be at an odd place. */
+static inline uint8_t next_byte(const uint8_t **bytes)
+{
+	return *(*bytes)++;
+}
+
+static inline uint16_t next_number(const uint8_t **bytes)
+{
+	const uint16_t number = (*bytes)[0] | (*bytes)[1] << 8;
+
+	*bytes += sizeof number;
+	return number;
+}
+
+/* whether a list of texts is at its end: a position of 0 */
+static inline bool texts_end(const uint8_t *text)
+{
+	return (text[0] | text[1]) == 0u;
+}
+
 /* prints a text record (its position, then its characters) and gives the byte past it, the position past the last
    cell in place */
-static inline const uint8_t *print_text_at(const void *text, video_text_place *place)
+static inline const uint8_t *print_text_at(const uint8_t *text, video_text_place *place)
 {
-	const struct placed_text *placed = text;
-	const uint8_t *characters = placed->string;
-
-	*place = video_text_named(placed->position);
-	print_text_here(&characters, place);
-	return characters;
+	*place = video_text_named(next_number(&text));
+	print_text_here(&text, place);
+	return text;
 }
 
 #endif

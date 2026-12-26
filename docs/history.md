@@ -39,3 +39,7 @@ How the decompilation got where it is, condensed from the journal the README kep
   a person writes them, names, constants, comments. From here on `src/` is kept by hand.
 - **Big-endian.** The same C on PowerPC: members and records in the host's order, with no memory layout in common with the
   original.
+- **The structures (25 and 26 December).** What the tables and records still had of the ROM's shape went out: every one is
+  a structure of the C's own, made by the loader from the assets, and the sound program's data the same. The last functions
+  with something of the CPU were cleaned by hand. The 98 scenarios are identical again, on PC and on PowerPC, in state,
+  picture and sound.

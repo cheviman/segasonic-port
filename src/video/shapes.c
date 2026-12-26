@@ -3,7 +3,7 @@
  *    Description: shapes on the bitmap layer, mostly unused: triangles, quadrilaterals, circles, flood fill, saved rectangles, and the clipping the lines and rectangles use
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -130,7 +130,7 @@ static video_pixel fill_bytes(video_pixel address, uint32_t count, uint32_t patt
    the row) with color at 8 bpp; a length of n is n + 1 pixels. */
 static void fill_span_list(uint32_t span_count, uint8_t color)
 {
-	const struct polygon_span *span = game_bitmap_draw_area()->spans;
+	const struct polygon_span *span = game->bitmap_work.spans;
 	const uint32_t pattern = color * 0x1010101u;
 	video_pixel address = 0;
 	int32_t length = 0;
@@ -159,7 +159,7 @@ static void fill_span_list(uint32_t span_count, uint8_t color)
    (the original's bug). */
 static void fill_flat_top_triangle(int32_t left_x, int32_t top_y, int32_t right_x, int32_t bottom_x, int32_t height, uint8_t color)
 {
-	struct polygon_span *span = game_bitmap_draw_area()->spans;
+	struct polygon_span *span = game->bitmap_work.spans;
 	const uint32_t rows = height + 1;
 	video_pixel address = video_pixel_at(game->bitmap_address, left_x, top_y);
 	struct polygon_edge left = edge_at(left_x), right = edge_at(right_x);
@@ -190,7 +190,6 @@ static void fill_triangle_sorted(struct quad_vertex top, struct quad_vertex midd
 	struct polygon_edge *bent = NULL;
 	uint32_t first_rows = 0, rows = 0;
 	int32_t left_x = 0, right_x = 0;
-	bool middle_on_right = false;
 
 	if (middle.y == top.y)
 	{
@@ -206,11 +205,13 @@ static void fill_triangle_sorted(struct quad_vertex top, struct quad_vertex midd
 	}
 	rows = bottom.y - top.y + 1;
 	first_rows = middle.y - top.y + 1;
-	walk = (struct span_walk){ game_bitmap_draw_area()->spans, video_pixel_at(game->bitmap_address, top.x, top.y), top.x };
+	walk = (struct span_walk){ game->bitmap_work.spans, video_pixel_at(game->bitmap_address, top.x, top.y), top.x };
 	middle_side = long_side = left;
 	edge_aim(&middle_side, middle.x, first_rows);
 	edge_aim(&long_side, bottom.x, rows);
-	middle_on_right = long_side.step < middle_side.step;
+
+	const bool middle_on_right = long_side.step < middle_side.step;
+
 	left.step = middle_on_right ? long_side.step : middle_side.step;
 	right.step = middle_on_right ? middle_side.step : long_side.step;
 	walk_rows(&walk, &left, &right, first_rows, true);
@@ -290,7 +291,7 @@ static void fill_quad_level_bottom(const struct sorted_corner corner[4], uint8_t
 {
 	const struct sorted_corner top = corner[0], upper = corner[1], lower = corner[2], bottom = corner[3];
 	const uint32_t first_rows = upper.y - top.y + 1, rows = lower.y - top.y + 1;
-	struct span_walk walk = { game_bitmap_draw_area()->spans, video_pixel_at(game->bitmap_address, top.x, top.y), top.x };
+	struct span_walk walk = { game->bitmap_work.spans, video_pixel_at(game->bitmap_address, top.x, top.y), top.x };
 	struct polygon_edge left = edge_at(top.x), right = edge_at(top.x);
 	struct polygon_edge *bent = NULL;
 	const bool swapped = bottom.x < lower.x;
@@ -326,15 +327,16 @@ static void fill_quad_straight_side(const struct sorted_corner corner[4], uint8_
 	const struct sorted_corner top = corner[0], upper = corner[1], lower = corner[2], bottom = corner[3];
 	const uint32_t first_rows = upper.y - top.y + 1, rows = bottom.y - top.y + 1;
 	/* a negative top y lands elsewhere here than in the other cases (the original's bug) */
-	struct span_walk walk = { game_bitmap_draw_area()->spans, video_pixel_in(game->bitmap_address, (uint16_t)top.y * VIDEO_BITMAP_ROW, top.x), top.x };
+	struct span_walk walk = { game->bitmap_work.spans, video_pixel_in(game->bitmap_address, (uint16_t)top.y * VIDEO_BITMAP_ROW, top.x), top.x };
 	struct polygon_edge left = edge_at(top.x), right = edge_at(top.x), upper_side, long_side;
 	struct polygon_edge *bent = NULL;
-	bool bend_on_right = false;
 
 	upper_side = long_side = left;
 	edge_aim(&upper_side, upper.x, first_rows);
 	edge_aim(&long_side, bottom.x, rows);
-	bend_on_right = long_side.step < upper_side.step;
+
+	const bool bend_on_right = long_side.step < upper_side.step;
+
 	left.step = bend_on_right ? long_side.step : upper_side.step;
 	right.step = bend_on_right ? upper_side.step : long_side.step;
 	bent = bend_on_right ? &right : &left;
@@ -354,15 +356,16 @@ static void fill_quad_turning_sides(const struct sorted_corner corner[4], uint8_
 {
 	const struct sorted_corner top = corner[0], upper = corner[1], lower = corner[2], bottom = corner[3];
 	const uint32_t first_rows = upper.y - top.y + 1, rows = bottom.y - top.y + 1;
-	struct span_walk walk = { game_bitmap_draw_area()->spans, video_pixel_in(game->bitmap_address, top.y * VIDEO_BITMAP_ROW, top.x), top.x };
+	struct span_walk walk = { game->bitmap_work.spans, video_pixel_in(game->bitmap_address, top.y * VIDEO_BITMAP_ROW, top.x), top.x };
 	struct polygon_edge left = edge_at(top.x), right = edge_at(top.x), upper_side, lower_side;
 	struct polygon_edge *bent = NULL;
-	bool upper_on_left = false;
 
 	upper_side = lower_side = left;
 	edge_aim(&upper_side, upper.x, first_rows);
 	edge_aim(&lower_side, lower.x, lower.y - top.y + 1);
-	upper_on_left = upper_side.step <= lower_side.step;
+
+	const bool upper_on_left = upper_side.step <= lower_side.step;
+
 	left.step = upper_on_left ? upper_side.step : lower_side.step;
 	right.step = upper_on_left ? lower_side.step : upper_side.step;
 	walk_rows(&walk, &left, &right, first_rows, false);
@@ -384,7 +387,7 @@ static void fill_quad_level_top(const struct sorted_corner corner[4], uint8_t co
 	const int32_t left_x = swapped ? upper.x : top.x;
 	const int32_t right_x = swapped ? top.x : upper.x;
 	const uint32_t left_number = swapped ? upper.number : top.number;
-	struct span_walk walk = { game_bitmap_draw_area()->spans, video_pixel_at(game->bitmap_address, left_x, top.y), left_x };
+	struct span_walk walk = { game->bitmap_work.spans, video_pixel_at(game->bitmap_address, left_x, top.y), left_x };
 	struct polygon_edge left = edge_at(left_x), right = edge_at(right_x);
 	struct polygon_edge *bent = NULL;
 	uint32_t upper_rows = 0, rows = 0;
@@ -419,7 +422,7 @@ static void fill_quad_level_ends(const struct sorted_corner corner[4], uint8_t c
 	const struct sorted_corner top = corner[0], upper = corner[1], lower = corner[2], bottom = corner[3];
 	const int32_t left_x = lesser(top.x, upper.x), right_x = greater(top.x, upper.x);
 	const uint32_t rows = lower.y - top.y + 1;
-	struct span_walk walk = { game_bitmap_draw_area()->spans, video_pixel_at(game->bitmap_address, left_x, top.y), left_x };
+	struct span_walk walk = { game->bitmap_work.spans, video_pixel_at(game->bitmap_address, left_x, top.y), left_x };
 	struct polygon_edge left = edge_at(left_x), right = edge_at(right_x);
 
 	edge_aim(&left, lesser(lower.x, bottom.x), lower.y - top.y);
@@ -499,15 +502,15 @@ void fill_quad(const struct quad_vertex corners[4], uint8_t fill_color)
    time, joining (x, y) to (y, next x). */
 void draw_circle_polygon(int16_t center_x, int16_t center_y, int16_t radius, uint8_t color)
 {
-	uint16_t *points = game_bitmap_draw_area()->points;
+	uint16_t *points = game->bitmap_work.points;
 	const uint32_t length = radius < 0 ? -radius : radius;
 	uint32_t line_color = color, unclipped_y = 0, step = 0, i = 0;
 
 	/* eight steps through the first octant of the sine table, each mirrored into the others */
 	for (step = 0; step < 8u; step++)
 	{
-		const struct sine_and_cosine *entry = record_at(sine_table_data, (8u + step * 16u) * 2u);
-		const uint16_t along = (entry->cosine * length) >> 14, across = (entry->sine * length) >> 14;
+		const uint32_t angle = 8u + step * 16u;
+		const uint16_t along = (cosine_table[angle] * length) >> 14, across = (sine_table[angle] * length) >> 14;
 		const uint32_t up = step * 2u, down = 128u - step * 2u;
 		uint16_t last = 0;
 
@@ -676,44 +679,34 @@ static bool fill_blocked(const struct flood_fill_area *area, uint8_t pixel)
 static video_pixel flood_run_left_end(const struct flood_fill_area *area, int32_t x, video_pixel seed)
 {
 	video_pixel address = seed;
-	uint32_t count = 0, steps = 0;
-	uint16_t pixels = 0;
-	uint8_t pixel = 0;
-	bool odd = false, single = false;
+	uint32_t count = 0, pairs = 0;
 
 	if (x <= area->window_left)
 		return seed;
 	count = x - area->window_left;
-	odd = (count & 1u) != 0u;
-	steps = count >> 1;
-	single = (seed & 1u) != 0u;
-	if (single)
+	pairs = count >> 1;
+	/* an odd address: the pixel before it alone first */
+	if ((seed & 1u) != 0u)
 	{
-		odd = !odd;
-		steps++;
+		address--;
+		if (fill_blocked(area, video_bitmap_read8(address)))
+			return address + 1u;
 	}
-	for (;;)
+	if (pairs != 0u || (seed & 1u) == 0u)    /* (with neither it counts from 0 round: the original's) */
 	{
-		if (single)
+		do
 		{
-			address--;
-			pixel = video_bitmap_read8(address);
-			single = false;
-		}
-		else
-		{
+			const uint16_t pixels = video_bitmap_read16(address - 2u);
+
 			address -= 2u;
-			pixels = video_bitmap_read16(address);
 			if (fill_blocked(area, pixels >> 8))
 				return address + 2u;
-			pixel = pixels;
-		}
-		if (fill_blocked(area, pixel))
-			return address + 1u;
-		if (--steps == 0u)
-			break;
+			if (fill_blocked(area, (uint8_t)pixels))
+				return address + 1u;
+		} while (--pairs != 0u);
 	}
-	if (odd && !fill_blocked(area, video_bitmap_read8(address - 1u)))
+	/* and the one the pairs leave over */
+	if (((count ^ seed) & 1u) != 0u && !fill_blocked(area, video_bitmap_read8(address - 1u)))
 		address--;
 	return address;
 }
@@ -723,44 +716,32 @@ static video_pixel flood_run_left_end(const struct flood_fill_area *area, int32_
 static video_pixel flood_run_right_end(const struct flood_fill_area *area, int32_t x, video_pixel seed)
 {
 	video_pixel right = seed + 1u;
-	uint32_t count = 0, steps = 0;
-	uint16_t pixels = 0;
-	uint8_t pixel = 0;
-	bool odd = false, single = false;
+	uint32_t count = 0, pairs = 0;
 
 	if (area->window_right <= x)
 		return seed;
 	count = area->window_right - x;
-	odd = (count & 1u) != 0u;
-	steps = count >> 1;
-	single = (right & 1u) != 0u;
-	if (single)
+	pairs = count >> 1;
+	if ((seed & 1u) == 0u)
 	{
-		odd = !odd;
-		steps++;
+		if (fill_blocked(area, video_bitmap_read8(right)))
+			return right - 1u;
+		right++;
 	}
-	for (;;)
+	if (pairs != 0u || (seed & 1u) != 0u)    /* (as in flood_run_left_end) */
 	{
-		if (single)
+		do
 		{
-			pixel = video_bitmap_read8(right);
-			right++;
-			single = false;
-		}
-		else
-		{
-			pixels = video_bitmap_read16(right);
+			const uint16_t pixels = video_bitmap_read16(right);
+
 			right += 2u;
-			if (fill_blocked(area, pixels))
+			if (fill_blocked(area, (uint8_t)pixels))
 				return right - 3u;
-			pixel = pixels >> 8;
-		}
-		if (fill_blocked(area, pixel))
-			return right - 2u;
-		if (--steps == 0u)
-			break;
+			if (fill_blocked(area, pixels >> 8))
+				return right - 2u;
+		} while (--pairs != 0u);
 	}
-	if (!odd || fill_blocked(area, video_bitmap_read8(right)))
+	if (((count ^ seed ^ 1u) & 1u) == 0u || fill_blocked(area, video_bitmap_read8(right)))
 		right--;
 	return right;
 }
@@ -800,7 +781,7 @@ static struct flood_run flood_fill_run(const struct flood_fill_area *area, int32
 /* The record after one in the flood fill's queue, which goes round. */
 static struct flood_fill_record *flood_queue_after(struct flood_fill_record *record)
 {
-	struct flood_fill_record *const queue = game_bitmap_draw_area()->queue;
+	struct flood_fill_record *const queue = game->bitmap_work.queue;
 
 	record++;
 	return record >= queue + FLOOD_FILL_QUEUE_RECORDS ? queue : record;
@@ -968,7 +949,7 @@ static void flood_fill_take_span(const struct flood_fill_record *record)
    a row above and below each. The row is kept in a byte. */
 void flood_fill(int16_t seed_x, int16_t seed_y, uint8_t fill_color, uint8_t border_color)
 {
-	struct flood_fill_record *next = game_bitmap_draw_area()->queue;
+	struct flood_fill_record *next = game->bitmap_work.queue;
 	struct flood_fill_area area;
 	struct flood_run run;
 	video_pixel seed = 0;
@@ -1187,7 +1168,7 @@ void save_bitmap_rect(int16_t left, int16_t top, int16_t right, int16_t bottom, 
 	if (game->bitmap_8bpp != 0u)
 		width *= 8u;
 	else
-		width = (width & ~0xFFu) | ((width * 4u) & 0xFFu);
+		width += (uint8_t)(width * 4u) - (uint8_t)width;    /* only its low byte takes the product */
 	buffer->row_bits = width;
 	buffer->rows = bottom - top + 1;
 	broken_code(__func__);

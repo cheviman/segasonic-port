@@ -3,7 +3,7 @@
  *    Description: the video layer: what the game draws and sets of the picture, by what it means
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -221,6 +221,7 @@ video_cell_place video_font_characters(void);                        /* the text
 video_line_place video_line_at(uint32_t page, uint32_t line);        /* a line table's entry */
 video_text_place video_text_cell(uint32_t column, uint32_t row);
 video_text_place video_text_named(uint32_t offset);                  /* a text cell the program's data names */
+video_sprite_place video_sprite_named(uint32_t offset);              /* a sprite list's entry the program's data names */
 video_sprite_place video_sprite_lists(void);                         /* where the sprite lists start */
 video_sprite_place video_sprite_list(video_sprite_place first, uint32_t number);
 video_pixel video_bitmap_pixel(uint32_t x, uint32_t y);                 /* a pixel of the 8 bpp bitmap */
@@ -355,13 +356,12 @@ void video_text_clear(void);                                             /* the 
 /* 'count' words of 'value' from a place; hands back the number of the place after them */
 uint32_t video_words_fill(video_cell_place place, uint32_t count, uint32_t value);
 /* colours and cells of the program's data written one after the other, moving the place past them */
-void video_colour_pairs_from(video_colour_place *place, const uint32_t *pairs, uint32_t count);  /* the first of a pair low */
 void video_cells_from(video_cell_place *place, const uint16_t *cells, uint32_t count);
 /* 'count' halfwords of the program's data or work from 'source' copied to the palette, the tile memory or the
    sprite lists; hand back where the two ended */
-video_colour_place video_program_colours(const void *source, video_colour_place dest, uint32_t count);
-video_cell_place video_program_cells(const void *source, video_cell_place dest, uint32_t count);
-video_sprite_place video_program_sprites(const void *source, video_sprite_place dest, uint32_t count);
+video_colour_place video_program_colours(const uint16_t *source, video_colour_place dest, uint32_t count);
+video_cell_place video_program_cells(const uint16_t *source, video_cell_place dest, uint32_t count);
+video_sprite_place video_program_sprites(const uint16_t *source, video_sprite_place dest, uint32_t count);
 
 /* the video's settings back to their defaults, those of the program's table among them */
 void video_registers_default(const struct video_registers_table *defaults);

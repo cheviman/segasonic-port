@@ -105,7 +105,7 @@ struct saved_ranking
 	struct
 	{
 		int16_t rings;
-		uint8_t character, stages_reached, first_initial, second_initial, third_initial, initials_pad;
+		uint8_t character, stages_reached, first_initial, second_initial, third_initial, initials_end;
 	} ranks[SAVED_RANKS];
 };
 void platform_ranking_load(struct saved_ranking *record);

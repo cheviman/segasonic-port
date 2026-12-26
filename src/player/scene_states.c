@@ -3,7 +3,7 @@
  *    Description: the player's states in scenes and stage events: out of the game, continue, entering and leaving a stage, tumbling, blown away, the intro and opening scenes, stunned, choosing a character, YOU FAILED, held, stuck
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -23,9 +23,9 @@ static const struct character_voice voice_stage_b = {
 };
 
 /* The character's tumbling animations. */
-static const uint16_t *tumble_animations(void)
+static const struct frame_animation *const *tumble_animations(void)
 {
-	return character_table(sonic_tumble_animations_data, ray_tumble_animations_data, mighty_tumble_animations_data);
+	return character_table(sonic_tumble_animations, ray_tumble_animations, mighty_tumble_animations);
 }
 
 /* Where the player's HUD text goes: the table for two players, or for three (cabinet_config bit 0) */
@@ -39,7 +39,7 @@ static video_text_place player_text_place(const uint16_t *positions_2p, const ui
 /* Erases the player's GAME OVER. */
 static void erase_game_over_text(void)
 {
-	const uint8_t *text = hud_game_over_text_data;
+	const uint8_t *text = hud_game_over_text;
 	video_text_place place = player_text_place(hud_game_over_positions_2p, hud_game_over_positions_3p);
 
 	erase_text_here(0u, &text, &place);
@@ -48,7 +48,7 @@ static void erase_game_over_text(void)
 /* Erases the player's message. */
 static void erase_message_text(void)
 {
-	const uint8_t *text = hud_message_blank_text_data;
+	const uint8_t *text = hud_message_blank_text;
 	video_text_place place = player_text_place(hud_text_positions_2p, hud_text_positions_3p);
 
 	erase_text_lines(&text, &place);
@@ -84,9 +84,9 @@ void player_state_out_of_game(void)
 	{
 		game->player_statuses[current_object->player] = STATUS_OUT;
 		place = player_text_place(hud_name_positions_2p, hud_name_positions_3p);
-		text = hud_mighty_name_text_data;
+		text = hud_mighty_name_text;
 		erase_text_here(0u, &text, &place);
-		text = hud_game_over_text_data;
+		text = hud_game_over_text;
 		place = player_text_place(hud_game_over_positions_2p, hud_game_over_positions_3p);
 		print_text_here(&text, &place);
 		current_player->stage_rings = 0u;
@@ -125,11 +125,11 @@ static void start_continue(void)
 
 	game->player_statuses[current_object->player] = STATUS_CONTINUE;
 	current_object->flags |= FLAG_OUT_OF_PLAY;
-	text = hud_ring_count_blank_text_data;
+	text = hud_ring_count_blank_text;
 	place = player_text_place(hud_ring_count_positions_2p, hud_ring_count_positions_3p);
 	erase_text_here(0u, &text, &place);
 	place = player_text_place(hud_continue_positions_2p, hud_continue_positions_3p);
-	text = hud_continue_text_data;
+	text = hud_continue_text;
 	print_text_here(&text, &place);
 	record_player_game();
 	if (current_object->player == 0u)
@@ -450,7 +450,7 @@ void player_state_stage_exit(uint16_t health_limit)
 		current_player->goal_step++;
 		current_object->flags |= FLAG_ON_PATH;
 		current_player->control_lock = 0u;
-		current_player->path_request = stage_goal_exit_paths[stage_goals[game->stage]];
+		current_player->path_request = stage_goals[game->stage]->exit_path;
 		game->stage_exit_started = 0xFFu;
 		if (game->stage != 5u && (game->stage < 11u || game->stage > 15u))
 			current_player->stages_reached++;
@@ -562,17 +562,16 @@ static void tumble_first_bounce(void)
 /* Out of health: the knocked-out animation for the way it faced, in its own colours */
 static void tumble_knock_out(void)
 {
-	const void *knocked_out_animations = NULL;
-	const struct knocked_out_entry *knocked_out = NULL;
+	const struct knocked_out_entry *knocked_out_animations = NULL, *knocked_out = NULL;
 
 	current_player->substate = TUMBLE_KNOCKED_OUT;
-	knocked_out_animations = character_table(sonic_knocked_out_animations_data, ray_knocked_out_animations_data, mighty_knocked_out_animations_data);
+	knocked_out_animations = character_table(sonic_knocked_out_animations, ray_knocked_out_animations, mighty_knocked_out_animations);
 	current_object->sprite_palette &= ~0xFFFu;
 	current_object->sprite_palette |= character_value(0xA90u, 0xAA0u, 0xA80u);
-	knocked_out = (const struct knocked_out_entry *)knocked_out_animations + (current_player->facing >> 2);
+	knocked_out = &knocked_out_animations[current_player->facing >> 2];
 	current_object->sprite_flags &= ~SPRITE_FLIP_X;
 	current_object->sprite_flags |= knocked_out->sprite_flags;
-	start_animation(record_at(knocked_out_animations, knocked_out->animation_offset), 3, 0xFFu);
+	start_animation(knocked_out->animation, 3, 0xFFu);
 }
 
 /* The second bounce; on the floor it lies, or is knocked out without health */
@@ -835,7 +834,7 @@ static void spawn_blown_away_effect(void)
 	effect->sprite_offset_y = 0;
 	effect->flags = 0u;
 	effect->handler = blown_away_effect_update;
-	effect->animation = blown_away_effect_animation_data;
+	effect->animation = blown_away_effect_animation;
 	effect->animation_frame = 0u;
 	effect->animation_speed = 4;
 	effect->animation_timer = 0;
@@ -846,13 +845,13 @@ static void spawn_blown_away_effect(void)
    puff over it. It flies under gravity out of the screen, then loses 8 health. */
 void player_state_blown_away(void)
 {
-	const uint16_t *animations = NULL;
+	const struct frame_animation *const *animations = NULL;
 
 	if (current_player->substate == 0u)
 	{
 		current_player->substate = 0xFFu;
 		animations = tumble_animations();
-		start_animation(record_at(animations, animations[2]), 4, 0u);
+		start_animation(animations[2], 4, 0u);
 		current_object->speed_z = -0x80000;
 		current_object->speed_x = -0x10000;
 		current_object->speed_y = 0;
@@ -918,11 +917,11 @@ static void opening_run_start(void)
 	int32_t row = -1;
 	uint32_t i = 0;
 
-	start_animation(character_table(sonic_opening_run_animation_data, ray_opening_run_animation_data, mighty_opening_run_animation_data), 2, 0u);
+	start_animation(character_table(sonic_opening_run_animation, ray_opening_run_animation, mighty_opening_run_animation), 2, 0u);
 	for (i = 0; i < 3; i++)
 		if (game->player_statuses[i] == STATUS_PLAYING)
 			row++;
-	place = (const struct opening_scene_position *)opening_scene_player_positions_data + (row * 3 + current_object->player);
+	place = &opening_scene_player_positions[row][current_object->player];
 	current_object->screen_x = place->screen_x;
 	current_object->projected_y_int = place->projected_y;
 	current_object->projected_y_fraction = 0;
@@ -950,7 +949,7 @@ static void opening_run(void)
 	current_object->screen_y += shake;
 	if ((uint16_t)game->scene_timer == 320u)
 	{
-		current_object->animation = character_table(sonic_opening_voice_animation_data, ray_opening_voice_animation_data, mighty_opening_voice_animation_data);
+		current_object->animation = character_table(sonic_opening_voice_animation, ray_opening_voice_animation, mighty_opening_voice_animation);
 		play_character_voice(&voice_surprise);
 	}
 	animate();
@@ -1091,7 +1090,7 @@ static void scene_stand(void)
 	if (game->scene_step != current_player->scene_step_seen)
 	{
 		current_player->scene_step_seen = game->scene_step;
-		set_animation_for_facing(character_table(sonic_standing_animations_data, ray_standing_animations_data, mighty_standing_animations_data));
+		set_animation_for_facing(character_table(sonic_standing_animations, ray_standing_animations, mighty_standing_animations));
 		current_object->animation_frame = 0xFFu;
 		animate_flagged_step();
 	}
@@ -1102,7 +1101,7 @@ static void scene_stand(void)
 /* Jumps onto stage 0's geyser, the three side by side */
 static void scene_geyser_start(void)
 {
-	start_animation(character_table(sonic_geyser_hop_animation_data, ray_geyser_hop_animation_data, mighty_geyser_hop_animation_data), 4, 0u);
+	start_animation(character_table(sonic_geyser_hop_animation, ray_geyser_hop_animation, mighty_geyser_hop_animation), 4, 0u);
 	current_object->sprite_palette = current_object->player_view.palette_list->normal_palette;
 	current_player->scene_hop_z = 0;
 	current_object->speed_z = -0x30000;
@@ -1159,7 +1158,7 @@ static void scene_shrink_away(void)
 	if (game->scene_step != current_player->scene_step_seen)
 	{
 		current_player->scene_step_seen = game->scene_step;
-		start_animation(character_table(sonic_shrink_away_animation_data, ray_shrink_away_animation_data, mighty_shrink_away_animation_data), 4, 0u);
+		start_animation(character_table(sonic_shrink_away_animation, ray_shrink_away_animation, mighty_shrink_away_animation), 4, 0u);
 		current_object->sprite_flags &= ~SPRITE_ANCHOR_VERTICAL;
 		start = &shrink_away_positions[current_object->kind];
 		current_player->screen_x = (int16_t)(start->x - 160);
@@ -1251,7 +1250,7 @@ static void stunned_start(void)
 	current_player->state_timer = 60;
 	current_object->sprite_frame = character_value(0x8410u, 0x8450u, 0x83D0u);
 	if (current_object->kind == CHARACTER_RAY)
-		start_animation(ray_stunned_animation_data, 4, 0u);
+		start_animation(ray_stunned_animation, 4, 0u);
 	lose_4_health();
 }
 
@@ -1295,7 +1294,7 @@ void player_state_stunned(uint32_t health_limit)
 			current_player->substate = 0u;
 		}
 		else
-			start_animation(character_table(sonic_stun_recover_animation_data, ray_stun_recover_animation_data, mighty_stun_recover_animation_data), 3, 0xFFu);
+			start_animation(character_table(sonic_stun_recover_animation, ray_stun_recover_animation, mighty_stun_recover_animation), 3, 0xFFu);
 	}
 	if (current_object->kind == CHARACTER_RAY)
 		animate();
@@ -1441,7 +1440,7 @@ static void spawn_stuck_effect(void)
 	effect->projected_x += 5;
 	effect->z = current_object->z;
 	effect->handler = stuck_effect_update;
-	effect->animation = stuck_effect_animation_data;
+	effect->animation = stuck_effect_animation;
 	effect->animation_frame = 0u;
 	effect->animation_timer = 0;
 	effect->animation_speed = 2;
@@ -1483,7 +1482,7 @@ void player_stuck_wait_release(void)
 void player_stuck_shake(void)
 {
 	int32_t struggle = 0;
-	const uint32_t *struggle_animations = NULL;
+	const struct frame_animation *const *struggle_animations = NULL;
 
 	read_player_trackball();
 	current_object->speed = squared_trackball_speed();
@@ -1494,20 +1493,20 @@ void player_stuck_shake(void)
 		current_player->escape_progress += current_object->speed_int;
 	if (current_player->escape_progress == 0)
 	{
-		current_object->animation = character_table(sonic_stuck_animation_data, ray_stuck_animation_data, mighty_stuck_animation_data);
+		current_object->animation = character_table(sonic_stuck_animation, ray_stuck_animation, mighty_stuck_animation);
 		animate();
 		return;
 	}
 	struggle = current_player->escape_progress / 21845;
 	if (struggle > 2)
 		struggle = 2;
-	struggle_animations = character_table(sonic_stuck_struggle_animations_data, ray_stuck_struggle_animations_data, mighty_stuck_struggle_animations_data);
-	current_object->animation = data_link(struggle_animations[struggle]);
+	struggle_animations = character_table(sonic_stuck_struggle_animations, ray_stuck_struggle_animations, mighty_stuck_struggle_animations);
+	current_object->animation = struggle_animations[struggle];
 	animate();
 	if (current_player->escape_progress < 0x10000)
 		return;
 	current_player->substate++;
-	start_animation(character_table(sonic_stuck_escape_animation_data, ray_stuck_escape_animation_data, mighty_stuck_escape_animation_data), 3, 0xFFu);
+	start_animation(character_table(sonic_stuck_escape_animation, ray_stuck_escape_animation, mighty_stuck_escape_animation), 3, 0xFFu);
 	play_sound(SOUND_BREAK_FREE);
 }
 
@@ -1515,18 +1514,17 @@ void player_stuck_shake(void)
    animation). */
 void player_stuck_jump_out(void)
 {
-	const void *bounce_records = NULL;
-	const struct player_bounce_record *bounce = NULL;
+	const struct player_bounce_record *bounce_records = NULL, *bounce = NULL;
 
 	if (!animate().at_last_step)
 		return;
 	current_player->bounce_direction = 1u;
-	bounce_records = character_table(sonic_bounce_records_data, ray_bounce_records_data, mighty_bounce_records_data);
-	bounce = (const struct player_bounce_record *)bounce_records + current_player->bounce_direction;
+	bounce_records = character_table(sonic_bounce_records, ray_bounce_records, mighty_bounce_records);
+	bounce = &bounce_records[current_player->bounce_direction];
 	current_object->direction = bounce->direction;
 	current_object->sprite_flags &= ~SPRITE_FLIP_X;
 	current_object->sprite_flags |= bounce->sprite_flags;
-	current_object->animation = record_at(bounce_records, bounce->animation_offset);
+	current_object->animation = bounce->animation;
 	face_movement_direction();
 	current_object->speed = 0x4000000;
 	current_object->speed_z = -0x34000;
@@ -1670,7 +1668,7 @@ void player_state_stage_b_sequence(uint32_t health_limit)
 		current_player->control_lock = 0u;
 		current_object->direction = 0u;
 		face_movement_direction();
-		set_animation_for_facing(character_table(sonic_standing_animations_data, ray_standing_animations_data, mighty_standing_animations_data));
+		set_animation_for_facing(character_table(sonic_standing_animations, ray_standing_animations, mighty_standing_animations));
 		current_player->stage_b_path_done = 0xFFu;
 		current_object->animation_frame = 0u;
 		animate_flagged_step();

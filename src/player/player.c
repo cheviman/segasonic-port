@@ -3,7 +3,7 @@
  *    Description: the player: starting, joining, resetting and placing a player, player_update, the movement (screen edges, trackball, turning, jumps, walls), the shadow, the floor checks, the restart point, the checks of every frame, and check_player_contacts (what touching each kind of object does)
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    23-12-2026
+ *    Modified:    26-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -37,6 +37,11 @@ enum state_phase
 #define CATAPULT_FIRED 1u
 #define ROD_GRABBABLE_ANGLE 768u
 #define TUMBLE_EFFECT_END_FRAME 11
+/* a player's animation not begun yet: the original takes the effect's frame and height from what follows its two
+   tables, and the effect falls out of the screen */
+#define ANIMATION_NOT_BEGUN 0xFFu
+#define TUMBLE_EFFECT_STRAY_FRAME 0x164u
+#define TUMBLE_EFFECT_STRAY_Y 4840u
 
 /* restart_point's kinds: a map place (two of them) or a screen point on the ground */
 enum restart_kind
@@ -78,12 +83,6 @@ static void change_state_keeping_previous(uint8_t state)
 {
 	current_player->previous_state = current_player->state;
 	current_player->state = state;
-}
-
-/* The floor_types record of the floor the player is on. */
-static const struct floor_attribute_record *current_floor_attribute(void)
-{
-	return record_at(floor_types_data, current_object->floor_attribute);
 }
 
 /* Takes back this frame's move: the previous x and y, floor block and floor height. */
@@ -325,9 +324,9 @@ void player_reset(void)
 	current_object->sprite_offset_y = 10;
 	current_object->animation_frame = 0u;
 	current_object->animation_timer = 0;
-	current_object->animation = (const void *)sonic_walking_animations_data;
+	current_object->animation = sonic_walking_animations[0];
 	/* three palette lists a stage, one a character */
-	current_object->player_view.palette_list = data_link(player_palette_lists[game->stage * 3u + current_object->kind]);
+	current_object->player_view.palette_list = player_palette_lists[game->stage][current_object->kind];
 	current_object->sprite_palette = current_object->player_view.palette_list->normal_palette;
 	if ((current_object->flags & FLAG_STAGE_START) != 0u || game->current_game_mode == GAME_MODE_CHARACTER_SELECT)
 	{
@@ -375,7 +374,7 @@ void player_place(void)
 	current_object->z = current_object->floor_z;
 	current_player->substate = 0u;
 	current_player->state = PLAYER_STANDING;
-	start_climb_at_spawn(climb_scale);
+	start_climb_at_spawn(climb_scale >> 16);
 	if (current_object->floor_z_int < PIT_Z_INT)
 	{
 		if (current_player->previous_z_int == NO_FLOOR_Z_INT)
@@ -430,19 +429,16 @@ void player_update(void)
 	player_dispatch_state(health_limit);
 }
 
-/* Set by player_dispatch_state_again, read by player_dispatch_state's loop. */
-static struct
-{
-	bool asked;
-	uint16_t health_limit;
-} state_again;
+/* What player_dispatch_state_again hands player_dispatch_state's loop: the health_limit of the state to run, or
+   NO_STATE_AGAIN. */
+#define NO_STATE_AGAIN (-1)
+static int32_t health_limit_again = NO_STATE_AGAIN;
 
 /* A state that hands the player on to another one asks for it as its last act: player_dispatch_state
    runs it once the state has returned. */
 void player_dispatch_state_again(uint16_t health_limit)
 {
-	state_again.asked = true;
-	state_again.health_limit = health_limit;
+	health_limit_again = health_limit;
 }
 
 /* One state of the player's: player_move for the moving ones, its own function for each other. */
@@ -616,11 +612,11 @@ void player_dispatch_state(uint16_t health_limit)
 {
 	for (;;)
 	{
-		state_again.asked = false;
+		health_limit_again = NO_STATE_AGAIN;
 		player_run_state(health_limit);
-		if (!state_again.asked)
+		if (health_limit_again == NO_STATE_AGAIN)
 			return;
-		health_limit = state_again.health_limit;
+		health_limit = health_limit_again;
 	}
 }
 
@@ -679,13 +675,13 @@ uint16_t keep_player_on_screen(uint16_t health_limit)
 	}
 	slope_factor = 0u;
 	if ((current_object->floor_slope | current_object->floor_type) != 0u)
-		slope_factor = floor_slope_factors[current_object->floor_slope * 2u];
+		slope_factor = floor_slopes[current_object->floor_slope].factor;
 	compute_camera_slope_speed(slope_factor);
 	if (game->camera_slope_speed == 0u)
 		return push_player_from_screen_edge();
 	scroll_direction = game->camera_scroll_direction;
 	direction_row = ((uint8_t)scroll_direction != 0u ? 4u : 0u) + (scroll_direction >> 8);
-	if (screen_edge_scroll_carry_flags[direction_row * 4u + current_player->screen_edge] >= 0)
+	if (screen_edge_scroll_carry_flags[direction_row][current_player->screen_edge] >= 0)
 		return push_player_from_screen_edge();
 	push_player_from_screen_edge();
 	slope_direction = (int16_t)game->camera_slope_direction;
@@ -739,7 +735,7 @@ void compute_scroll_drift(const struct floor_block *block)
 	}
 	else
 	{
-		divisor = floor_slope_factors[block->slope * 2u];
+		divisor = floor_slopes[block->slope].factor;
 		if (divisor < 0)
 			divisor = -divisor;
 		vy = game->camera_velocity_y;
@@ -847,7 +843,7 @@ uint16_t update_ledge_pullback(void)
 /* Which side of its previous floor block the object has gone past, SIDE_NONE while still inside. */
 int16_t get_ledge_side(void)
 {
-	const struct floor_block *block = floor_block_at_offset(current_object->previous_floor_block);
+	const struct floor_block *block = floor_block_numbered(current_object->previous_floor_block);
 
 	if (current_object->x < block->x_min)
 		return SIDE_X_MIN;
@@ -881,7 +877,7 @@ static void jump_over_edge(void)
 	current_player->substate = OVER_EDGE_JUMPED;
 	side = get_ledge_side();
 	if (side == SIDE_NONE)
-		side = (floor_block_at_offset(current_object->previous_floor_block)->travel_direction + 2u) & 3u;
+		side = (floor_block_numbered(current_object->previous_floor_block)->travel_direction + 2u) & 3u;
 	current_player->ledge_side = side;
 	current_player->fall_draw_depth = previous_floor_depth();
 	if (current_object->floor_type == FLOOR_PLATFORM)
@@ -893,7 +889,7 @@ static void jump_over_edge(void)
 	else if (current_player->ledge_side < SIDE_Y_MAX)
 		current_player->fall_draw_depth -= game->stage == 10u ? 48u : 16u;
 	current_object->flags &= ~FLAG_AT_OBJECT_EDGE;
-	if (floor_block_at_offset(current_object->previous_floor_block)->type_index == BLOCK_OBJECT_EDGE || current_object->floor_type == FLOOR_PLATFORM)
+	if (floor_block_numbered(current_object->previous_floor_block)->type_index == BLOCK_OBJECT_EDGE || current_object->floor_type == FLOOR_PLATFORM)
 	{
 		current_object->flags |= FLAG_AT_OBJECT_EDGE;
 		current_player->edge_object = object_or_first(current_object->platform)->parent;
@@ -939,7 +935,7 @@ void check_player_floor_edge(void)
 			current_player->substate = 0u;
 			next_state = PLAYER_TEETERING;
 			if (current_object->floor_type != FLOOR_PLATFORM && (current_object->flags & FLAG_WAS_ON_PLATFORM) == 0u
-			    && !block_always_teeters(floor_block_at_offset(current_object->previous_floor_block)) && current_object->speed_int > 512)
+			    && !block_always_teeters(floor_block_numbered(current_object->previous_floor_block)) && current_object->speed_int > 512)
 				next_state = PLAYER_OVER_EDGE;
 			change_state_keeping_previous(next_state);
 		}
@@ -1058,6 +1054,24 @@ static void halt_and_stand(void)
 	change_state_keeping_previous(PLAYER_STANDING);
 }
 
+/* Counts the frames the player has been in this wall's box: whether it is among the wall's first 30. */
+static bool does_wall_still_block(void)
+{
+	if (current_player->last_wall != current_object->wall)
+	{
+		current_player->wall_timer = 30;
+		current_player->last_wall = current_object->wall;
+		return true;
+	}
+	if (current_player->wall_timer <= 1)
+	{
+		current_player->wall_timer = 0;
+		return false;
+	}
+	current_player->wall_timer--;
+	return true;
+}
+
 /* In a wall's box the player goes back to its previous place and floor, for 30 frames per wall. Jumping or
    hopping it bounces off; at 2 pixels a frame or more, or on a slow floor, it turns along the wall
    (push_player_out_of_wall_deflect); else it stops. Not on a path. */
@@ -1065,8 +1079,6 @@ void push_player_out_of_wall(void)
 {
 	uint32_t angle = 0;
 	uint16_t bounce_direction = 0;
-	int8_t wall_timer = 0;
-	bool still_blocking = true;
 
 	if (current_player->path_request != 0u || current_player->path != 0u || game->all_players_path_request != 0u)
 		return;
@@ -1075,22 +1087,7 @@ void push_player_out_of_wall(void)
 		current_player->last_wall = NULL;
 		return;
 	}
-	if (current_player->last_wall != current_object->wall)
-	{
-		current_player->wall_timer = 30;
-		current_player->last_wall = current_object->wall;
-	}
-	else
-	{
-		wall_timer = current_player->wall_timer;
-		current_player->wall_timer = wall_timer - 1;
-		if (wall_timer <= 1)
-		{
-			current_player->wall_timer = 0;
-			still_blocking = false;
-		}
-	}
-	if (still_blocking)
+	if (does_wall_still_block())
 	{
 		if ((game->stage != 8u || game->scroll_position >= 16384u) && current_player->state != PLAYER_FLOOR_8_SEQUENCE && current_player->state != PLAYER_PULLED)
 			current_object->flags |= FLAG_NO_EDGE_PUSH;
@@ -1109,7 +1106,7 @@ void push_player_out_of_wall(void)
 	else if (current_player->state == PLAYER_FLOOR_8_SEQUENCE || current_player->state == PLAYER_PULLED)
 	{
 		angle = (game->scroll_drift_direction + 0x200u) & 0x3FFu;
-		bounce_direction = sonic_bounce_records[current_object->wall->direction_low * 3u];
+		bounce_direction = sonic_bounce_records[current_object->wall->direction_low].direction;
 		angle = (angle - bounce_direction) & 0x3FFu;
 		if (angle < 512u)
 			bounce_direction -= 128u;
@@ -1129,7 +1126,7 @@ void push_player_out_of_wall(void)
    back instead. */
 void push_player_out_of_wall_deflect(void)
 {
-	const uint16_t wall_direction = sonic_bounce_records[current_object->wall->direction_low * 3u];
+	const uint16_t wall_direction = sonic_bounce_records[current_object->wall->direction_low].direction;
 	const int16_t angle = (current_object->direction + 0x200u - wall_direction) & 0x3FFu;
 
 	current_object->direction = (angle < 0x200 ? wall_direction - 0x80u : wall_direction + 0x80u) & 0x3FFu;
@@ -1287,8 +1284,7 @@ void player_steer_approach_speed(uint32_t wanted_speed)
    slope_speed_direction_pairs record for the slope and the direction, which also gives the direction. */
 static void apply_floor_slope(void)
 {
-	const uint32_t slope_table = floor_slope_direction_tables[current_object->floor_slope << 2];
-	const struct slope_speed_pair *pair = record_at(slope_speed_direction_pairs_data, slope_table + (current_object->direction >> 6) * 4u);
+	const struct slope_speed_pair *pair = &floor_slopes[current_object->floor_slope].directions[current_object->direction >> 6];
 	const uint32_t speed = current_player->ground_speed;
 
 	current_player->ground_speed = ((speed >> 12) + ((speed >> 11) & 1u)) * pair->speed_factor;
@@ -1550,7 +1546,7 @@ static void draw_pit_sinking_shadow(const struct object *body)
 	current_object->flags &= ~FLAG_HIDDEN;
 	current_object->sprite_palette = 0x2D50u;
 	take_priority_bits(current_object, body);
-	current_object->animation = pit_sinking_shadow_animation_data;
+	current_object->animation = pit_sinking_shadow_animation;
 	animate();
 	update_screen_position();
 	queue_sprite_at_depth((uint16_t)(current_object->screen_y + 16u));
@@ -1572,7 +1568,7 @@ static void draw_floor_shadow(const struct player *player, const struct object *
 		current_object->sprite_palette = 0x87A0u;
 		flicker_shadow();
 	}
-	else if (body->floor_type == FLOOR_SLOW || (game->stage == 16u && floor_block_at_offset(body->floor_block)->type_index == 32u))
+	else if (body->floor_type == FLOOR_SLOW || (game->stage == 16u && floor_block_numbered(body->floor_block)->type_index == 32u))
 	{
 		current_object->sprite_palette = 0x7A0u;
 		flicker_shadow();
@@ -1614,7 +1610,7 @@ static void draw_sinking_shadow(struct player *player, const struct object *body
 	current_object->sprite_palette = 0x1020u;
 	current_object->sprite_scale = 0x120;
 	take_priority_bits(current_object, body);
-	current_object->animation = sinking_shadow_animation_data;
+	current_object->animation = sinking_shadow_animation;
 	animate();
 	update_screen_position();
 	queue_sprite_at_depth((uint16_t)(current_object->screen_y + 16u));
@@ -1716,16 +1712,15 @@ void shadow_update(void)
 void draw_attack_effect(struct player *player)
 {
 	const struct object *body = player->object;
-	const uint16_t *effect_animations = NULL;
+	const struct frame_animation *const *effect_animations = NULL;
 	const struct flagged_step *step = NULL;
 	struct object *effect = NULL, *reflection = NULL;
 
 	if ((body->flags & FLAG_ATTACKING) == 0u || player->attack_power <= 2 || player->state == PLAYER_FALLING_INTO_PIT || player->state == PLAYER_CLIMBING || (body->flags & FLAG_IN_QUICKSAND) != 0u || (body->flags & FLAG_ON_SINKHOLE_EDGE) != 0u || current_object->child == NULL)
 		return;
 	effect = current_object->child;
-	effect_animations = player->attack_power > 3 ? attack_power_4_effect_animations_data : attack_power_3_effect_animations_data;
-	/* the table starts with each facing's byte offset to its steps, 2 short */
-	step = (const struct flagged_step *)record_at(effect_animations, effect_animations[player->facing] + 2u) + body->animation_frame;
+	effect_animations = player->attack_power > 3 ? attack_power_4_effect_animations : attack_power_3_effect_animations;
+	step = &flagged_steps(effect_animations[player->facing])[body->animation_frame];
 	effect->sprite_flags = (effect->sprite_flags & ~0xC0u) | step->flags;
 	effect->sprite_frame = step->frame;
 	effect->sprite_palette = pick_of_three(body->kind, 0x8320u, 0x8700u, 0x8710u);
@@ -1774,7 +1769,7 @@ void check_player_step(void)
 		if (platform->floor_slope == 0u)
 		{
 			game->step_floor_z = platform->z;
-			if (floor_block_at_offset(current_object->previous_floor_block)->type_index == 36u)
+			if (floor_block_numbered(current_object->previous_floor_block)->type_index == 36u)
 			{
 				snap_to_step_floor();
 				return;
@@ -1822,7 +1817,7 @@ void check_player_step_against_floor(void)
 	current_player->control_lock = 0u;
 	if (current_object->speed_int >= 1280)
 	{
-		side = get_floor_block_side(floor_block_at_offset(game->step_blocking_floor_block), current_object->x, current_object->y);
+		side = get_floor_block_side(floor_block_numbered(game->step_blocking_floor_block), current_object->x, current_object->y);
 		start_bounce((side + 2u) & 3u);
 		return;
 	}
@@ -1845,7 +1840,7 @@ void bounce_off_wall_in_air(void)
 
 	if (current_object->z_int <= current_object->floor_z_int || (int16_t)(current_object->previous_floor_z_int - current_object->floor_z_int) < 8)
 		return;
-	block = floor_block_at_offset(current_object->floor_block);
+	block = floor_block_numbered(current_object->floor_block);
 	return_to_previous_floor();
 	new_direction = get_floor_block_side(block, current_object->x, current_object->y);
 	new_direction = ((new_direction << 8) + 0x200u) & 0x3FFu;
@@ -1900,7 +1895,7 @@ uint32_t place_player_at_restart_point(void)
 
 	if ((current_object->flags & FLAG_STAGE_START) != 0u && game->game_in_progress != 0u && game->current_game_mode != GAME_MODE_INTRO)
 	{
-		start = (const struct stage_start_point *)record_at(stage_restart_points_data, stage_restart_points[game->stage]) - 1;
+		start = &stage_restart_points[game->stage]->start;
 		current_object->x_int = start->x;
 		offset = (uint32_t)current_object->player << start->spacing_shift;
 		current_object->x_int += offset;
@@ -1976,7 +1971,9 @@ void set_floor_sprite_priority(void)
 {
 	if (current_object->floor_type == FLOOR_SLOW)
 		current_object->sprite_palette = (current_object->sprite_palette & 0x1FFFu) | 0x4000u;
-	if (floor_types[floor_block_at_offset(current_object->previous_floor_block)->type_index].floor_type == FLOOR_CONVEYOR && current_object->floor_type == FLOOR_CONVEYOR)
+	/* (the floor before can be none, or the last stage's, past this one's list: on a conveyor it is this stage's) */
+	if (current_object->floor_type == FLOOR_CONVEYOR && current_object->previous_floor_block >= 0
+	    && floor_types[floor_block_numbered(current_object->previous_floor_block)->type_index].floor_type == FLOOR_CONVEYOR)
 		current_object->sprite_palette = (current_object->sprite_palette & 0x1FFFu) | 0xA000u;
 }
 
@@ -2035,9 +2032,9 @@ uint16_t update_sinking_floor(uint16_t health_limit)
    while teetering off a block that is not one). */
 void apply_moving_floor(void)
 {
-	if (current_object->floor_type == FLOOR_SLIPPERY && current_floor_attribute()->ride == 1u)
+	if (current_object->floor_type == FLOOR_SLIPPERY && slippery_floors[current_object->floor_attribute].ride == 1u)
 		current_object->x += game->moving_floor_object->speed_x;
-	if (current_player->state != PLAYER_JUMPING && (current_player->state != PLAYER_TEETERING || floor_types[floor_block_at_offset(current_object->previous_floor_block)->type_index].floor_type == FLOOR_CONVEYOR) && current_object->floor_type == FLOOR_CONVEYOR)
+	if (current_player->state != PLAYER_JUMPING && (current_player->state != PLAYER_TEETERING || floor_types[floor_block_numbered(current_object->previous_floor_block)->type_index].floor_type == FLOOR_CONVEYOR) && current_object->floor_type == FLOOR_CONVEYOR)
 		current_object->y += object_or_first(current_object->platform)->speed_y;
 }
 
@@ -2082,14 +2079,13 @@ void check_stage_entry_path(void)
    goal_line_min and goal_line_max. */
 void load_stage_goal(void)
 {
-	const struct stage_goal *goal = record_at(stage_goals_data, stage_goals[game->stage]);
-	const struct stage_goal_line_range *range = record_at(goal, 8u);
+	const struct stage_goal *goal = stage_goals[game->stage];
 
 	game->goal_scroll_position = goal->position;
 	game->goal_direction = goal->direction;
 	game->goal_line = goal->line;
-	game->goal_line_min = range->line_min;
-	game->goal_line_max = range->line_max;
+	game->goal_line_min = goal->line_min;
+	game->goal_line_max = goal->line_max;
 }
 
 /* Whether a position along the goal line is within its range (any when goal_line_min is 0). */
@@ -2098,14 +2094,31 @@ static bool within_goal_line(int16_t position)
 	return game->goal_line_min == 0 || (game->goal_line_min <= position && position <= game->goal_line_max);
 }
 
+/* Whether the player has crossed goal_line toward goal_direction, within its range. */
+static bool has_crossed_goal_line(void)
+{
+	switch (game->goal_direction)
+	{
+	case SIDE_Y_MIN:
+	case 4:
+		return within_goal_line(current_object->x_int) && current_object->y_int <= game->goal_line;
+	case SIDE_X_MAX:
+		return within_goal_line(current_object->y_int) && game->goal_line <= current_object->x_int;
+	case SIDE_Y_MAX:
+		return within_goal_line(current_object->x_int) && game->goal_line <= current_object->y_int;
+	case SIDE_X_MIN:
+		return within_goal_line(current_object->y_int) && current_object->x_int <= game->goal_line;
+	default:
+		return false;
+	}
+}
+
 /* Ends the stage for the player once scroll_position reaches goal_scroll_position and it crosses goal_line
    toward goal_direction (between goal_line_min and goal_line_max unless 0). Stage 0 goes to its scene at once;
    stage 4 ends when goal_unlocked; stage 5 takes scene path 11, or 17 once the spiked press has stood 600
    frames. */
 void check_player_reached_goal(void)
 {
-	bool crossed = false;
-
 	if ((current_object->flags & FLAG_OUT_OF_PLAY) != 0u || current_object->health == 0 || current_player->state == PLAYER_FALLING_INTO_PIT || current_player->state == PLAYER_OUT_OF_GAME || current_object->floor_z_int == NO_FLOOR_Z_INT || game->current_game_mode == GAME_MODE_YOU_FAILED || current_player->state == PLAYER_SWEPT_AWAY)
 		return;
 	switch (game->stage)
@@ -2117,23 +2130,7 @@ void check_player_reached_goal(void)
 	case 13: case 14: case 15: case 16: case 17: case 18: case 19:
 		if (game->scroll_position < game->goal_scroll_position)
 			return;
-		switch (game->goal_direction)
-		{
-		case SIDE_Y_MIN:
-		case 4:
-			crossed = within_goal_line(current_object->x_int) && current_object->y_int <= game->goal_line;
-			break;
-		case SIDE_X_MAX:
-			crossed = within_goal_line(current_object->y_int) && game->goal_line <= current_object->x_int;
-			break;
-		case SIDE_Y_MAX:
-			crossed = within_goal_line(current_object->x_int) && game->goal_line <= current_object->y_int;
-			break;
-		case SIDE_X_MIN:
-			crossed = within_goal_line(current_object->y_int) && current_object->x_int <= game->goal_line;
-			break;
-		}
-		if (crossed)
+		if (has_crossed_goal_line())
 			change_state_keeping_previous(PLAYER_STAGE_EXIT);
 		return;
 	case 4:
@@ -2171,7 +2168,7 @@ void spawn_tumble_effect(void)
 	effect->sprite_offset_y = 0;
 	effect->flags = 0u;
 	effect->handler = tumble_effect_update;
-	effect->animation = tumble_effect_animation_data;
+	effect->animation = tumble_effect_animation;
 	effect->parent = current_object;
 	if (current_player->facing >= 1 && current_player->facing <= 7)
 		effect->sprite_flags |= SPRITE_FLIP_X;
@@ -2195,8 +2192,16 @@ void tumble_effect_update(void)
 		return;
 	}
 	frame = body->animation_frame;
-	current_object->sprite_frame = current_object->animation->frames[frame];
-	current_object->screen_y += tumble_effect_y_offsets[frame];
+	if (frame == ANIMATION_NOT_BEGUN)
+	{
+		current_object->sprite_frame = TUMBLE_EFFECT_STRAY_FRAME;
+		current_object->screen_y += TUMBLE_EFFECT_STRAY_Y;
+	}
+	else
+	{
+		current_object->sprite_frame = current_object->animation->frames[frame];
+		current_object->screen_y += tumble_effect_y_offsets[frame];
+	}
 	queue_sprite_at_depth((uint16_t)(player->draw_depth - 16u + tumble_effect_depth_offsets[player->facing]));
 }
 
@@ -2339,8 +2344,7 @@ static uint32_t half_of_block_side(const struct floor_block *block)
    leaves them. */
 static void apply_fall_priority(uint8_t row, uint32_t side)
 {
-	const int8_t *sides = record_at(fall_sprite_priorities_data, row * 4u);
-	const int8_t priority = sides[side];
+	const int8_t priority = fall_sprite_priorities[row][side];
 
 	if (priority >= 0)
 		current_object->sprite_palette = (current_object->sprite_palette & 0x9FFFu) | (priority << 13);
@@ -2352,7 +2356,7 @@ static void apply_fall_priority(uint8_t row, uint32_t side)
    two-depths block. */
 void set_fall_sprite_priority(void)
 {
-	const struct floor_block *previous = floor_block_at_offset(current_object->previous_floor_block);
+	const struct floor_block *previous = floor_block_numbered(current_object->previous_floor_block);
 	const struct floor_block *block = NULL;
 	uint32_t side = 0;
 
@@ -2361,7 +2365,7 @@ void set_fall_sprite_priority(void)
 		apply_fall_priority(previous->fall_priorities, half_of_block_side(previous));
 		return;
 	}
-	block = floor_block_at_offset(current_object->floor_block);
+	block = floor_block_numbered(current_object->floor_block);
 	if (block->type_index == BLOCK_PLATFORM_DIAGONAL || block->type_index == BLOCK_TWO_DEPTHS)
 	{
 		apply_fall_priority(block->fall_priorities, half_of_block_side(block));
@@ -2376,38 +2380,38 @@ void set_fall_sprite_priority(void)
 /* Starts the player's climb animation, its character's, mirrored unless the wall's axis is set. */
 static void set_climb_animation(void)
 {
-	const void *animation = sonic_climb_animation_data;
+	const void *animation = sonic_climb_animation;
 
 	if (current_object->kind != CHARACTER_SONIC)
-		animation = current_object->kind == CHARACTER_RAY ? ray_climb_animation_data : mighty_climb_animation_data;
+		animation = current_object->kind == CHARACTER_RAY ? ray_climb_animation : mighty_climb_animation;
 	start_animation(animation, 3, 0xFFu);
 	current_object->sprite_flags |= SPRITE_FLIP_X;
-	if (current_floor_attribute()->axis != 0u)
+	if (climb_wall_under(current_object)->axis != 0u)
 		current_object->sprite_flags &= ~SPRITE_FLIP_X;
 }
 
 /* On a wall to climb a player placed there starts climbing: its character's climb animation, z raised by
-   the wall's rise (its floor_types record) times how far it is into the block, climb_remaining and
-   climb_base_z set; climbing on the wall. Bug kept: climbed_height's upper part is what the caller
+   the wall's rise times how far it is into the block, climb_remaining and
+   climb_base_z set; climbing on the wall. Bug kept: the rise has leftover over it, the upper half of what the caller
    passed (the restart point's offset when no block was searched), and it takes part in the product. */
-void start_climb_at_spawn(uint32_t climbed_height)
+void start_climb_at_spawn(uint16_t leftover)
 {
-	const struct floor_attribute_record *attribute = NULL;
+	uint32_t climbed_height = 0;
+	const struct climb_wall *wall = NULL;
 	const struct floor_block *block = NULL;
 	int32_t distance = 0;
 
 	if (current_object->floor_type != FLOOR_CLIMB_WALL)
 		return;
 	set_climb_animation();
-	attribute = current_floor_attribute();
-	current_player->climb_remaining = attribute->height;
-	climbed_height = (climbed_height & ~0xFFFFu) | attribute->rise;
-	block = floor_block_at_offset(current_object->floor_block);
-	if (attribute->axis == 0u)
+	wall = climb_wall_under(current_object);
+	current_player->climb_remaining = wall->height;
+	block = floor_block_numbered(current_object->floor_block);
+	if (wall->axis == 0u)
 		distance = (uint32_t)current_object->x - block->x_min;
 	else
 		distance = (uint32_t)block->y_max - current_object->y;
-	climbed_height *= distance >> 8;
+	climbed_height = ((uint32_t)leftover << 16 | wall->rise) * (distance >> 8);
 	current_object->z -= climbed_height;
 	current_player->climb_remaining -= climbed_height >> 16;
 	current_player->climb_base_z_int = block->height;
@@ -2426,9 +2430,9 @@ void start_climb(void)
 		return;
 	set_climb_animation();
 	current_object->x += 0x41000u;
-	current_player->climb_base_z_int = floor_block_at_offset(current_object->floor_block)->height;
+	current_player->climb_base_z_int = floor_block_numbered(current_object->floor_block)->height;
 	current_player->climb_base_z_fraction = 0u;
-	current_player->climb_remaining = current_floor_attribute()->height;
+	current_player->climb_remaining = climb_wall_under(current_object)->height;
 	current_player->climb_remaining -= current_player->climb_base_z_int - current_object->z_int;
 	project_object();
 	current_player->screen_x_int = current_object->projected_x;
@@ -2476,23 +2480,29 @@ void add_push_to_player_motion(void)
 	current_player->animation_speed &= 0xFFFF0000u;
 }
 
-/* Sets push_x and push_y from the floor: cleared, then the floor_types record's push added on slow,
-   liquid, pushing (not while hopping) and slippery floors (with an attribute), not while invulnerable.
+/* Sets push_x and push_y from the floor: cleared, then the floor's push added on liquid,
+   pushing (not while hopping) and slippery floors, not while invulnerable.
    In quicksand it leaves the push alone. */
 void apply_floor_push(void)
 {
-	const struct floor_attribute_record *attribute = NULL;
+	const struct floor_push *push = NULL;
 
 	if ((current_object->flags & FLAG_IN_QUICKSAND) != 0u)
 		return;
 	current_player->push_x = 0;
 	current_player->push_y = 0;
-	if (current_player->invulnerable_timer < 0 && ((current_object->floor_type == FLOOR_SLIPPERY && current_object->floor_attribute != 0u) || current_object->floor_type == FLOOR_LIQUID || current_object->floor_type == FLOOR_SLOW || (current_object->floor_type == FLOOR_PUSHING && current_player->state != PLAYER_HOPPING)))
-	{
-		attribute = current_floor_attribute();
-		current_player->push_x += attribute->push_x;
-		current_player->push_y += attribute->push_y;
-	}
+	if (current_player->invulnerable_timer >= 0)
+		return;
+	if (current_object->floor_type == FLOOR_SLIPPERY)
+		push = &slippery_floors[current_object->floor_attribute].push;
+	else if (current_object->floor_type == FLOOR_LIQUID)
+		push = &liquid_floors[current_object->floor_attribute];
+	else if (current_object->floor_type == FLOOR_PUSHING && current_player->state != PLAYER_HOPPING)
+		push = &pushing_floors[current_object->floor_attribute];
+	else
+		return;
+	current_player->push_x += push->x;
+	current_player->push_y += push->y;
 }
 
 /* For Mighty slipping off a ledge (player_state_dropping): one piece with a frame from the player's
@@ -2505,7 +2515,7 @@ void spawn_slip_piece(void)
 	if (piece == NULL)
 		return;
 	piece->sprite_flags = 0x1004u | (current_object->sprite_flags & SPRITE_FLIP_X);
-	piece->sprite_frame = ((const struct edge_hang_animations *)(const void *)current_object->animation)->slip_piece_frame;
+	piece->sprite_frame = edge_hang_record()->slip_piece_frame;
 	piece->sprite_palette = current_object->sprite_palette;
 	piece->sprite_offset_x = current_object->sprite_offset_x;
 	piece->sprite_offset_y = current_object->sprite_offset_y;
@@ -2548,7 +2558,7 @@ void slip_piece_update(void)
 		queue_sprite_in_bucket(255u);
 }
 
-/* For Ray slipping off a ledge: two pieces (the player's animation + 0x3A) thrown up (speed_z
+/* For Ray slipping off a ledge: two pieces thrown up (speed_z
    -0x80000) and apart at 0x8000 in x (ledge sides SIDE_Y_MIN, SIDE_Y_MAX and SIDE_NONE) or y (SIDE_X_MAX and SIDE_X_MIN), run by slip_pieces_update;
    needs 2 free objects. */
 void spawn_slip_pieces(void)
@@ -2562,7 +2572,7 @@ void spawn_slip_pieces(void)
 	{
 		piece = allocate_object();
 		piece->sprite_flags = 0x1000u;
-		piece->animation = record_at(current_object->animation, 58u);
+		piece->animation = edge_hang_record()->slip_pieces;
 		piece->sprite_palette = current_object->sprite_palette;
 		piece->sprite_offset_x = 0;
 		piece->sprite_offset_y = 0;
@@ -2636,14 +2646,14 @@ uint32_t follow_player_path(void)
 	return follow_player_path_start();
 }
 
-/* Starts path on the player: path_pointer from player_path_offsets[path + player], speed 0, z on its
+/* Starts path on the player: path_pointer from player_paths[path + player], speed 0, z on its
    floor, walking, not attacking, steering on and FLAG_AIM_AT_ONCE (so the first aim sets heading too); then its
    first record. */
 uint32_t follow_player_path_start(void)
 {
 	const uint8_t entry = (uint8_t)(current_player->path + current_object->player);
 
-	current_player->path_pointer = record_at(player_path_offsets_data, player_path_offsets[entry]);
+	current_player->path_pointer = player_paths[entry];
 	current_object->speed = 0;
 	current_object->z = current_object->floor_z;
 	current_object->speed_z = 0;
@@ -2760,7 +2770,7 @@ static void set_contact_state(uint8_t state)
    holds the player. */
 static void cap_player_health(uint16_t *health_limit)
 {
-	*health_limit = (*health_limit & 0xFF00u) | (uint8_t)max_health_by_setting[current_player->joined_health_setting * 2u];
+	*health_limit = (*health_limit & 0xFF00u) | (uint8_t)max_health_by_setting[current_player->joined_health_setting].max_health;
 	if (current_object->health > (int8_t)*health_limit)
 		current_object->health = *health_limit;
 	check_player_contacts_clear_state();
@@ -2940,7 +2950,6 @@ static uint16_t push_toward_contact(void)
 static void sink_into_contact(uint16_t *health_limit)
 {
 	const bool already_in = (current_object->flags & FLAG_IN_QUICKSAND) != 0u;
-	bool already_caught = false;
 
 	current_object->flags |= FLAG_IN_QUICKSAND;
 	if (!already_in)
@@ -2948,7 +2957,8 @@ static void sink_into_contact(uint16_t *health_limit)
 	current_object->touch_distance = square_root((uint16_t)current_object->touch_distance);
 	if (current_object->touch_distance <= 8)
 	{
-		already_caught = (current_player->flags & PLAYER_FLAG_CAUGHT) != 0u;
+		const bool already_caught = (current_player->flags & PLAYER_FLAG_CAUGHT) != 0u;
+
 		current_player->flags |= PLAYER_FLAG_CAUGHT;
 		if (!already_caught)
 		{

@@ -143,11 +143,9 @@ static inline void backup_put(const struct saved_settings *record)
 	memcpy(game->backup_setting_unused_28, record->unused_28, sizeof record->unused_28);
 }
 
-/* the defaults' record, a halfword at a time up to its bytes (the table is eeprom_defaults) */
-static inline void settings_defaults(struct saved_settings *record, const uint8_t *table)
+/* the defaults' record, a halfword at a time up to its bytes (eeprom_defaults) */
+static inline void settings_defaults(struct saved_settings *record, const uint16_t *halves)
 {
-	const uint16_t *halves = (const uint16_t *)table;
-
 	record->magic = halves[0] | (uint32_t)halves[1] << 16;
 	record->rom_stamp = halves[2];
 	record->unused_06 = halves[3];
@@ -155,7 +153,7 @@ static inline void settings_defaults(struct saved_settings *record, const uint8_
 	record->write_count = halves[5] | (uint32_t)halves[6] << 16;
 }
 
-/* the settings alone, from their bytes (eeprom_defaults from its byte 0xE, default_settings) */
+/* the settings alone, from their bytes (default_settings) */
 static inline void settings_reset(struct saved_settings *record, const uint8_t *bytes)
 {
 	record->advertise_sound = bytes[0];
@@ -196,7 +194,7 @@ static inline void ranking_save(void)
 		record.ranks[i].first_initial = records[i].first_initial;
 		record.ranks[i].second_initial = records[i].second_initial;
 		record.ranks[i].third_initial = records[i].third_initial;
-		record.ranks[i].initials_pad = records[i].initials_pad;
+		record.ranks[i].initials_end = records[i].initials_end;
 	}
 	platform_ranking_store(&record);
 	platform_ranking_checksum_set(platform_ranking_crc(&record));
@@ -215,7 +213,7 @@ static inline void ranking_restore(const struct saved_ranking *record)
 		records[i].first_initial = record->ranks[i].first_initial;
 		records[i].second_initial = record->ranks[i].second_initial;
 		records[i].third_initial = record->ranks[i].third_initial;
-		records[i].initials_pad = record->ranks[i].initials_pad;
+		records[i].initials_end = record->ranks[i].initials_end;
 	}
 	platform_ranking_checksum_set(platform_ranking_crc(record));
 }

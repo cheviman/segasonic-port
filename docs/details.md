@@ -193,7 +193,10 @@ sound_symbols.txt    the same for the sound program
 
 **Video and sound go through layers, so each port writes its own back-end.** The game says what it draws to
 `runtime/include/video/layer.h`, and `runtime/src/video_layer_native.c`, `video_lists.c` and `video_draw.c` keep it and
-draw it into a 320 or 416 x 224 picture. The sound program says what each voice plays to `runtime/include/sound/layer.h`,
+draw it into a 320 or 416 x 224 picture. What a port can ask of the picture is in `runtime/include/video/port_picture.h`:
+the 320 one drawn 416 wide with the planes and the sprites going on at both sides, cells of its own in the place of the
+game's, and the rows drawn on several threads (`picture_workers.c`). None of it changes the original's picture: the
+scenarios' frames are the same with any number of threads, and are the middle of the wider ones. The sound program says what each voice plays to `runtime/include/sound/layer.h`,
 and `runtime/src/sound_layer.c` and `sampler.c` play it with the PCM samples and with the synthesizer's patches made into
 looped samples from the player's ROM set. That mixer comes close to the chips by design: its level is within about 0.5 dB
 of theirs, up to 2.4 dB in one band of the highs in the scenarios measured.

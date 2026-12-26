@@ -10,6 +10,9 @@
  *    A synthesizer patch is a looped sample of the game's bank (tools/fm_samples.py), a voice of it follows an
  *    envelope of the arcade synthesizer's kind. The vibrato is the chips' one slow oscillator. No patch has the
  *    tremolo's bit on an operator, so the tremolo's depth moves nothing.
+ *    The notes of one moment start one after another, STRIKE_SAMPLES apart, as the arcade's: its sound processor wrote a
+ *    voice's 30 registers before each. Many songs strike a note on two voices for its body; started at once, the two are
+ *    one wave twice as high (the logo's chord came out 4 dB louder than the arcade's).
  */
 #include "sound/sampler.h"
 
@@ -21,6 +24,8 @@
 #define LFO_PERIOD    5408u     /* samples of the vibrato's cycle: 6.02 Hz */
 #define SILENT        0x3FF     /* an envelope's bottom: an attenuation of 10 bits, 0.09375 dB a step */
 #define QUIET         0x380     /* ... past which nothing is heard */
+#define STRIKE_SAMPLES 44u      /* 1.35 ms: from a note's start to the next one's in the original's writes (21,900 cycles
+                                   of its main processor's 16.1 MHz within a chip) */
 /* the envelope's steps (8053975 / 144 / 3 a second) a sample, in 1/65536 */
 #define ENVELOPE_STEPS ((uint32_t)(65536ull * 8053975u * 1536u / (144u * 3u * 50000000ull)))
 
@@ -95,7 +100,15 @@ static struct
 	uint8_t attenuation;    /* 0.75 dB a step */
 	uint8_t sides_and_depth;
 	bool on;
+	/* a note asked for, which starts in 'wait' samples (0: none); until then the voice goes on with the one before */
+	uint32_t wait;
+	uint16_t next_pitch;
+	uint8_t next_patch;
+	uint8_t next_attenuation;
+	uint8_t next_sides_and_depth;
 } synth[SAMPLER_SYNTH];
+
+static uint32_t strikes_end;    /* samples until the last of the notes asked for has started */
 
 static const uint8_t *bank;
 static uint32_t lfo;
@@ -105,6 +118,7 @@ void sampler_power_on(void)
 	memset(sampled, 0, sizeof sampled);
 	memset(synth, 0, sizeof synth);
 	lfo = 0;
+	strikes_end = 0;
 }
 
 void sampler_load(unsigned voice, const uint8_t *data, const uint8_t *limit)
@@ -178,7 +192,7 @@ void sampler_synth_bank(const uint8_t *samples)
 	bank = samples;
 }
 
-void sampler_synth_pitch(unsigned voice, uint16_t pitch)
+static void set_step(unsigned voice, uint16_t pitch)
 {
 	/* frequency * 8053975 / 144 / 2^21 Hz, 2^period_log values a period, 16 bits of fraction */
 	const uint64_t step = (uint64_t)frequency_of(pitch) * 8053975u * 1536u / 1800000000u;
@@ -186,17 +200,32 @@ void sampler_synth_pitch(unsigned voice, uint16_t pitch)
 	synth[voice].step = (uint32_t)(step << synth[voice].period_log >> 7);
 }
 
+/* (what a voice is told goes to the note it was asked for last, started or not) */
+void sampler_synth_pitch(unsigned voice, uint16_t pitch)
+{
+	if (synth[voice].wait)
+		synth[voice].next_pitch = pitch;
+	else
+		set_step(voice, pitch);
+}
+
 void sampler_synth_level(unsigned voice, uint8_t attenuation)
 {
-	synth[voice].attenuation = attenuation;
+	if (synth[voice].wait)
+		synth[voice].next_attenuation = attenuation;
+	else
+		synth[voice].attenuation = attenuation;
 }
 
 void sampler_synth_modulation(unsigned voice, uint8_t sides_and_depth)
 {
-	synth[voice].sides_and_depth = sides_and_depth;
+	if (synth[voice].wait)
+		synth[voice].next_sides_and_depth = sides_and_depth;
+	else
+		synth[voice].sides_and_depth = sides_and_depth;
 }
 
-void sampler_synth_on(unsigned voice, uint8_t patch, uint16_t pitch, uint8_t attenuation, uint8_t sides_and_depth)
+static void strike(unsigned voice, uint8_t patch, uint16_t pitch, uint8_t attenuation, uint8_t sides_and_depth)
 {
 	const uint32_t place = bank ? little(bank + patch * 4u, 4) : 0u;
 
@@ -223,7 +252,7 @@ void sampler_synth_on(unsigned voice, uint8_t patch, uint16_t pitch, uint8_t att
 		synth[voice].rates[stage] = (uint8_t)(!rates[stage] ? 0u : (rates[stage] + scaling < 63u ? rates[stage] + scaling : 63u));
 	synth[voice].sustain = (uint16_t)((record[3] | ((record[3] + 1u) & 0x10u)) << 5);
 
-	sampler_synth_pitch(voice, pitch);
+	set_step(voice, pitch);
 	synth[voice].attenuation = attenuation;
 	synth[voice].sides_and_depth = sides_and_depth;
 	/* (a key already on is not struck again, as the arcade's) */
@@ -237,8 +266,27 @@ void sampler_synth_on(unsigned voice, uint8_t patch, uint16_t pitch, uint8_t att
 	}
 }
 
+static void strike_next(unsigned voice)
+{
+	synth[voice].wait = 0;
+	strike(voice, synth[voice].next_patch, synth[voice].next_pitch, synth[voice].next_attenuation,
+		synth[voice].next_sides_and_depth);
+}
+
+void sampler_synth_on(unsigned voice, uint8_t patch, uint16_t pitch, uint8_t attenuation, uint8_t sides_and_depth)
+{
+	strikes_end += STRIKE_SAMPLES;
+	synth[voice].wait = strikes_end;
+	synth[voice].next_patch = patch;
+	synth[voice].next_pitch = pitch;
+	synth[voice].next_attenuation = attenuation;
+	synth[voice].next_sides_and_depth = sides_and_depth;
+}
+
 void sampler_synth_off(unsigned voice)
 {
+	if (synth[voice].wait)
+		strike_next(voice);    /* (over before it started: its release is heard) */
 	synth[voice].on = false;
 	synth[voice].stage = RELEASE;
 }
@@ -317,6 +365,13 @@ static void synth_mix(int32_t out[2])
 		* 65536 / (int32_t)quarter;
 
 	lfo = (lfo + 1u) % LFO_PERIOD;
+	if (strikes_end)
+	{
+		strikes_end--;
+		for (unsigned voice = 0; voice < SAMPLER_SYNTH; voice++)
+			if (synth[voice].wait && --synth[voice].wait == 0)
+				strike_next(voice);
+	}
 	for (unsigned voice = 0; voice < SAMPLER_SYNTH; voice++)
 	{
 		const uint8_t *const data = synth[voice].data;

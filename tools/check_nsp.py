@@ -11,7 +11,8 @@ Author:      Sebastian Toyos
 Usage: python tools/check_nsp.py NSP KEYS [--pieces FOLDER] [--assets FILE]
   NSP       the .nsp (SegaSonic NSP's)
   KEYS      the console's keys (prod.keys: header_key, key_area_key_application_00); nothing of them is shown
-  --pieces  the game's Switch build the .nsp was made from (main, main.npdm, control.nacp, icon.jpg)
+  --pieces  the game's Switch build the .nsp was made from (main, main.npdm, control.nacp, icon.jpg,
+            input_prompts.bmp)
   --assets  an assets pack made from the same ROM set (build/bin/segasonic.assets)
 
 A check of SegaSonic NSP (ports/switch/nsp) by another implementation: AES from the cryptography package,
@@ -24,6 +25,9 @@ import sys
 from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+# CONTROLS' button pictures, which SegaSonic NSP puts beside the assets in the RomFS when the build has them
+PICTURE = "input_prompts.bmp"
 
 CONTENT_TYPES = {0: "program", 1: "meta", 2: "control"}
 
@@ -200,7 +204,8 @@ def main():
         # what they hold
         exefs, assets = found["program"][3][0][1], found["program"][3][1][1]
         control = found["control"][3][0][1]
-        expect(set(exefs) == {"main", "main.npdm"} and set(assets) == {"segasonic.assets"}, "the program's files")
+        expect(set(exefs) == {"main", "main.npdm"} and "segasonic.assets" in assets
+               and set(assets) <= {"segasonic.assets", PICTURE}, "the program's files")
         expect("control.nacp" in control and "icon_AmericanEnglish.dat" in control, "the control data's files")
         nacp = control["control.nacp"]
         expect(nacp[0x3025] == 0 and nacp[0x30F1] == 0, "control.nacp: a user to pick at start, or its logo")
@@ -208,6 +213,9 @@ def main():
             pieces = options["--pieces"]
             expect(exefs["main"] == (pieces / "main").read_bytes(), "main is not the Switch build's")
             expect(exefs["main.npdm"] == (pieces / "main.npdm").read_bytes(), "main.npdm is not the Switch build's")
+            expect((PICTURE in assets) == (pieces / PICTURE).is_file()
+                   and (PICTURE not in assets or assets[PICTURE] == (pieces / PICTURE).read_bytes()),
+                   f"{PICTURE} is not the Switch build's")
             expect(all(control[name] == (pieces / "icon.jpg").read_bytes() for name in control if name.startswith("icon_")),
                    "an icon is not the Switch build's")
             print("program and control data: the Switch build's files")

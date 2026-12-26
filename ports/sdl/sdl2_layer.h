@@ -107,6 +107,7 @@ static inline void layer_delay_ns(uint64_t nanoseconds)
 }
 #define SDL_DelayNS(nanoseconds)    layer_delay_ns(nanoseconds)
 
+#define SDL_FlushRenderer(renderer)  (SDL_RenderFlush(renderer) == 0)
 #define SDL_SetRenderClipRect(renderer, rect)  (SDL_RenderSetClipRect(renderer, rect) == 0)
 
 /* ---- drawing: SDL 3 takes its rectangles as floats, and the port's are all whole pixels ---- */

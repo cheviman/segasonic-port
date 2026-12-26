@@ -354,7 +354,7 @@ if(SONIC_DECOMPILED)
 					$<TARGET_FILE_DIR:sonic>)
 		endif()
 		add_executable(SegaSonic WIN32 MACOSX_BUNDLE ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c
-			ports/sdl/first_run.c ports/sdl/letters.c ports/sdl/mice.c ports/sdl/pixels.c ports/sdl/gl_present.c ports/sdl/gl_mixer.c
+			ports/sdl/prompts.c ports/sdl/first_run.c ports/sdl/letters.c ports/sdl/mice.c ports/sdl/pixels.c ports/sdl/gl_present.c ports/sdl/gl_mixer.c
 			ports/sdl/pace.c)
 		target_link_libraries(SegaSonic PRIVATE sonic_game_console sonic_data segasonic_controller_db ${SONIC_SDL})
 		# a development aid: SegaSonic with Android's touch controls, the mouse a finger, to look at them in a

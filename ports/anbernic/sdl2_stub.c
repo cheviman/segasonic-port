@@ -84,6 +84,21 @@ void SDL_FreeSurface(void)
 {
 }
 
+void SDL_GL_BindTexture(void);
+void SDL_GL_BindTexture(void)
+{
+}
+
+void SDL_GL_GetProcAddress(void);
+void SDL_GL_GetProcAddress(void)
+{
+}
+
+void SDL_GL_UnbindTexture(void);
+void SDL_GL_UnbindTexture(void)
+{
+}
+
 void SDL_GameControllerAddMapping(void);
 void SDL_GameControllerAddMapping(void)
 {
@@ -416,6 +431,11 @@ void SDL_RenderCopy(void)
 
 void SDL_RenderFillRect(void);
 void SDL_RenderFillRect(void)
+{
+}
+
+void SDL_RenderFlush(void);
+void SDL_RenderFlush(void)
 {
 }
 

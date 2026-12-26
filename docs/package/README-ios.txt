@@ -48,8 +48,8 @@ Playing
 The touch screen has a stick where your left thumb lands, which rolls the trackball, A (jump, pick) and
 START (start, pause) at the right. A game controller (MFi, Xbox, PlayStation, Switch Pro) hides them, and
 each controller is a player (player 1 is Sonic, 2 Mighty, 3 Ray): the d-pad and the left stick move, A
-jumps and picks, B goes back in the menus (it does nothing in a stage), and Start starts and pauses. The
-pause has CONTINUE and EXIT. Going to the home screen pauses the game; swipe up from the bottom (twice: the first swipe only
+jumps and picks, B goes back in the menus (it does nothing in a stage), and Start starts and pauses;
+OPTIONS > CONTROLS changes them. The pause has CONTINUE and EXIT. Going to the home screen pauses the game; swipe up from the bottom (twice: the first swipe only
 shows the bar) to leave the game. The game keeps its settings and its log (segasonic.log) in its folder,
 beside the assets.
 

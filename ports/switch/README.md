@@ -4,9 +4,11 @@ The console version of the game (`SegaSonic`) built for the Switch, as homebrew 
 is the same game as on a computer, with what a game console asks for:
 
 - **The picture is WIDE, fixed**: the Switch's screen and a TV are 16:9, and the game's 16:9 picture fills
-  them (1279 of 1280 pixels in handheld mode). OPTIONS has no VIDEO page.
-- **The controls are fixed**: the d-pad and the left stick move, A jumps and picks, B goes back in the
-  menus (it does nothing in a stage), + starts and pauses. OPTIONS has no CONTROLS page.
+  them (1279 of 1280 pixels in handheld mode). OPTIONS > VIDEO has PIXELS,
+  INTEGER SCALE and FPS.
+- **The Switch's own controls**: the d-pad and the left stick move, A jumps and picks (Y jumps too), B goes back
+  in the menus (it does nothing in a stage), + starts and pauses. OPTIONS > CONTROLS gives each action another
+  button, with the pictures of the Joy-Con's or the Pro Controller's.
 - **The board's video is drawn on three cores**: the game runs on core 0, the video's rows on cores 1 and
   2 too (`runtime/src/workers.c`, libnx's threads, each on its core).
 - **No EXIT** on the title's menu: HOME leaves the game, as it leaves any other.
@@ -124,8 +126,9 @@ hacBrewPack, hactool and Atmosphère's file system write and read them (none of 
 1. It takes the assets out of the ROM set with the computer's first run (`runtime/src/extract.c`): the
    same `segasonic.assets`, byte for byte.
 2. **The program NCA**: section 0 its ExeFS, a PFS0 of `main` and `main.npdm` under a table of SHA-256s
-   of its 64 KB blocks; section 1 its RomFS, with `segasonic.assets`, under five IVFC levels of SHA-256s
-   of 16 KB blocks. The game reads the pack from `romfs:/`.
+   of its 64 KB blocks; section 1 its RomFS, with `segasonic.assets` and
+   CONTROLS' button pictures (`input_prompts.bmp`), under five IVFC levels of SHA-256s
+   of 16 KB blocks. The game reads both from `romfs:/`.
 3. **The control NCA**: a RomFS with `control.nacp` and the icon, a copy for each of the 16 languages.
    `control.nacp` as an installed game takes it: no user to pick at the start, no save data of the
    system's (the game keeps its files on the SD card), the system's logo handling (there is no logo).
@@ -152,8 +155,8 @@ starts (`crypto.c`). The same inputs make the same `.nsp`.
 | `nsp/folder_dialog.c` | the system's folder dialog: Windows' (COM's `IFileOpenDialog`), macOS's (`osascript`), Linux's (`zenity` or `kdialog`) |
 
 The game's own changes for the Switch are in `ports/sdl/` (`__SWITCH__`: the romfs, the SD card folder,
-the screen; `SEGASONIC_HANDHELD`: the fixed picture and controls) and in `console/console.c`
-(`SEGASONIC_HANDHELD`: OPTIONS without VIDEO and CONTROLS; `SEGASONIC_SYSTEM_EXIT`: no EXIT).
+the screen; `SEGASONIC_HANDHELD`: the fixed picture) and in `console/console.c`
+(`SEGASONIC_HANDHELD`: OPTIONS' VIDEO with its few lines; `SEGASONIC_SYSTEM_EXIT`: no EXIT).
 
 ## Where it stands
 

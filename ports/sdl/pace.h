@@ -17,7 +17,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define PACE_FRAMES_A_SECOND 60    /* (the board's: S32_FRAME_RATE) */
+#define PACE_FRAMES_A_SECOND 60    /* (the game's) */
 
 /* VSYNC: each frame shown at the screen's refresh. When the setting changes, and each second (pace_second: the window
    may have gone to another screen). 'sound' is the frames' stream or NULL. Nothing on a game device, whose system has

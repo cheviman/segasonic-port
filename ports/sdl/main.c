@@ -67,6 +67,7 @@
 #ifdef SEGASONIC_CONSOLE
 #include "console.h"
 #include "actions.h"
+#include "prompts.h"
 #define FILE_NAME "segasonic"    /* the console build: SegaSonic.exe, segasonic.ini, segasonic.eeprom */
 #define WINDOW_TITLE "SegaSonic The Hedgehog"
 #else
@@ -81,7 +82,8 @@ static bool lan_restart_wanted;     /* game_run was left for a LAN game's start 
 static bool menu_restart_wanted;    /* game_run was left for the pause's EXIT: the main menu (restart) */
 static bool pause_requested;
 static bool pause_shown;            /* the pause is on the screen (run_pause) */
-static bool bound_now;              /* CONTROLS took a key or button this frame */
+static bool bound_now;              /* CONTROLS took a key or button this frame, */
+static bool bound_held;             /* and it is still held */
 static void run_pause(void);
 /* The mouse is player 1's trackball (held by the window, its pointer hidden) only from a click in the
    window, until a pause: who plays with keys or a game controller keeps the pointer. The click that takes
@@ -653,132 +655,6 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 	SDL_RenderPresent(renderer);
 }
 
-#ifdef SEGASONIC_CONSOLE
-/* ---- the CONTROLS screen's keys and buttons: Kenney's Input Prompts Pixel (CC0), 16 x 16 tiles ---- */
-
-typedef struct
-{
-	int what;      /* an SDL_Scancode or an SDL_GamepadButton */
-	uint8_t row, column, tiles;    /* where in the sheet, and how many tiles wide */
-} prompt;
-
-static const prompt key_prompts[] = {
-	{ SDL_SCANCODE_ESCAPE, 0, 17, 1 }, { SDL_SCANCODE_F1, 0, 18, 1 }, { SDL_SCANCODE_F2, 0, 19, 1 },
-	{ SDL_SCANCODE_F3, 0, 20, 1 }, { SDL_SCANCODE_F4, 0, 21, 1 }, { SDL_SCANCODE_F5, 0, 22, 1 },
-	{ SDL_SCANCODE_F6, 0, 23, 1 }, { SDL_SCANCODE_F7, 0, 24, 1 }, { SDL_SCANCODE_F8, 0, 25, 1 },
-	{ SDL_SCANCODE_F9, 0, 26, 1 }, { SDL_SCANCODE_F10, 0, 27, 1 }, { SDL_SCANCODE_F11, 0, 28, 1 },
-	{ SDL_SCANCODE_F12, 0, 29, 1 },
-	{ SDL_SCANCODE_1, 1, 17, 1 }, { SDL_SCANCODE_2, 1, 18, 1 }, { SDL_SCANCODE_3, 1, 19, 1 },
-	{ SDL_SCANCODE_4, 1, 20, 1 }, { SDL_SCANCODE_5, 1, 21, 1 }, { SDL_SCANCODE_6, 1, 22, 1 },
-	{ SDL_SCANCODE_7, 1, 23, 1 }, { SDL_SCANCODE_8, 1, 24, 1 }, { SDL_SCANCODE_9, 1, 25, 1 },
-	{ SDL_SCANCODE_0, 1, 26, 1 }, { SDL_SCANCODE_MINUS, 1, 27, 1 }, { SDL_SCANCODE_EQUALS, 1, 29, 1 },
-	{ SDL_SCANCODE_BACKSPACE, 1, 32, 2 },
-	{ SDL_SCANCODE_Q, 2, 17, 1 }, { SDL_SCANCODE_W, 2, 18, 1 }, { SDL_SCANCODE_E, 2, 19, 1 },
-	{ SDL_SCANCODE_R, 2, 20, 1 }, { SDL_SCANCODE_T, 2, 21, 1 }, { SDL_SCANCODE_Y, 2, 22, 1 },
-	{ SDL_SCANCODE_U, 2, 23, 1 }, { SDL_SCANCODE_I, 2, 24, 1 }, { SDL_SCANCODE_O, 2, 25, 1 },
-	{ SDL_SCANCODE_P, 2, 26, 1 }, { SDL_SCANCODE_LEFTBRACKET, 2, 27, 1 }, { SDL_SCANCODE_RIGHTBRACKET, 2, 28, 1 },
-	{ SDL_SCANCODE_BACKSLASH, 2, 31, 1 },
-	{ SDL_SCANCODE_A, 3, 18, 1 }, { SDL_SCANCODE_S, 3, 19, 1 }, { SDL_SCANCODE_D, 3, 20, 1 },
-	{ SDL_SCANCODE_F, 3, 21, 1 }, { SDL_SCANCODE_G, 3, 22, 1 }, { SDL_SCANCODE_H, 3, 23, 1 },
-	{ SDL_SCANCODE_J, 3, 24, 1 }, { SDL_SCANCODE_K, 3, 25, 1 }, { SDL_SCANCODE_L, 3, 26, 1 },
-	{ SDL_SCANCODE_APOSTROPHE, 3, 27, 1 }, { SDL_SCANCODE_SEMICOLON, 3, 30, 1 },
-	{ SDL_SCANCODE_RETURN, 3, 32, 2 }, { SDL_SCANCODE_KP_ENTER, 3, 32, 2 },
-	{ SDL_SCANCODE_Z, 4, 19, 1 }, { SDL_SCANCODE_X, 4, 20, 1 }, { SDL_SCANCODE_C, 4, 21, 1 },
-	{ SDL_SCANCODE_V, 4, 22, 1 }, { SDL_SCANCODE_B, 4, 23, 1 }, { SDL_SCANCODE_N, 4, 24, 1 },
-	{ SDL_SCANCODE_M, 4, 25, 1 }, { SDL_SCANCODE_COMMA, 4, 26, 1 }, { SDL_SCANCODE_PERIOD, 4, 27, 1 },
-	{ SDL_SCANCODE_SLASH, 4, 29, 1 },
-	{ SDL_SCANCODE_UP, 4, 30, 1 }, { SDL_SCANCODE_RIGHT, 4, 31, 1 }, { SDL_SCANCODE_DOWN, 4, 32, 1 },
-	{ SDL_SCANCODE_LEFT, 4, 33, 1 },
-	{ SDL_SCANCODE_LALT, 5, 17, 2 }, { SDL_SCANCODE_RALT, 5, 17, 2 }, { SDL_SCANCODE_TAB, 5, 19, 2 },
-	{ SDL_SCANCODE_DELETE, 5, 21, 2 }, { SDL_SCANCODE_END, 5, 23, 2 },
-	{ SDL_SCANCODE_LCTRL, 6, 17, 2 }, { SDL_SCANCODE_RCTRL, 6, 17, 2 }, { SDL_SCANCODE_CAPSLOCK, 6, 19, 2 },
-	{ SDL_SCANCODE_HOME, 6, 21, 2 }, { SDL_SCANCODE_PAGEUP, 6, 23, 2 }, { SDL_SCANCODE_PAGEDOWN, 6, 25, 2 },
-	{ SDL_SCANCODE_SPACE, 6, 32, 2 },
-	{ SDL_SCANCODE_LSHIFT, 7, 17, 2 }, { SDL_SCANCODE_RSHIFT, 7, 17, 2 }, { SDL_SCANCODE_INSERT, 7, 19, 2 },
-	{ SDL_SCANCODE_PAUSE, 7, 25, 2 },
-};
-
-static const prompt button_prompts[] = {
-	{ SDL_GAMEPAD_BUTTON_SOUTH, 0, 4, 1 }, { SDL_GAMEPAD_BUTTON_EAST, 0, 5, 1 },
-	{ SDL_GAMEPAD_BUTTON_WEST, 0, 6, 1 }, { SDL_GAMEPAD_BUTTON_NORTH, 0, 7, 1 },
-	{ SDL_GAMEPAD_BUTTON_DPAD_UP, 1, 1, 1 }, { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, 1, 2, 1 },
-	{ SDL_GAMEPAD_BUTTON_DPAD_DOWN, 1, 3, 1 }, { SDL_GAMEPAD_BUTTON_DPAD_LEFT, 1, 4, 1 },
-	{ SDL_GAMEPAD_BUTTON_BACK, 18, 4, 1 }, { SDL_GAMEPAD_BUTTON_START, 18, 5, 1 },
-	{ SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, 18, 7, 1 }, { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, 18, 8, 1 },
-};
-
-#define PROMPT_SIZE  16
-#define PROMPT_CLEAR 0xFFFF00FFu    /* magenta: the sheet's see-through */
-
-static SDL_Surface *prompt_sheet;    /* input_prompts.bmp beside the executable, as ARGB */
-static uint32_t controls_picture[PICTURE_MAX_WIDTH * PICTURE_HEIGHT];
-
-static void load_prompts(const char *base)
-{
-	char path[1024];
-	SDL_Surface *loaded;
-
-	snprintf(path, sizeof(path), "%sinput_prompts.bmp", base);
-	loaded = SDL_LoadBMP(path);
-	if (!loaded)
-		return;    /* (CONTROLS then shows the names alone) */
-	prompt_sheet = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_ARGB8888);
-	SDL_DestroySurface(loaded);
-}
-
-static const prompt *find_prompt(const prompt *list, size_t count, int what)
-{
-	for (size_t i = 0; i < count; i++)
-		if (list[i].what == what)
-			return &list[i];
-	return NULL;
-}
-
-/* One prompt into the picture, its top left at (x, y) */
-static void draw_prompt(const prompt *icon, int x, int y)
-{
-	const uint32_t *sheet = (const uint32_t *)prompt_sheet->pixels;
-	const int pitch = prompt_sheet->pitch / 4;
-
-	for (int row = 0; row < PROMPT_SIZE; row++)
-		for (int column = 0; column < PROMPT_SIZE * icon->tiles; column++)
-		{
-			const uint32_t color = sheet[(icon->row * PROMPT_SIZE + row) * pitch + icon->column * PROMPT_SIZE + column];
-
-			if ((color | 0xFF000000u) == PROMPT_CLEAR || y + row < 0 || y + row >= PICTURE_HEIGHT
-				|| x + column >= PICTURE_MAX_WIDTH)
-				continue;
-			controls_picture[(y + row) * PICTURE_MAX_WIDTH + x + column] = color | 0xFF000000u;
-		}
-}
-
-/* The frame with each of the shown player's actions' first two keys and first button on its line */
-static const uint32_t *with_controls(const uint32_t *pixels)
-{
-	const action_binding *bindings = action_bindings[console_controls_player()];
-
-	memcpy(controls_picture, pixels, sizeof(controls_picture));
-	for (int action = 0; action < ACTIONS; action++)
-	{
-		const int y = console_controls_row(action) * 8 - 4;
-		const prompt *icon, *first = NULL;
-		int shown = 0;
-
-		for (int key = 0; key < ACTION_KEYS && shown < 2; key++)
-		{
-			icon = find_prompt(key_prompts, SDL_arraysize(key_prompts), bindings[action].keys[key]);
-			if (!icon || (first && first->row == icon->row && first->column == icon->column))
-				continue;    /* (no picture, or the first key's: Enter and the keypad's) */
-			draw_prompt(icon, picture_side() + (shown++ ? CONSOLE_CONTROLS_SECOND_X : CONSOLE_CONTROLS_KEYS_X), y);
-			first = first ? first : icon;
-		}
-		if ((icon = find_prompt(button_prompts, SDL_arraysize(button_prompts), bindings[action].buttons[0])) != NULL)
-			draw_prompt(icon, picture_side() + CONSOLE_CONTROLS_BUTTON_X, y);
-	}
-	return controls_picture;
-}
-#endif
-
 /* The board's frame drawn (the console's draws WIDE's sides of a stage's map too) */
 static void draw_frame(void)
 {
@@ -804,10 +680,12 @@ static void on_frame_shown(void)
 		return;    /* (nobody sees it: the frame is not made either, the video's work a third of the game's) */
 	draw_frame();
 #ifdef SEGASONIC_CONSOLE
-	int width;
+	if (console_controls_row(0) >= 0)
+	{
+		int width;
 
-	if (prompt_sheet && console_controls_row(0) >= 0)
-		pixels = with_controls(frame_pixels(&width));
+		pixels = prompts_over(frame_pixels(&width), console_controls_player(), controllers[console_controls_player()]);
+	}
 #endif
 	present(pixels, gl_mixer_width(), true);
 }
@@ -1145,12 +1023,70 @@ static bool app_events(void *data, SDL_Event *event)
 }
 #endif
 
+#if defined(SEGASONIC_CONSOLE) && !defined(SEGASONIC_HANDHELD)
+/* The mouse's pointer, while the mouse is not the trackball: hidden over the game once it has stood still for two seconds,
+   from the start too; moving it, or the pause, shows it again (outrunners-port's issue 60: a Raspberry Pi's sat in the
+   middle of the screen with no mouse to move it) */
+#define POINTER_SHOWN_MS  2000u
+static Uint64 pointer_moved;
+
+static void pointer_show(void)
+{
+	pointer_moved = SDL_GetTicks();
+	if (!SDL_CursorVisible())
+		SDL_ShowCursor();
+}
+
+static void pointer_event(const SDL_Event *event)
+{
+	if (event->type == SDL_EVENT_MOUSE_MOTION || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN
+		|| event->type == SDL_EVENT_MOUSE_WHEEL)
+		pointer_show();
+}
+
+static void pointer_frame(void)
+{
+	if (SDL_GetTicks() - pointer_moved >= POINTER_SHOWN_MS && SDL_CursorVisible())
+		SDL_HideCursor();
+}
+#else
+#define pointer_show()
+#define pointer_event(event)
+#define pointer_frame()
+#endif
+
+#ifdef SEGASONIC_CONSOLE
+/* The button, trigger or stick's way pressed on game controller 'which' for the action CONTROLS waits for, when it is
+   the shown player's. With no controller of the shown player's plugged in, another's leaves the action as it was, as
+   Escape does: a Switch or a handheld has no keys, and PLAYER 2 with one controller would wait for ever */
+static void bind_button(SDL_JoystickID which, SDL_GamepadButton button)
+{
+	const int player = console_controls_player();
+
+	if (controllers[player] && SDL_GetJoystickID(SDL_GetGamepadJoystick(controllers[player])) == which)
+	{
+		actions_bind_button(player, console_controls_waiting(), button);
+#ifdef SEGASONIC_HANDHELD
+		fprintf(stderr, "CONTROLS: player %d, action %d: button %d\n", player + 1, console_controls_waiting(),
+			(int)button);
+		log_written();
+#endif
+	}
+	else if (controllers[player])
+		return;
+	console_controls_bound();
+	bound_now = true;
+}
+#endif
+
 static void read_events(void)
 {
 	SDL_Event event;
 
+	pointer_frame();
 	while (SDL_PollEvent(&event))
 	{
+		pointer_event(&event);
 		log_press(&event);
 #ifdef SEPARATE_MICE
 		mouse_to_mice(&event);
@@ -1185,8 +1121,8 @@ static void read_events(void)
 #ifdef SEGASONIC_CONSOLE
 				if (console_controls_waiting() >= 0)
 				{
-					/* CONTROLS waits for a key: this one (Escape leaves the action as it was) */
-					if (event.key.key != SDLK_ESCAPE)
+					/* CONTROLS waits for a key: this one (Escape, or Android's back, leaves the action as it was) */
+					if (event.key.key != SDLK_ESCAPE && event.key.scancode != SDL_SCANCODE_AC_BACK)
 						actions_bind_key(console_controls_player(), console_controls_waiting(), event.key.scancode);
 					console_controls_bound();
 					bound_now = true;
@@ -1225,20 +1161,31 @@ static void read_events(void)
 					mouse_click_taken = false;
 				break;
 			case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+				/* ... or a button of the player's game controller, */
+				if (console_controls_waiting() >= 0)
+					bind_button(event.gbutton.which, (SDL_GamepadButton)event.gbutton.button);
+				break;
+			case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+				/* ... one of its triggers, or its right stick's way, pressed halfway */
 				if (console_controls_waiting() >= 0)
 				{
-					actions_bind_button(console_controls_player(), console_controls_waiting(),
-						(SDL_GamepadButton)event.gbutton.button);
-#ifdef SEGASONIC_HANDHELD
-					fprintf(stderr, "CONTROLS: player %d, action %d: %s\n", console_controls_player() + 1,
-						console_controls_waiting(),
-						SDL_GetGamepadStringForButton((SDL_GamepadButton)event.gbutton.button));
-					log_written();
-#endif
+					const SDL_GamepadButton moved = actions_axis_button((SDL_GamepadAxis)event.gaxis.axis,
+						event.gaxis.value);
+
+					if (moved != SDL_GAMEPAD_BUTTON_INVALID)
+						bind_button(event.gaxis.which, moved);
+				}
+				break;
+#ifdef SEGASONIC_TOUCH
+			case SDL_EVENT_FINGER_DOWN:
+				/* ... or a finger, which leaves the action as it was: a phone may have neither key nor button */
+				if (console_controls_waiting() >= 0)
+				{
 					console_controls_bound();
 					bound_now = true;
 				}
 				break;
+#endif
 #endif
 			case SDL_EVENT_JOYSTICK_ADDED:
 				log_joystick(event.jdevice.which);
@@ -1351,18 +1298,19 @@ static void android_multicast_lock(bool wanted)
 static void wait_for_frame(void);
 
 /* The frame as it stands with WAITING FOR the device's name on top, drawn again and its text layer put back (the
-   board's state stays every device's); CONTROLS' picture is free in a LAN game */
+   board's state stays every device's) */
 static void present_waiting(void)
 {
+	static uint32_t waiting_picture[PICTURE_MAX_WIDTH * PICTURE_HEIGHT];
 	int width;
 	const uint32_t *pixels;
 
 	console_lan_waiting_text(true);
 	draw_frame();
 	pixels = frame_pixels(&width);
-	memcpy(controls_picture, pixels, sizeof(controls_picture));
+	memcpy(waiting_picture, pixels, sizeof(waiting_picture));
 	console_lan_waiting_text(false);
-	present(controls_picture, width, false);
+	present(waiting_picture, width, false);
 }
 
 /* MULTIPLAYER's game: this device's player (its player 1's keys, mouse, game controller and touch controls) to the
@@ -1474,6 +1422,7 @@ static void on_controls_update(void)
 	if (bound_now)
 	{
 		bound_now = false;
+		bound_held = true;
 		actions_forget_pressed();    /* (the key the CONTROLS screen took acts no more this frame) */
 	}
 	for (int player = 0; player < PLAYERS; player++)
@@ -1503,6 +1452,11 @@ static void on_controls_update(void)
 		controls.button[0] |= (touch_held() & ACTION_BIT(ACTION_JUMP)) != 0;
 	}
 #endif
+	/* (nor is it the board's button or start until it is let go: the menus pick with those too, and CONTROLS waited
+	   again after a button given to JUMP) */
+	bound_held = bound_held && actions_held() != 0u;
+	for (int player = 0; bound_held && player < PLAYERS; player++)
+		controls.button[player] = controls.start[player] = false;
 	for (int player = 0; player < PLAYERS; player++)
 		controls.button[player] |= mouse_down[player];
 	if (console_lan_playing())
@@ -1646,6 +1600,7 @@ static void run_pause(void)
 #endif
 	mouse_held = false;    /* (a click takes it again) */
 	SDL_SetWindowRelativeMouseMode(window, false);
+	pointer_show();
 	if (audio)
 		SDL_PauseAudioStreamDevice(audio);
 	console_pause_choice(choice);
@@ -1653,8 +1608,10 @@ static void run_pause(void)
 	present(pause_picture, width, false);
 	while (pause_shown)
 	{
+		pointer_frame();
 		while (SDL_PollEvent(&event))
 		{
+			pointer_event(&event);
 			if (event.type == SDL_EVENT_QUIT)
 				longjmp(finished, 1);
 #ifdef SEGASONIC_HANDHELD_KEYS
@@ -2481,6 +2438,12 @@ int main(int argc, char **argv)
 	window_test_hints();
 #endif
 	add_mappings();
+#if defined(SDL_PLATFORM_LINUX) && !defined(SDL_PLATFORM_ANDROID) && !defined(SEGASONIC_HANDHELD)
+	/* (a Switch controller, or one in Switch mode, through the kernel's driver (hid_nintendo) and evdev, not SDL's own
+	   HIDAPI driver: on Batocera its hidraw and the kernel's driver fought over it and no button reached the game,
+	   outrunners-port's issue 65; SDL_JOYSTICK_HIDAPI_SWITCH=1 in the environment still picks SDL's) */
+	SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_SWITCH, "0");
+#endif
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
 		return fail("SDL could not start.", SDL_GetError());
 	{
@@ -2509,7 +2472,7 @@ int main(int argc, char **argv)
 
 		snprintf(controls_path, sizeof(controls_path), "%scontrols.ini", saves ? saves : "");
 		actions_open(controls_path);
-		load_prompts(base ? base : "");    /* (the pictures come with the game, beside it) */
+		prompts_load(base ? base : "");    /* (the pictures come with the game, beside it) */
 		snprintf(times_path, sizeof(times_path), "%s" FILE_NAME ".times", saves ? saves : "");
 		load_times();
 	}
@@ -2699,6 +2662,9 @@ int main(int argc, char **argv)
 #endif
 	load_saved();
 	pace_restart();
+#ifdef __SWITCH__
+	appletLockExit();    /* (closed from HOME, the system waits for the game to end by itself: SDL_EVENT_QUIT) */
+#endif
 
 	for (;;)
 	{
@@ -2727,6 +2693,7 @@ int main(int argc, char **argv)
 	SDL_Quit();
 #ifdef __SWITCH__
 	romfsExit();
+	appletUnlockExit();
 #endif
 #ifdef __ANDROID__
 	exit(0);    /* (the app's process ends with the game: Android would start the next one in it, as this one left it) */

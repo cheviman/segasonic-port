@@ -2192,8 +2192,8 @@ static int close_packed(void *packed)
 }
 #endif
 
-/* The assets pack: beside the executable, else in the folder of what the game keeps (Android's: in the
-   APK) */
+/* The assets pack: beside the executable, else (none there, or one of another version) in the folder of what the game
+   keeps (Android's: in the APK) */
 static game_data_result load_assets(const char *base, const char *saves, char *path, size_t size)
 {
 	game_data_result result;
@@ -2217,10 +2217,16 @@ static game_data_result load_assets(const char *base, const char *saves, char *p
 
 	snprintf(path, size, "%s" ASSETS_FILE, base ? base : "");
 	result = game_data_load(path);
-	if (result != GAME_DATA_MISSING || !saves)
-		return result;
-	snprintf(path, size, "%s" ASSETS_FILE, saves);
-	return game_data_load(path);
+	if (result != GAME_DATA_LOADED && saves)
+	{
+		game_data_result kept;
+
+		snprintf(path, size, "%s" ASSETS_FILE, saves);
+		kept = game_data_load(path);
+		if (kept != GAME_DATA_MISSING)
+			result = kept;
+	}
+	return result;
 #endif
 }
 
@@ -2506,20 +2512,20 @@ int main(int argc, char **argv)
 	   the Switch's .nsp or beside a handheld's executable) */
 	if (game_option && assets != GAME_DATA_LOADED)
 	{
-		/* (--game: the pack from that ROM set, without the first run's window, over the one that cannot be read
-		   or where the first run writes it; if it fails, as with no --game) */
+		/* (--game: the pack from that ROM set, without the first run's window, where the first run writes it; if it
+		   fails, as with no --game) */
 		const char *problem;
 
-		if (assets == GAME_DATA_MISSING)
-			snprintf(assets_path, sizeof(assets_path), "%s" ASSETS_FILE, saves ? saves : "");
+		snprintf(assets_path, sizeof(assets_path), "%s" ASSETS_FILE, saves ? saves : "");
 		if ((problem = game_data_extract(game_option, assets_path)) == NULL)
 			assets = game_data_load(assets_path);
 		else
 			fprintf(stderr, "--game %s: %s\n", game_option, problem);
 	}
-	if (assets == GAME_DATA_MISSING)
+	if (assets != GAME_DATA_LOADED)
 	{
-		/* (the first run: the pack from the player's ROM set, where the game keeps what it writes) */
+		/* (the first run: the pack from the player's ROM set, where the game keeps what it writes; so is the first one of
+		   a new version of the game over an older one's pack, which it cannot read) */
 		snprintf(assets_path, sizeof(assets_path), "%s" ASSETS_FILE, saves ? saves : "");
 		if (!first_run(base, saves, assets_path))
 		{
@@ -2537,7 +2543,12 @@ int main(int argc, char **argv)
 	case GAME_DATA_MISSING:
 		return fail("The game's assets are missing.", assets_path);
 	default:
+#ifdef SEGASONIC_HANDHELD
+		return fail("The game's assets are another version's.", "segasonic.assets is damaged, or made for another version of "
+			"SegaSonic: make it again from your sonic.zip with this version's files.");
+#else
 		return fail("The game's assets cannot be read.", assets_path);
+#endif
 	}
 	settings_open(settings_path);
 #ifdef SEGASONIC_HANDHELD

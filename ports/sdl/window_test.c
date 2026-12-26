@@ -149,6 +149,25 @@ void window_test_frame(SDL_Window *window)
 	}
 }
 
+float window_test_screen(float hz)
+{
+	const char *const asked = getenv("SEGASONIC_TEST_HZ");
+
+	return asked ? (float)atof(asked) : hz;
+}
+
+bool window_test_slow(int kind)
+{
+	const char *const asked = getenv("SEGASONIC_SLOW_PIXELS");
+	int more = 0, first = 0;
+
+	if (!asked || sscanf(asked, "%d,%d", &more, &first) != 2)
+		return false;
+	if (kind >= first)
+		SDL_Delay((Uint32)more);
+	return true;
+}
+
 void window_test_present(SDL_Renderer *renderer)
 {
 	SDL_Surface *shown;

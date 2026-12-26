@@ -49,7 +49,7 @@ set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(SDL3)
 
 add_library(main SHARED ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/letters.c
-	ports/sdl/touch.c ports/sdl/pixels.c ports/sdl/gl_present.c)
+	ports/sdl/touch.c ports/sdl/pixels.c ports/sdl/gl_present.c ports/sdl/pace.c)
 target_link_libraries(main PRIVATE sonic_game_console sonic_data segasonic_controller_db SDL3::SDL3)
 target_compile_definitions(main PRIVATE _BSD_SOURCE)    # (bionic's funopen: the pack in the APK, main.c)
 

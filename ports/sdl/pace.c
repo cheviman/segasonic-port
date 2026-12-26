@@ -130,8 +130,9 @@ void pace_wait(void)
 	next_frame += frequency / PACE_FRAMES_A_SECOND;
 	if (now > next_frame + frequency / 4)
 		next_frame = now;    /* far behind (the window was moved, the machine was busy): start over */
-	/* asleep until its time, to the tenth of a millisecond the system's timer has: a loop that looked at the clock for
-	   the last one or two took a tenth of a core. A frame a little late is not owed to the next one */
+	/* asleep until its time, as near as the system's timer has it (half a millisecond on Windows): a loop that looked at the
+	   clock for the last one or two, as this was, took a twentieth of a core for nothing. The next frame's time does not
+	   move with it */
 	while ((now = SDL_GetPerformanceCounter()) < next_frame)
 		SDL_DelayNS((next_frame - now) * SDL_NS_PER_SECOND / frequency);
 	/* two seconds with no frame left out: what was too much for the machine is over (another page, PIXELS or WIDE
@@ -198,7 +199,7 @@ pace_advice pace_watch_frame(pace_watch *watch, uint64_t taken, uint64_t second,
 	if (watch->over || (!watch->trying && !lighter))
 		return PACE_AS_IT_IS;
 	/* (a frame of over a quarter of a second is the pause, the app in the background or a load) */
-	if (watch->frames < (watch->trying ? WATCH_SETTLE : WATCH_FROM))
+	if (watch->frames < (watch->trying ? WATCH_SETTLE : WATCH_FROM) + 0u)
 	{
 		watch->frames++;
 		return PACE_AS_IT_IS;

@@ -24,6 +24,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <time.h>
 
 /* ---- the start ---- */
 
@@ -90,6 +91,23 @@ static inline bool layer_output_size(SDL_Renderer *renderer, int *width, int *he
 	return SDL_GetRendererOutputSize(renderer, width, height) == 0;
 }
 #define SDL_GetRenderOutputSize(renderer, width, height)  layer_output_size(renderer, width, height)
+
+/* (SDL 2 has no flag for a window covered whole) */
+#define SDL_WINDOW_OCCLUDED         0
+
+/* ---- the time ---- */
+
+#define SDL_NS_PER_SECOND           1000000000LL
+
+static inline void layer_delay_ns(uint64_t nanoseconds)
+{
+	const struct timespec time = { (time_t)(nanoseconds / 1000000000u), (long)(nanoseconds % 1000000000u) };
+
+	nanosleep(&time, NULL);    /* (SDL 2's SDL_Delay has whole milliseconds) */
+}
+#define SDL_DelayNS(nanoseconds)    layer_delay_ns(nanoseconds)
+
+#define SDL_SetRenderClipRect(renderer, rect)  (SDL_RenderSetClipRect(renderer, rect) == 0)
 
 /* ---- drawing: SDL 3 takes its rectangles as floats, and the port's are all whole pixels ---- */
 

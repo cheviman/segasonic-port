@@ -20,6 +20,8 @@
  *      FRAME capture NAME.bmp              the window's next picture, whole, as the renderer has it
  *      FRAME note TEXT                     a line in the log, with the time
  *      FRAME quit
+ *    SEGASONIC_TEST_HZ is the refresh the window takes the screen for (75), and SEGASONIC_SLOW_PIXELS the milliseconds a
+ *    picture takes more and the first of PIXELS' kinds it takes them with (12,3: the CRTs), as a slow GPU would.
  */
 #ifndef SEGASONIC_SDL_WINDOW_TEST_H
 #define SEGASONIC_SDL_WINDOW_TEST_H
@@ -33,6 +35,12 @@ void window_test_hints(void);
 
 /* Each frame's wait: what the script has for it */
 void window_test_frame(SDL_Window *window);
+
+/* The screen's refresh, or the one asked for in its place */
+float window_test_screen(float hz);
+
+/* The picture drawn with PIXELS' 'kind', slower where it was asked for; whether any is (-1 asks that alone) */
+bool window_test_slow(int kind);
 
 /* Before SDL_RenderPresent: the captures asked for */
 void window_test_present(SDL_Renderer *renderer);

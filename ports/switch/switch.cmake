@@ -51,7 +51,7 @@ else()
 	set(SONIC_SWITCH_SDL SDL3::SDL3-static)
 endif()
 
-add_executable(SegaSonic ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/pixels.c
+add_executable(SegaSonic ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/prompts.c ports/sdl/pixels.c
 	ports/sdl/gl_present.c ports/sdl/pace.c)
 target_link_libraries(SegaSonic PRIVATE sonic_game_console sonic_data ${SONIC_SWITCH_SDL})
 set_target_properties(SegaSonic PROPERTIES SUFFIX ".elf")
@@ -68,30 +68,34 @@ set(SONIC_SWITCH_VERSION ${PROJECT_VERSION})    # (CMakeLists.txt's project vers
 set(SONIC_SWITCH_OUT ${SONIC_BIN_DIR}/switch)
 set(SONIC_SWITCH_ICON ${CMAKE_SOURCE_DIR}/ports/switch/icon.jpg)
 
-# the .nsp's pieces, which the computer's tool puts together with the player's assets and keys
+# the .nsp's pieces, which the computer's tool puts together with the player's assets and keys, and CONTROLS' button
+# pictures, which the game reads in its romfs with them
+set(SONIC_SWITCH_PICTURES ${CMAKE_SOURCE_DIR}/ports/sdl/prompts/input_prompts.bmp)
 add_custom_command(OUTPUT ${SONIC_SWITCH_OUT}/main ${SONIC_SWITCH_OUT}/main.npdm ${SONIC_SWITCH_OUT}/control.nacp
-		${SONIC_SWITCH_OUT}/icon.jpg
+		${SONIC_SWITCH_OUT}/icon.jpg ${SONIC_SWITCH_OUT}/input_prompts.bmp
 	COMMAND ${CMAKE_COMMAND} -E make_directory ${SONIC_SWITCH_OUT}
 	COMMAND ${SONIC_NACPTOOL} --create "SegaSonic" "Sebastian Toyos" ${SONIC_SWITCH_VERSION}
 		${SONIC_SWITCH_OUT}/control.nacp --titleid=${SONIC_SWITCH_TITLE_ID}
 	COMMAND ${SONIC_ELF2NSO} $<TARGET_FILE:SegaSonic> ${SONIC_SWITCH_OUT}/main
 	COMMAND ${SONIC_NPDMTOOL} ${CMAKE_SOURCE_DIR}/ports/switch/segasonic.json ${SONIC_SWITCH_OUT}/main.npdm
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SONIC_SWITCH_ICON} ${SONIC_SWITCH_OUT}/icon.jpg
-	DEPENDS SegaSonic ${SONIC_SWITCH_ICON} ${CMAKE_SOURCE_DIR}/ports/switch/segasonic.json
-	COMMENT "The .nsp's pieces: main (NSO), main.npdm, control.nacp, icon.jpg"
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SONIC_SWITCH_PICTURES} ${SONIC_SWITCH_OUT}
+	DEPENDS SegaSonic ${SONIC_SWITCH_ICON} ${CMAKE_SOURCE_DIR}/ports/switch/segasonic.json ${SONIC_SWITCH_PICTURES}
+	COMMENT "The .nsp's pieces: main (NSO), main.npdm, control.nacp, icon.jpg, input_prompts.bmp"
 	VERBATIM)
-set(SONIC_SWITCH_OUTPUTS ${SONIC_SWITCH_OUT}/main ${SONIC_SWITCH_OUT}/main.npdm)
+set(SONIC_SWITCH_OUTPUTS ${SONIC_SWITCH_OUT}/main ${SONIC_SWITCH_OUT}/main.npdm ${SONIC_SWITCH_OUT}/input_prompts.bmp)
 
-# the .nro with the player's assets in its romfs, where this build has them
+# the .nro with the player's assets in its romfs, where this build has them, and the pictures
 set(SONIC_SWITCH_PACK ${SONIC_BIN_DIR}/segasonic.assets)
 if(EXISTS ${SONIC_SWITCH_PACK})
 	set(SONIC_SWITCH_ROMFS ${CMAKE_BINARY_DIR}/switch_romfs)
 	add_custom_command(OUTPUT ${SONIC_SWITCH_OUT}/SegaSonic.nro
 		COMMAND ${CMAKE_COMMAND} -E make_directory ${SONIC_SWITCH_ROMFS}
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SONIC_SWITCH_PACK} ${SONIC_SWITCH_ROMFS}
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SONIC_SWITCH_PICTURES} ${SONIC_SWITCH_ROMFS}
 		COMMAND ${SONIC_ELF2NRO} $<TARGET_FILE:SegaSonic> ${SONIC_SWITCH_OUT}/SegaSonic.nro --icon=${SONIC_SWITCH_ICON}
 			--nacp=${SONIC_SWITCH_OUT}/control.nacp --romfsdir=${SONIC_SWITCH_ROMFS}
-		DEPENDS SegaSonic ${SONIC_SWITCH_PACK} ${SONIC_SWITCH_OUT}/control.nacp ${SONIC_SWITCH_ICON}
+		DEPENDS SegaSonic ${SONIC_SWITCH_PACK} ${SONIC_SWITCH_OUT}/control.nacp ${SONIC_SWITCH_ICON} ${SONIC_SWITCH_PICTURES}
 		COMMENT "SegaSonic.nro with the assets pack in its romfs (the player's own: never shared)"
 		VERBATIM)
 	list(APPEND SONIC_SWITCH_OUTPUTS ${SONIC_SWITCH_OUT}/SegaSonic.nro)

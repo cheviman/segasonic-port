@@ -48,7 +48,7 @@ set(SDL_STATIC OFF CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(SDL3)
 
-add_library(main SHARED ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/letters.c
+add_library(main SHARED ports/sdl/main.c ports/sdl/settings.c ports/sdl/actions.c ports/sdl/prompts.c ports/sdl/letters.c
 	ports/sdl/touch.c ports/sdl/pixels.c ports/sdl/gl_present.c ports/sdl/pace.c)
 target_link_libraries(main PRIVATE sonic_game_console sonic_data segasonic_controller_db SDL3::SDL3)
 target_compile_definitions(main PRIVATE _BSD_SOURCE)    # (bionic's funopen: the pack in the APK, main.c)
@@ -124,6 +124,7 @@ function(sonic_apk apk stage commands depends)
 		COMMAND ${CMAKE_COMMAND} -E make_directory ${stage}/assets
 		COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/ports/android/res ${stage}/res
 		COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/ports/sdl/font/font.bmp ${stage}/assets
+		COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/ports/sdl/prompts/input_prompts.bmp ${stage}/assets
 		${commands}
 		COMMAND ${SONIC_AAPT2} compile --dir ${stage}/res -o ${stage}/res.zip
 		COMMAND ${SONIC_AAPT2} link -o ${stage}/linked.apk -I ${SONIC_ANDROID_JAR}
@@ -135,7 +136,8 @@ function(sonic_apk apk stage commands depends)
 			${SONIC_APK_LIB}/libmain.so ${SONIC_APK_LIB}/libSDL3.so
 		COMMAND ${SONIC_ZIPALIGN} -p -f 4 ${stage}/linked.apk ${apk}
 		DEPENDS ${CMAKE_SOURCE_DIR}/ports/android/AndroidManifest.xml ${SONIC_ANDROID_RES}
-			${CMAKE_SOURCE_DIR}/ports/sdl/font/font.bmp ${SONIC_APK_GAME_FILES} ${depends}
+			${CMAKE_SOURCE_DIR}/ports/sdl/font/font.bmp ${CMAKE_SOURCE_DIR}/ports/sdl/prompts/input_prompts.bmp
+			${SONIC_APK_GAME_FILES} ${depends}
 		COMMENT "The APK: ${apk}"
 		VERBATIM)
 endfunction()

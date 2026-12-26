@@ -11,7 +11,8 @@
  *    license:BSD-3-Clause
  *    As the computer's first run does, it takes the game's assets out of the player's sonic.zip
  *    (runtime/src/extract.c), and puts them in the Switch game's RomFS: the Switch reads them there and makes
- *    nothing. The .nsp holds three NCAs: the program (its ExeFS: main, main.npdm; its RomFS: segasonic.assets),
+ *    nothing. The .nsp holds three NCAs: the program (its ExeFS: main, main.npdm; its RomFS: segasonic.assets,
+ *    and CONTROLS' button pictures, which the game's Switch build has beside main),
  *    its control data (control.nacp and the icon, a copy for each language) and the content meta that lists
  *    them, ciphered with the keys of the player's console (prod.keys: header_key and
  *    key_area_key_application_00). Nothing it reads or writes leaves the player's computer. The NCAs are
@@ -31,6 +32,7 @@
 #include <sys/stat.h>
 
 #define ASSETS_FILE  "segasonic.assets"
+#define PICTURE_FILE "input_prompts.bmp"    /* CONTROLS' (ports/sdl/prompts): pieces without it make an .nsp without it */
 #define NACP_SIZE    0x4000u
 #define LANGUAGES    16
 
@@ -44,7 +46,7 @@ static const char *const icon_names[LANGUAGES] = {
 /* What making the .nsp holds as it goes: all of it freed at the end */
 typedef struct
 {
-	buffer keys_file, nso, npdm, nacp, icon, assets, exefs, romfs, control_romfs, cnmt, meta_pfs0, program_nca,
+	buffer keys_file, nso, npdm, nacp, icon, assets, picture, exefs, romfs, control_romfs, cnmt, meta_pfs0, program_nca,
 		control_nca, meta_nca, nsp;
 	nca_section sections[2];
 	nca_keys keys;
@@ -322,10 +324,11 @@ static int build(const nsp_inputs *inputs, FILE *log, nsp_step step, void *conte
 	nsp_outcome *outcome)
 {
 	char path[1200], pack_path[1300], program_name[48], control_name[48], meta_name[48], cnmt_name[64];
-	named_file exefs_files[2], romfs_files[1], control_files[1 + LANGUAGES], meta_files[1], nsp_files[3];
+	named_file exefs_files[2], romfs_files[2], control_files[1 + LANGUAGES], meta_files[1], nsp_files[3];
 	uint8_t program_hash[32], control_hash[32], meta_hash[32];
 	uint64_t title_id = 0;
 	const char *problem;
+	int romfs_count = 1;
 
 	if ((problem = crypto_self_test()) != NULL)
 		return failed(outcome, "The tool's own check failed", problem);
@@ -377,18 +380,22 @@ static int build(const nsp_inputs *inputs, FILE *log, nsp_step step, void *conte
 		return failed(outcome, "The assets cannot be read back", pack_path);
 	remove(pack_path);
 
-	/* the program: ExeFS (main, main.npdm) and RomFS (the assets) */
+	/* the program: ExeFS (main, main.npdm) and RomFS (the assets, the pictures) */
 	tell(step, context, "making the program");
 	exefs_files[0] = (named_file){ "main", work->nso.data, work->nso.size };
 	exefs_files[1] = (named_file){ "main.npdm", work->npdm.data, work->npdm.size };
 	romfs_files[0] = (named_file){ ASSETS_FILE, work->assets.data, work->assets.size };
+	snprintf(path, sizeof(path), "%s/" PICTURE_FILE, inputs->pieces);
+	if (read_file(path, &work->picture))
+		romfs_files[romfs_count++] = (named_file){ PICTURE_FILE, work->picture.data, work->picture.size };
 	if (!pfs0_build(exefs_files, 2, &work->exefs) || !section_from_pfs0(&work->exefs, 0x10000, &work->sections[0])
-		|| !romfs_build(romfs_files, 1, &work->romfs) || !section_from_romfs(&work->romfs, &work->sections[1])
+		|| !romfs_build(romfs_files, romfs_count, &work->romfs) || !section_from_romfs(&work->romfs, &work->sections[1])
 		|| !nca_build(&work->keys, NCA_PROGRAM, title_id, work->sections, 2, &work->program_nca, program_hash))
 		return failed(outcome, "There is not memory enough for the program", NULL);
 	buffer_free(&work->exefs);
 	buffer_free(&work->romfs);
 	buffer_free(&work->assets);
+	buffer_free(&work->picture);
 	buffer_free(&work->nso);
 	buffer_free(&work->npdm);
 
@@ -449,7 +456,7 @@ int make_nsp(const nsp_inputs *inputs, FILE *log, nsp_step step, void *context, 
 	buffer *const held[] = {
 		&work.nso, &work.npdm, &work.nacp, &work.icon, &work.assets, &work.exefs, &work.romfs, &work.control_romfs,
 		&work.cnmt, &work.meta_pfs0, &work.program_nca, &work.control_nca, &work.meta_nca, &work.nsp,
-		&work.sections[0].data, &work.sections[1].data,
+		&work.sections[0].data, &work.sections[1].data, &work.picture,
 	};
 	int made;
 

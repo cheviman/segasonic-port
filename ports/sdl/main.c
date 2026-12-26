@@ -2309,8 +2309,18 @@ static void log_into(const char *folder)
 		rename(path, older);
 	}
 	snprintf(path, sizeof(path), "%s" FILE_NAME ".log", folder);
-	if (freopen(path, "w", stderr))
-		setvbuf(stderr, NULL, _IONBF, 0);
+	if (!freopen(path, "w", stderr))
+	{
+		/* (a folder that takes no file: stderr is left closed, and on Windows writing to it ends the program) */
+#ifdef _WIN32
+		FILE *const nowhere = freopen("NUL", "w", stderr);
+#else
+		FILE *const nowhere = freopen("/dev/null", "w", stderr);
+#endif
+
+		(void)nowhere;
+	}
+	setvbuf(stderr, NULL, _IONBF, 0);
 }
 
 /* The log: on Windows a game started with nowhere for its standard error to go (from Explorer or a launcher, not a
@@ -2641,7 +2651,7 @@ int main(int argc, char **argv)
 	gl_mixer_graphics(game_tiles, GAME_TILES_SIZE, game_sprites, GAME_SPRITES_SIZE);
 	{
 		/* (video = cpu in the environment's SEGASONIC_VIDEO: the CPU's frames, for a GPU that draws them wrong or slowly) */
-		const char *const asked = SDL_getenv("SEGASONIC_VIDEO");
+		const char *const asked = getenv("SEGASONIC_VIDEO");
 
 		if ((!asked || SDL_strcasecmp(asked, "cpu") != 0) && gl_mixer_open(renderer))
 			gl_mixer_use(GL_MIXER_GPU);

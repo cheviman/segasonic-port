@@ -119,6 +119,11 @@ void SDL_GameControllerGetButton(void)
 {
 }
 
+void SDL_GameControllerGetAxisFromString(void);
+void SDL_GameControllerGetAxisFromString(void)
+{
+}
+
 void SDL_GameControllerGetButtonFromString(void);
 void SDL_GameControllerGetButtonFromString(void)
 {
@@ -126,6 +131,11 @@ void SDL_GameControllerGetButtonFromString(void)
 
 void SDL_GameControllerGetJoystick(void);
 void SDL_GameControllerGetJoystick(void)
+{
+}
+
+void SDL_GameControllerGetStringForAxis(void);
+void SDL_GameControllerGetStringForAxis(void)
 {
 }
 
@@ -396,6 +406,11 @@ void SDL_PollEvent(void)
 
 void SDL_PumpEvents(void);
 void SDL_PumpEvents(void)
+{
+}
+
+void SDL_QueryTexture(void);
+void SDL_QueryTexture(void)
 {
 }
 

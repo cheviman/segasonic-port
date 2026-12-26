@@ -2268,8 +2268,18 @@ static void log_into(const char *folder)
 		rename(path, older);
 	}
 	snprintf(path, sizeof(path), "%s" FILE_NAME ".log", folder);
-	if (freopen(path, "w", stderr))
-		setvbuf(stderr, NULL, _IONBF, 0);
+	if (!freopen(path, "w", stderr))
+	{
+		/* (a folder that takes no file: stderr is left closed, and on Windows writing to it ends the program) */
+#ifdef _WIN32
+		FILE *const nowhere = freopen("NUL", "w", stderr);
+#else
+		FILE *const nowhere = freopen("/dev/null", "w", stderr);
+#endif
+
+		(void)nowhere;
+	}
+	setvbuf(stderr, NULL, _IONBF, 0);
 }
 
 /* The log: on Windows a game started with nowhere for its standard error to go (from Explorer or a launcher, not a

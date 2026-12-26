@@ -7,8 +7,8 @@
 # Author:      Sebastian Toyos
 #
 # Included by CMakeLists.txt with SEGASONIC_ANBERNIC (and the toolchain zig_aarch64.cmake: aarch64, glibc
-# 2.35). The game is the console build with its picture and controls fixed (SEGASONIC_HANDHELD), the
-# handheld's MENU and volume keys (SEGASONIC_HANDHELD_KEYS), CONTROLS in OPTIONS, and with the firmware's SDL2: the executable is linked against a stand-in of its name (sdl2_stub.c) and SDL's headers
+# 2.35). The game is the console build with its picture fixed (SEGASONIC_HANDHELD), the
+# handheld's MENU and volume keys (SEGASONIC_HANDHELD_KEYS), and with the firmware's SDL2: the executable is linked against a stand-in of its name (sdl2_stub.c) and SDL's headers
 # (SEGASONIC_SDL2_INCLUDE, by default the development package in build/downloads/sdl2). The window port is
 # written for SDL 3, which no handheld of these has (their firmware's own SDL 2.0.12, drawing through its Mali GPU):
 # SEGASONIC_SDL2_LAYER gives the port SDL 3's names over SDL 2's (ports/sdl/sdl2_layer.h), and the build's last step

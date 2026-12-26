@@ -513,6 +513,17 @@ static int ios_side_inset(int out_width)
 }
 #endif
 
+/* Whether the window shows on the screen: not minimised, nor hidden, nor covered whole where the system says so. The game
+   goes on; its frames are neither made nor drawn then */
+static bool window_seen(void)
+{
+#ifdef SDL_PLATFORM_IOS
+	if (ios_background)
+		return false;    /* (the app in the background: iOS refuses its GPU work there) */
+#endif
+	return !(SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED));
+}
+
 #if defined(SEGASONIC_HANDHELD) || defined(SEGASONIC_WINDOW_TEST)
 #define WATCH_PIXELS 1
 /* ---- a game device whose GPU does not keep 60 frames a second with the player's PIXELS: a lighter kind drawn ---- */
@@ -585,10 +596,8 @@ static void present(const uint32_t *pixels, int width, bool game_frame)
 	int out_width = 0, out_height = 0;
 	double scale;
 
-#ifdef SDL_PLATFORM_IOS
-	if (ios_background)
-		return;    /* (the app in the background: iOS refuses its GPU work there) */
-#endif
+	if (!window_seen())
+		return;
 #ifdef SEGASONIC_CONSOLE
 	count_fps();
 #endif
@@ -805,6 +814,8 @@ static void on_frame_shown(void)
 	int width;
 	const uint32_t *pixels;
 
+	if (!window_seen())
+		return;    /* (nobody sees it: the frame is not made either, the video's work a third of the game's) */
 	draw_frame();
 	pixels = s32_video_frame(&width);
 #ifdef SEGASONIC_CONSOLE

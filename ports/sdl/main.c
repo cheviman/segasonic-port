@@ -964,6 +964,7 @@ static void tell_console_settings(void)
 	console_window_settings.ball_drag = settings.ball_drag;
 	console_window_settings.ball_friction = settings.ball_friction;
 	SDL_strlcpy(console_window_settings.name, settings.name, sizeof(console_window_settings.name));
+	console_window_settings.room_code = settings.room_code;
 	console_window_settings.changed = false;
 }
 #endif
@@ -1175,6 +1176,87 @@ static void read_events(void)
 		}
 	}
 }
+
+#if defined(__ANDROID__) && defined(SEGASONIC_CONSOLE)
+#include <jni.h>
+
+/* MULTIPLAYER on Android: Wi-Fi's multicast lock while its network is open (rooms looked for, a room, its game).
+   Without it some phones drop the datagrams sent to every device (the rooms' beacons), so that JOIN finds no room
+   (outrunners-port's issue 34). WifiManager.createMulticastLock through SDL's activity, not counted, taken once and
+   let go once; CHANGE_WIFI_MULTICAST_STATE in the manifest. A phone that refuses it plays on as before */
+static jobject multicast_lock;
+
+static bool java_failed(JNIEnv *env)
+{
+	if (!(*env)->ExceptionCheck(env))
+		return false;
+	(*env)->ExceptionClear(env);
+	return true;
+}
+
+static void android_multicast_lock(bool wanted)
+{
+	JNIEnv *env;
+	jobject activity, context = NULL, wifi = NULL, lock = NULL, tag = NULL, service = NULL;
+	jclass kind;
+
+	if (wanted == (multicast_lock != NULL) || (env = (JNIEnv *)SDL_GetAndroidJNIEnv()) == NULL)
+		return;
+	if (!wanted)
+	{
+		kind = (*env)->GetObjectClass(env, multicast_lock);
+		(*env)->CallVoidMethod(env, multicast_lock, (*env)->GetMethodID(env, kind, "release", "()V"));
+		java_failed(env);
+		(*env)->DeleteLocalRef(env, kind);
+		(*env)->DeleteGlobalRef(env, multicast_lock);
+		multicast_lock = NULL;
+		return;
+	}
+	if ((activity = (jobject)SDL_GetAndroidActivity()) == NULL)
+		return;
+	kind = (*env)->GetObjectClass(env, activity);
+	context = (*env)->CallObjectMethod(env, activity,
+		(*env)->GetMethodID(env, kind, "getApplicationContext", "()Landroid/content/Context;"));
+	(*env)->DeleteLocalRef(env, kind);
+	if (!java_failed(env) && context)
+	{
+		kind = (*env)->GetObjectClass(env, context);
+		service = (*env)->NewStringUTF(env, "wifi");
+		wifi = (*env)->CallObjectMethod(env, context,
+			(*env)->GetMethodID(env, kind, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"), service);
+		(*env)->DeleteLocalRef(env, kind);
+	}
+	if (!java_failed(env) && wifi)
+	{
+		kind = (*env)->GetObjectClass(env, wifi);
+		tag = (*env)->NewStringUTF(env, "SegaSonic MULTIPLAYER");
+		lock = (*env)->CallObjectMethod(env, wifi, (*env)->GetMethodID(env, kind, "createMulticastLock",
+			"(Ljava/lang/String;)Landroid/net/wifi/WifiManager$MulticastLock;"), tag);
+		(*env)->DeleteLocalRef(env, kind);
+	}
+	if (!java_failed(env) && lock)
+	{
+		kind = (*env)->GetObjectClass(env, lock);
+		(*env)->CallVoidMethod(env, lock, (*env)->GetMethodID(env, kind, "setReferenceCounted", "(Z)V"), JNI_FALSE);
+		if (!java_failed(env))
+			(*env)->CallVoidMethod(env, lock, (*env)->GetMethodID(env, kind, "acquire", "()V"));
+		if (!java_failed(env))
+			multicast_lock = (*env)->NewGlobalRef(env, lock);
+		(*env)->DeleteLocalRef(env, kind);
+	}
+	if (lock)
+		(*env)->DeleteLocalRef(env, lock);
+	if (tag)
+		(*env)->DeleteLocalRef(env, tag);
+	if (wifi)
+		(*env)->DeleteLocalRef(env, wifi);
+	if (service)
+		(*env)->DeleteLocalRef(env, service);
+	if (context)
+		(*env)->DeleteLocalRef(env, context);
+	(*env)->DeleteLocalRef(env, activity);
+}
+#endif
 
 #ifdef SEGASONIC_CONSOLE
 /* ---- MULTIPLAYER's game (console/lan.c: arcade-lan, in lockstep) ---- */
@@ -1780,10 +1862,14 @@ static void on_frame_done(void)
 		settings.ball_drag = console_window_settings.ball_drag;
 		settings.ball_friction = console_window_settings.ball_friction;
 		SDL_strlcpy(settings.name, console_window_settings.name, sizeof(settings.name));
+		settings.room_code = console_window_settings.room_code;
 		apply_settings();
 		settings_save();
 	}
 	tell_console_settings();    /* (F11, F3 and F4 to F6 change them too) */
+#ifdef __ANDROID__
+	android_multicast_lock(console_lan_open());
+#endif
 	if (console_best_times.changed)
 		save_times();
 	if (pause_requested && console_lan_playing())

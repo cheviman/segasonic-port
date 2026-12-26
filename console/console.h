@@ -42,6 +42,7 @@ typedef struct
 	double ball_drag;     /* which keeps this part of its speed a frame, */
 	double ball_friction; /* and loses this many counts a frame more */
 	char name[CONSOLE_NAME_LENGTH + 1];    /* MULTIPLAYER > NAME: this device's player's, as the rooms show it */
+	bool room_code;       /* MULTIPLAYER > ROOM CODE: a room hosted asks for a code, which its page shows */
 	bool changed;
 } console_window;
 
@@ -175,6 +176,7 @@ void console_lan_power_on(void);
    come back, the frame's; false while they have not come: the game holds there (the port shows the frame again,
    with console_lan_waiting's name after a third of a second), and asks again */
 bool console_lan_playing(void);
+bool console_lan_open(void);    /* (its network in use: rooms looked for, a room, its game; Android's Wi-Fi is told) */
 bool console_lan_frame(const uint8_t own[CONSOLE_LAN_INPUT], uint8_t slots[CONSOLE_LAN_SLOTS][CONSOLE_LAN_INPUT]);
 const char *console_lan_waiting(void);
 
@@ -187,11 +189,6 @@ void console_lan_waiting_text(bool shown);
 /* The frame a LAN game ran last, and the state's hash the devices compare (the headless runs' --lan-hashes) */
 uint32_t console_lan_frame_number(void);
 uint64_t console_lan_state_hash(void);
-
-/* The checks' (tests/console): another beacon port (0: the game's) and the percent of datagrams lost, before the
-   network is opened; and what the network is at, as text */
-void console_lan_test(int beacon_port, int loss);
-void console_lan_describe(char *text, size_t size);
 
 /* The headless runs' (tests/console/lan_check.py): another beacon port, so that several checks run at once on one
    computer (0: the game's), and the percent of its datagrams this device loses; before MULTIPLAYER is opened. And what

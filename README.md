@@ -77,12 +77,14 @@ ends. [RecompLauncher](https://recomplauncher.com/game/segasonic-port) does it a
   A player joins at player select, or whenever their start prompt is up.
 - **MULTIPLAYER**: the same game on up to three devices of the local network, a player each (computers,
   phones, a Switch, a handheld: any of them together). One picks HOST, the others JOIN and pick its room;
-  NAME is the name the room shows. The host's START begins the game on every device at once, with the host's
+  NAME is the name the room shows. With ROOM CODE on, a room you host asks for a code of four letters, which
+  its page shows: for a network shared with strangers. The host's START begins the game on every device at once, with the host's
   DIFFICULTY, VITALITY, CONTINUES and WIDE; the players join at player select with START, as at a cabinet.
   Every device runs the same frames with every player's controls
   ([arcade-lan](https://github.com/cheviman/arcade-lan), in lockstep), so a slow network shows as the game
   holding (WAITING FOR its name), never as the games parting. Back leaves the game (the others play on);
-  the game over brings everyone back to MULTIPLAYER. The devices have to be the same version.
+  the game over brings everyone back to MULTIPLAYER. The devices have to be the same version (2.0's do not
+  find v1.5.0's rooms, nor the other way round) and have the same game data.
 - **WIDE** (OPTIONS → VIDEO): a 16:9 or 16:10 picture (16:10 fills the Steam Deck's screen). The stages,
   the title, the ranking and player select are drawn wider; past where the board's camera ever looks, the
   stage's map goes on as its rows and walls do. The scenes, drawn for 4:3, show between bars.
@@ -304,9 +306,11 @@ The console version changes the game only where `console/replaced.txt` says: its
 functions, in `console/`, while the arcade build keeps the originals. It runs the same on every system,
 frame by frame: `segasonic_console_headless --actions` drives its menus as the window's keys do, and
 `python tools/make_screenshots.py` remakes the pictures at the top of this page from such runs, and
-`--check` says whether they are still those. MULTIPLAYER's game is checked the same way, with two of them on
-one computer: one HOSTs and the other JOINs by their `--actions`, at 60 frames a second (`--pace`), each with
-its `--lan-name`, and the states' hashes they write each frame (`--lan-hashes`) are the same on both.
+`--check` says whether they are still those. MULTIPLAYER's game is checked the same way, with two
+or three of them on one computer: `python tests/console/lan_check.py` has one HOST and the others JOIN by their
+`--actions`, at 60 frames a second (`--pace`), through a network that delays, loses and stops their datagrams,
+with devices that leave, stall or are switched off; the states' hashes they write each frame (`--lan-hashes`)
+have to be the same on all, and each has to end as its case says.
 
 The game devices draw the board's video on several threads, a band of rows each
 (`runtime/src/workers.c`): the frames are the same, which the scenarios show with the threads on

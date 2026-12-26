@@ -142,6 +142,7 @@ static void wide_how_to_play(void);
 static void debug_sections(void);
 static void start_game(void);
 static void open_lan_pages(void);
+static void rest_lan_page(void);
 static void run_lan(void);
 static bool lan_open;              /* a MULTIPLAYER page is on screen (system mode 1, OPTIONS' place) */
 
@@ -248,7 +249,10 @@ void attract_warning(void)
 	if (console_lan_playing())
 		start_game();    /* (a LAN game: at once, as START GAME starts one, on every device alike) */
 	else if (console_lan_page_after())
+	{
 		open_lan_pages();    /* (a LAN game over: MULTIPLAYER, what went wrong on it) */
+		rest_lan_page();
+	}
 }
 
 /* The next attract screen, in the console's order */
@@ -918,14 +922,15 @@ void system_mode_idle(void)
 
 /* ---- MULTIPLAYER: the LAN game's pages (lan.c), in OPTIONS' place over its faces ---- */
 
-/* MULTIPLAYER: HOST, JOIN, NAME, BACK; what went wrong last under them. NAME: up and down change the letter,
+/* MULTIPLAYER: HOST, JOIN, ROOM CODE, NAME, BACK; what went wrong last under them. NAME: up and down change the letter,
    left and right go to the one beside it, accept keeps the name, back leaves it as it was (TMNT's, OutRunners').
-   JOIN: the rooms found, one picked; the room: its devices, the host's START (two or three devices: the cabinet's
+   JOIN: the rooms found, one picked; CODE: the code of one that asks for it, written as NAME is (OutRunners', its
+   issue 33: a room on a network shared with strangers), accept joins, back goes back to JOIN. The room: its code, its devices, the host's START (two or three devices: the cabinet's
    three players) and LEAVE. HOST or JOIN with no name yet asks for it first (TMNT's: Sebas, "que pueda poner
    nombre el usuario que se conecta") */
-enum { LAN_MAIN, LAN_NAME, LAN_ROOMS, LAN_ROOM };
-enum { LAN_HOST, LAN_JOIN, LAN_NAME_LINE, LAN_BACK, LAN_ITEMS };
-static const char *const lan_items[LAN_ITEMS] = { "HOST", "JOIN", "NAME", "BACK" };
+enum { LAN_MAIN, LAN_NAME, LAN_ROOMS, LAN_CODE, LAN_ROOM };
+enum { LAN_HOST, LAN_JOIN, LAN_CODE_LINE, LAN_NAME_LINE, LAN_BACK, LAN_ITEMS };
+static const char *const lan_items[LAN_ITEMS] = { "HOST", "JOIN", "ROOM CODE", "NAME", "BACK" };
 static const char name_letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-";
 
 #define LAN_TITLE_ROW       4u
@@ -933,12 +938,17 @@ static const char name_letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-";
 #define LAN_COLUMN          8u
 #define LAN_VALUE_COLUMN    20u
 #define LAN_PROBLEM_ROW     20u
-#define LAN_NAME_ROW        12u
+#define LAN_NAME_ROW        12u     /* NAME's letters, and CODE's */
+#define LAN_CODE_ROW        6u      /* the room's code, over its devices */
 #define LAN_HINT_ROW        18u
+#define LAN_SAME_ROW        22u     /* JOIN with no room found in LAN_LOOKED frames: what to look at */
+#define LAN_LOOKED          300u
 #define LAN_START_ROW       18u     /* the room's START (or THE HOST STARTS), */
 #define LAN_LEAVE_ROW       20u     /* its LEAVE, */
 #define LAN_ROOM_PROBLEM    24u     /* and what went wrong */
 #define LAN_ROWS_LAST       27u
+#define LAN_REST            90      /* a second and a half: the hands still on the game's controls as it ends, */
+#define LAN_REST_QUIET      30      /* and until none has pressed anything for half a second */
 #define LAN_ROOMS_SHOWN     8       /* (arcade-lan's LAN_ROOMS: the rooms a search keeps) */
 
 static int lan_page;
@@ -946,7 +956,12 @@ static int lan_choice, lan_travel, lan_wait, lan_x_travel, lan_x_wait;
 static char name_edit[CONSOLE_NAME_LENGTH + 1];    /* NAME: the name being written */
 static int name_at;
 static int name_then = -1;    /* (HOST or JOIN, asked with no name yet: what NAME goes on to once kept; -1 none) */
+static char code_edit[CONSOLE_LAN_CODE_LENGTH + 1];    /* CODE: the code being written (the last one, written again), */
+static int code_at;
+static int code_room;         /* and JOIN's line of its room */
 static uint32_t lan_blink;
+static uint32_t lan_looked;    /* frames JOIN has looked for rooms and found none */
+static int lan_rest;          /* frames the page a game ended on takes no controls yet (LAN_REST) */
 
 static void erase_lan_page(void)
 {
@@ -976,6 +991,14 @@ static void open_lan_pages(void)
 	game->system_mode_step = 0u;
 }
 
+/* The page a game ended on: a player still rolling and jumping, the game gone from under them, chose HOST or wrote on
+   NAME there, and what had gone wrong was wiped before anyone read it (as outrunners-port's race that opened the
+   title's menu, 278e21d) */
+static void rest_lan_page(void)
+{
+	lan_rest = LAN_REST;
+}
+
 /* Back to the title and its menu, on MULTIPLAYER; out of any room */
 static void close_lan_pages(void)
 {
@@ -1003,6 +1026,7 @@ static void host_or_join(int item)
 		return;
 	}
 	console_lan_search();
+	lan_looked = 0u;
 	show_lan_page(console_lan_searching() ? LAN_ROOMS : LAN_MAIN, console_lan_searching() ? 0 : LAN_JOIN);
 }
 
@@ -1058,6 +1082,13 @@ static void main_page(int step)
 	write_centered(LAN_TITLE_ROW, "MULTIPLAYER", MENU_CHOSEN);
 	lan_line(LAN_HOST, lan_items[LAN_HOST], NULL);
 	lan_line(LAN_JOIN, lan_items[LAN_JOIN], NULL);
+	if (lan_choice == LAN_CODE_LINE && (picked() || cursor_step(&lan_x_travel, &lan_x_wait, game->trackballs[0].x,
+		ACTION_LEFT, ACTION_RIGHT) != 0))
+	{
+		console_window_settings.room_code = !console_window_settings.room_code;
+		console_window_settings.changed = true;    /* (the port keeps it) */
+	}
+	lan_line(LAN_CODE_LINE, lan_items[LAN_CODE_LINE], console_window_settings.room_code ? "< ON >" : "< OFF >");
 	lan_line(LAN_NAME_LINE, lan_items[LAN_NAME_LINE], own_name());
 	lan_line(LAN_BACK, lan_items[LAN_BACK], NULL);
 	lan_problem_line(LAN_PROBLEM_ROW);
@@ -1066,7 +1097,7 @@ static void main_page(int step)
 		close_lan_pages();
 		return;
 	}
-	if (!picked())
+	if (!picked() || lan_choice == LAN_CODE_LINE)
 		return;
 	if (lan_choice == LAN_NAME_LINE)
 		open_name(-1);
@@ -1076,12 +1107,31 @@ static void main_page(int step)
 		host_or_join(lan_choice);
 }
 
+/* Letters being written, 'length' of them 'apart' columns apart, the one being changed in yellow with a mark under it,
+   and how they are written: NAME's and CODE's */
+static void draw_letters(const char *letters, int length, uint32_t apart, int at)
+{
+	char shown[2] = { 0, 0 };
+	int index;
+
+	erase_line(LAN_NAME_ROW);
+	erase_line(LAN_NAME_ROW + 1u);
+	for (index = 0; index < length; index++)
+	{
+		const uint32_t column = 20u - (uint32_t)length * apart / 2u + (uint32_t)index * apart;
+
+		shown[0] = letters[index];
+		write_text(column, LAN_NAME_ROW, shown, index == at ? MENU_CHOSEN : MENU_TEXT);
+		write_text(column, LAN_NAME_ROW + 1u, index == at ? "-" : " ", MENU_CHOSEN);
+	}
+	write_centered(LAN_HINT_ROW, "UP DOWN: LETTER", MENU_TEXT);
+	write_centered(LAN_HINT_ROW + 2u, "ACCEPT: OK", MENU_TEXT);
+}
+
 static void name_page(int step)
 {
 	const int letters = (int)sizeof(name_letters) - 1;
 	const int across = cursor_step(&lan_x_travel, &lan_x_wait, game->trackballs[0].x, ACTION_LEFT, ACTION_RIGHT);
-	char shown[2] = { 0, 0 };
-	int at;
 
 	if ((actions & ACTION_BIT(ACTION_BACK)) != 0u)
 	{
@@ -1118,18 +1168,51 @@ static void name_page(int step)
 		name_edit[name_at] = name_letters[(letter_of(name_edit[name_at]) - step + letters) % letters];
 	name_at = clamp(name_at + across, 0, CONSOLE_NAME_LENGTH - 1);
 	write_centered(LAN_TITLE_ROW, name_then >= 0 ? "YOUR NAME" : "NAME", MENU_CHOSEN);
-	erase_line(LAN_NAME_ROW);
-	erase_line(LAN_NAME_ROW + 1u);
-	for (at = 0; at < CONSOLE_NAME_LENGTH; at++)
-	{
-		const uint32_t column = 20u - CONSOLE_NAME_LENGTH / 2u + (uint32_t)at;
+	draw_letters(name_edit, CONSOLE_NAME_LENGTH, 1u, name_at);
+}
 
-		shown[0] = name_edit[at];
-		write_text(column, LAN_NAME_ROW, shown, at == name_at ? MENU_CHOSEN : MENU_TEXT);
-		write_text(column, LAN_NAME_ROW + 1u, at == name_at ? "-" : " ", MENU_CHOSEN);
+/* CODE of the room picked on JOIN's line 'room': from the first letter in each place, or the code written last (a
+   wrong one is put right, not written again) */
+static void open_code(int room)
+{
+	if (!code_edit[0])
+		memset(code_edit, console_lan_code_letters()[0], CONSOLE_LAN_CODE_LENGTH);
+	code_at = 0;
+	code_room = room;
+	show_lan_page(LAN_CODE, 0);
+}
+
+static void code_page(int step)
+{
+	const char *const letters = console_lan_code_letters();
+	const int count = (int)strlen(letters);
+	const int across = cursor_step(&lan_x_travel, &lan_x_wait, game->trackballs[0].x, ACTION_LEFT, ACTION_RIGHT);
+
+	if (!console_lan_searching())
+	{
+		show_lan_page(LAN_MAIN, LAN_JOIN);
+		return;
 	}
-	write_centered(LAN_HINT_ROW, "UP DOWN: LETTER", MENU_TEXT);
-	write_centered(LAN_HINT_ROW + 2u, "ACCEPT: OK", MENU_TEXT);
+	if ((actions & ACTION_BIT(ACTION_BACK)) != 0u)
+	{
+		show_lan_page(LAN_ROOMS, code_room);
+		return;
+	}
+	if (picked())
+	{
+		if (console_lan_join_chosen(code_edit))
+			show_lan_page(LAN_ROOM, 0);
+		return;
+	}
+	if (step != 0)    /* (up: the next letter, as NAME's) */
+	{
+		const char *const letter = strchr(letters, code_edit[code_at]);
+
+		code_edit[code_at] = letters[((letter ? (int)(letter - letters) : 0) - step + count) % count];
+	}
+	code_at = clamp(code_at + across, 0, CONSOLE_LAN_CODE_LENGTH - 1);
+	write_centered(LAN_TITLE_ROW, "ROOM CODE", MENU_CHOSEN);
+	draw_letters(code_edit, CONSOLE_LAN_CODE_LENGTH, 2u, code_at);
 }
 
 static void rooms_page(int step)
@@ -1159,21 +1242,39 @@ static void rooms_page(int step)
 	erase_line(LAN_PROBLEM_ROW);
 	if (rooms == 0 && (lan_blink & 32u) == 0u)
 		write_centered(LAN_PROBLEM_ROW, "LOOKING FOR ROOMS", MENU_TEXT);
+	/* (another version's room is not heard at all, v1.5.0's from 2.0 among them: nothing else would say why) */
+	lan_looked = rooms == 0 ? lan_looked + 1u : 0u;
+	erase_line(LAN_SAME_ROW);
+	erase_line(LAN_SAME_ROW + 2u);
+	if (lan_looked > LAN_LOOKED)
+	{
+		write_centered(LAN_SAME_ROW, "THE SAME NETWORK AND THE SAME", MENU_TEXT);
+		write_centered(LAN_SAME_ROW + 2u, "VERSION ON EVERY DEVICE", MENU_TEXT);
+	}
 	if ((actions & ACTION_BIT(ACTION_BACK)) != 0u || (picked() && lan_choice >= rooms))
 	{
 		console_lan_leave();
 		show_lan_page(LAN_MAIN, LAN_JOIN);
 		return;
 	}
-	if (picked() && console_lan_join(lan_choice))
-		show_lan_page(LAN_ROOM, 0);
+	if (picked())
+	{
+		bool coded = false;
+
+		if (!console_lan_choose(lan_choice, &coded))
+			return;    /* (full, or playing) */
+		if (coded)
+			open_code(lan_choice);
+		else if (console_lan_join_chosen(NULL))
+			show_lan_page(LAN_ROOM, 0);
+	}
 }
 
 static void room_page(int step)
 {
 	const bool host = console_lan_hosting();
 	const int members = console_lan_member_count();
-	char text[40];
+	char text[40], code[CONSOLE_LAN_CODE_LENGTH + 1];
 	int index;
 
 	if (console_lan_reset_wanted())
@@ -1185,6 +1286,12 @@ static void room_page(int step)
 	}
 	lan_choice = host ? (lan_choice + step + 2) % 2 : 1;    /* (START and LEAVE; a guest's LEAVE alone) */
 	write_centered(LAN_TITLE_ROW, console_lan_joining() ? "JOINING" : "ROOM", MENU_CHOSEN);
+	if (console_lan_code(code))
+	{
+		strcpy(text, "CODE ");
+		strcat(text, code);
+		write_centered(LAN_CODE_ROW, text, MENU_CHOSEN);
+	}
 	for (index = 0; index < 4; index++)
 	{
 		erase_line(LAN_FIRST_ROW + 2u * (uint32_t)index);
@@ -1196,7 +1303,8 @@ static void room_page(int step)
 	}
 	erase_line(LAN_START_ROW);
 	if (host)
-		write_centered(LAN_START_ROW, console_lan_can_start() ? "START" : "START: 2 OR 3 PLAYERS",
+		write_centered(LAN_START_ROW, console_lan_can_start() ? "START"
+				: (members < 2 ? "START: 2 OR 3 PLAYERS" : "START: WAITING FOR A PLAYER"),
 			lan_choice == 0 ? MENU_CHOSEN : MENU_TEXT);
 	else if ((lan_blink & 32u) == 0u)
 		write_centered(LAN_START_ROW, "THE HOST STARTS", MENU_TEXT);
@@ -1216,8 +1324,18 @@ static void room_page(int step)
 /* A frame of the MULTIPLAYER pages: the network's datagrams (and a game's start), then the page shown */
 static void run_lan(void)
 {
-	const int step = cursor_step(&lan_travel, &lan_wait, game->trackballs[0].y, ACTION_UP, ACTION_DOWN);
+	int step;
 
+	if (lan_rest > 0)
+	{
+		lan_rest--;
+		if ((actions != 0u || picked()) && lan_rest < LAN_REST_QUIET)
+			lan_rest = LAN_REST_QUIET;
+		actions = actions_held = 0u;
+		game->inputs_pressed &= ~(PRESSED_START_1 | PRESSED_BUTTON_1);
+		lan_wait = lan_x_wait = MENU_PAUSE;    /* (nor the trackball) */
+	}
+	step = cursor_step(&lan_travel, &lan_wait, game->trackballs[0].y, ACTION_UP, ACTION_DOWN);
 	lan_blink++;
 	console_lan_update();
 	switch (lan_page)
@@ -1227,6 +1345,9 @@ static void run_lan(void)
 		break;
 	case LAN_ROOMS:
 		rooms_page(step);
+		break;
+	case LAN_CODE:
+		code_page(step);
 		break;
 	case LAN_ROOM:
 		room_page(step);
@@ -3981,6 +4102,7 @@ void console_power_on(void)
 	lan_open = false;
 	name_then = -1;
 	lan_blink = 0u;
+	lan_rest = 0;
 }
 
 /* The pause's EXIT, the board reset by the port: as at power-on, and the title opens its menu on START GAME once its

@@ -23,6 +23,9 @@
 
 	<!-- MULTIPLAYER: arcade-lan's UDP sockets on the local network (console/lan.c), as TMNT's -->
 	<uses-permission android:name="android.permission.INTERNET" />
+	<!-- and Wi-Fi's multicast lock while it is open, without which some phones drop the rooms' beacons
+	     (ports/sdl/main.c, android_multicast_lock) -->
+	<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
 	<application
 		android:label="SegaSonic"

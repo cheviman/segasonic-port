@@ -42,6 +42,7 @@ typedef struct port_settings
 	double title_music;            /* the console's title: the sound id of its song */
 	double continues;              /* the console's games: their continues (-1: free play) */
 	char name[11];                 /* MULTIPLAYER's NAME: this device's player's, as the rooms show it */
+	bool room_code;                /* MULTIPLAYER's ROOM CODE: a room hosted asks for a code */
 } port_settings;
 
 extern port_settings settings;

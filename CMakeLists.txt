@@ -2,7 +2,7 @@
 # Description: build of the SegaSonic runtime and its development tools
 # Version:     0.1.0
 # Created:     11-10-2026
-# Modified:    25-12-2026
+# Modified:    27-12-2026
 # Author:      Sebastian Toyos
 cmake_minimum_required(VERSION 3.20)
 project(segasonic VERSION 2.0.0 LANGUAGES C CXX)    # (the port's release: OPTIONS shows it, the executables carry it)
@@ -82,6 +82,10 @@ if(MSVC)
 		set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 		set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)    # (SDL's targets too)
 	endif()
+else()
+	# A variable with no value of its own is defined where it is written, not a "common" one, as some Clangs of Apple's
+	# still make it: Apple's linker does not look for those inside a static library (runtime/src/sound_data.c's)
+	add_compile_options(-fno-common)
 endif()
 
 # The game's data: no executable carries the ROM or anything from it. The game loads its assets pack when

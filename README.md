@@ -107,8 +107,8 @@ ends. [RecompLauncher](https://recomplauncher.com/game/segasonic-port) does it a
   in the map's cleared colours.
 - **In English**: the how to play and Eggman's lines are in the game's own English text boxes, which its
   program never shows (the Japanese board shows Japanese ones).
-- **Pause**: start (or back) in a stage pauses the game and its scripted scenes (not in a MULTIPLAYER game,
-  which every device plays at once: there back leaves it).
+- **Pause**: start (or back) in a stage pauses the game, but not in the scenes nobody plays, as the opening (nor in a
+  MULTIPLAYER game, which every device plays at once: there back leaves it).
 - **CONTROLS**: every action's keys and game controller buttons, for each player, on screen with Kenney's
   Input Prompts, a PlayStation controller's and the Switch's as their own. The key or button pressed takes the
   action's place (the triggers and the right stick too), and any other action it did lets go of it.

@@ -3962,6 +3962,12 @@ bool console_wide_now(void)
 			|| game->system_mode == MODE_TITLE || game->system_mode == MODE_RANKING || game->system_mode == MODE_OPTIONS);
 }
 
+bool console_in_scene(void)
+{
+	return console_in_game() && (game->players_frozen != 0u || game->game_mode == GAME_MODE_STAGE_06_OPENING
+		|| game->game_mode == GAME_MODE_ENDING || game->game_mode == GAME_MODE_STAGE_09_WIPE);
+}
+
 bool console_in_game(void)
 {
 	if (game->system_mode != MODE_GAME || (int8_t)game->game_in_progress >= 0)

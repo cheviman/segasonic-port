@@ -156,6 +156,10 @@ void console_debug_section(int step);
    continue, the stage clear, nor the attract mode's demos): start pauses it */
 bool console_in_game(void);
 
+/* True in one of a stage's scenes that nobody plays: Eggman's machine that opens the game, the ending, stage 9's opening, and any
+   other while the players are held still. Start does not pause them */
+bool console_in_scene(void);
+
 /* "PAUSE" on the text layer's top (shown), or the cells it covered back as they were; its choices too,
    CONTINUE and EXIT, in the text layer's rows CONSOLE_PAUSE_MENU_ROW and two under it */
 void console_pause_text(bool shown);

@@ -1477,7 +1477,7 @@ static void on_controls_update(void)
 			controls.start[player] |= (actions_player_held(player) & ACTION_BIT(ACTION_START)) != 0;    /* (lan_controls') */
 		else if (!console_in_game() || console_start_prompted(player))
 			controls.start[player] |= (actions_player_held(player) & ACTION_BIT(ACTION_START)) != 0;
-		else if (actions_player_pressed(player) & PAUSE_ACTIONS)
+		else if ((actions_player_pressed(player) & PAUSE_ACTIONS) && !console_in_scene())
 			pause_requested = true;
 	}
 #ifdef SEGASONIC_TOUCH
@@ -1621,7 +1621,7 @@ static int pause_item_at(float x, float y)
 	return -1;
 }
 
-/* The actions start or back in a stage: the game stops, its sound too, until one of them is pressed
+/* The actions start or back in a stage, out of its scenes (console_in_scene): the game stops, its sound too, until one of them is pressed
    again. The mouse is the pointer again (the window's close button, another window), until a click in
    the window takes it back. Its choices, CONTINUE or EXIT (which leaves the game for the main menu: the title's
    EXIT is the one that ends the program), on every platform: up and down and accept, a finger on one, or on a

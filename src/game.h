@@ -3,7 +3,7 @@
  *    Description: the game's functions, and the accessors of the members that lead to an object or to data
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    26-12-2026
+ *    Modified:    27-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -2201,10 +2201,13 @@ static inline uint8_t *object_fireball_lane_timer(struct object *object, uint32_
 	return lane == 1u ? &object->fireball_lane_timer_1 : &object->fireball_lane_timer_2;
 }
 
+/* the records sprite_frame_records has */
+#define SPRITE_FRAME_COUNT 6138u
+
 /* the program's record of the sprite frame 'tile' past the stage's frames */
 static inline const struct sprite_frame_record *sprite_frame_record_by_tile(uint16_t tile)
 {
-	if (tile % 8u != 0u)
+	if (tile % 8u != 0u || tile / 8u >= SPRITE_FRAME_COUNT)
 		return sprite_frame_record_across(tile);
 	return &sprite_frame_records[tile / 8u];
 }

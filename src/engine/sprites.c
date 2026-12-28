@@ -3,7 +3,7 @@
  *    Description: animation and the sprite list: animation steps (frames, flips, moves, offsets, multi-part sprites), part palette cycles, the depth buckets, build_sprite_list and the buffer swap at VBLANK
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    26-12-2026
+ *    Modified:    27-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -465,25 +465,34 @@ void cancel_sprite_buffer_swap(void)
 	game->sprite_list_ready = 0u;
 }
 
-/* the number at values, or past an odd tile the one in the middle of two */
-static uint16_t value_across(const uint16_t *values, uint16_t tile)
+/* value number of the frames' records, counted from the first one's width; past the last record the program has
+   nothing but ones */
+static uint16_t frame_value(uint32_t number)
 {
-	return (tile & 1u) != 0u ? values[0] >> 8 | values[1] << 8 : values[0];
+	return number / 4u < SPRITE_FRAME_COUNT ? (&sprite_frame_records[0].width)[number] : 0xFFFFu;
 }
 
-/* What the original reads as a frame's record at an odd place, the high half of a value and the low half of
-   the next: the icon map_stage_icon has in a stage without one. The two records asked for last are kept. */
+/* value number of them, or past an odd tile the one in the middle of it and the next */
+static uint16_t value_across(uint32_t number, uint16_t tile)
+{
+	return (tile & 1u) != 0u ? frame_value(number) >> 8 | frame_value(number + 1u) << 8 : frame_value(number);
+}
+
+/* What the original reads as a frame's record where none starts. In the middle of one, the high half of a value
+   and the low half of the next: the icon map_stage_icon has in a stage without one. Past the last, all ones: the
+   rods of stage 4's flame machine when it breaks with its back wall all the way out, which has no picture of
+   them. The two records asked for last are kept. */
 const struct sprite_frame_record *sprite_frame_record_across(uint16_t tile)
 {
 	static struct sprite_frame_record across[2];
 	static uint32_t last;
 	struct sprite_frame_record *record = &across[last ^= 1u];
-	const uint16_t *values = &sprite_frame_records[0].width + tile / 2u;
+	const uint32_t number = tile / 2u;
 
-	record->width = value_across(values, tile);
-	record->height = value_across(values + 1, tile);
-	record->bank_bits = value_across(values + 2, tile);
-	record->address = value_across(values + 3, tile);
+	record->width = value_across(number, tile);
+	record->height = value_across(number + 1u, tile);
+	record->bank_bits = value_across(number + 2u, tile);
+	record->address = value_across(number + 3u, tile);
 	return record;
 }
 

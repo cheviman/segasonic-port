@@ -1,20 +1,25 @@
 /**
  *    Name:        sampler.c
  *    Description: the game's sampler (sound/sampler.h)
- *    Version:     0.1.0
+ *    Version:     0.2.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    30-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
- *    A synthesizer patch is a looped sample of the game's bank (tools/fm_samples.py), a voice of it follows an
- *    envelope of the arcade synthesizer's kind. The vibrato is the chips' one slow oscillator. No patch has the
- *    tremolo's bit on an operator, so the tremolo's depth moves nothing.
+ *    A synthesizer's note is its patch's four operators worked out as the arcade's chip does: their envelopes, their
+ *    detune and how they modulate each other. 2.0.0 played each patch as a looped sample: the operators' detune, which
+ *    turns a note's overtones slowly over each other, stood still in the loop, and some overtones stayed loud and
+ *    others lost; and those of the high notes past 16 kHz came back down as other tones. The music and the logo sounded
+ *    out of tune (issue 11). The vibrato is the chips' one slow oscillator. No patch has the tremolo's bit on an
+ *    operator, so the tremolo's depth moves nothing.
  *    The notes of one moment start one after another, STRIKE_SAMPLES apart, as the arcade's: its sound processor wrote a
  *    voice's 30 registers before each. Many songs strike a note on two voices for its body; started at once, the two are
- *    one wave twice as high (the logo's chord came out 4 dB louder than the arcade's).
+ *    one wave twice as high (the logo's chord came out 4 dB louder than the arcade's). The same for the effects played on
+ *    two sampled voices: up to 5 dB louder until each waited for the one before.
  */
 #include "sound/sampler.h"
+#include "sound/fm_tables.h"
 
 #include <stdbool.h>
 #include <string.h>
@@ -26,36 +31,19 @@
 #define QUIET         0x380     /* ... past which nothing is heard */
 #define STRIKE_SAMPLES 44u      /* 1.35 ms: from a note's start to the next one's in the original's writes (21,900 cycles
                                    of its main processor's 16.1 MHz within a chip) */
+#define LOAD_SAMPLES  38u       /* 1.17 ms: the same for a sampled voice, whose first page its sound processor copied before */
 /* the envelope's steps (8053975 / 144 / 3 a second) a sample, in 1/65536 */
 #define ENVELOPE_STEPS ((uint32_t)(65536ull * 8053975u * 1536u / (144u * 3u * 50000000ull)))
 
-/* how much an envelope moves on each of eight successive steps at a rate, a nibble each with the first step lowest;
-   on attack it is how big a part of the way to 0 it goes, in sixteenths */
-static const uint32_t envelope_steps[64] =
-{
-	0x00000000, 0x00000000, 0x10101010, 0x10101010, 0x10101010, 0x10101010,
-	0x11101110, 0x11101110, 0x10101010, 0x10111010, 0x11101110, 0x11111110,
-	0x10101010, 0x10111010, 0x11101110, 0x11111110, 0x10101010, 0x10111010,
-	0x11101110, 0x11111110, 0x10101010, 0x10111010, 0x11101110, 0x11111110,
-	0x10101010, 0x10111010, 0x11101110, 0x11111110, 0x10101010, 0x10111010,
-	0x11101110, 0x11111110, 0x10101010, 0x10111010, 0x11101110, 0x11111110,
-	0x10101010, 0x10111010, 0x11101110, 0x11111110, 0x10101010, 0x10111010,
-	0x11101110, 0x11111110, 0x10101010, 0x10111010, 0x11101110, 0x11111110,
-	0x11111111, 0x21112111, 0x21212121, 0x22212221, 0x22222222, 0x42224222,
-	0x42424242, 0x44424442, 0x44444444, 0x84448444, 0x84848484, 0x88848884,
-	0x88888888, 0x88888888, 0x88888888, 0x88888888
-};
+#define OPERATORS     4u
 
-/* 2^(-n / 64) in 15 bits */
-static const uint16_t power_of_half[64] =
-{
-	32768, 32415, 32066, 31720, 31379, 31041, 30706, 30376, 30048, 29725, 29405, 29088,
-	28774, 28464, 28158, 27855, 27554, 27258, 26964, 26674, 26386, 26102, 25821, 25543,
-	25268, 24995, 24726, 24460, 24196, 23936, 23678, 23423, 23170, 22921, 22674, 22430,
-	22188, 21949, 21713, 21479, 21247, 21019, 20792, 20568, 20347, 20127, 19911, 19696,
-	19484, 19274, 19066, 18861, 18658, 18457, 18258, 18061, 17867, 17674, 17484, 17296,
-	17109, 16925, 16743, 16562
-};
+/* The synthesizer runs at twice the output's rate (65104 a second, the arcade's 55930), and this filter halves it: 31
+   taps, those not here 0 but the middle one, a half; these are the others from the outermost in, the same on both sides,
+   in 1/32768 (a sinc under a Kaiser window of beta 4.5). Flat to 13 kHz, 6 dB down at 16.3 kHz and 52 dB down from 19.5
+   kHz, which would come back at 13 */
+#define HALVING_TAPS  31u
+#define HALVING_RING  32u
+static const int16_t halving[8] = { -40, 125, -278, 532, -947, 1665, -3211, 10346 };
 
 /* the vibrato's depths (0, 3.4, 6.7, 10, 14, 20, 40 and 80 cents) as fractions of 65536 */
 static const uint16_t vibrato_depths[8] = { 0, 129, 254, 379, 531, 758, 1517, 3034 };
@@ -69,6 +57,7 @@ static struct
 	uint16_t pitch;
 	uint8_t level;
 	uint8_t pan;
+	uint32_t wait;          /* samples until it starts */
 	bool sounding;
 	bool done;
 } sampled[SAMPLER_SAMPLED];
@@ -81,23 +70,22 @@ enum
 	RELEASE
 };
 
+typedef struct
+{
+	uint32_t phase;         /* its top 10 bits are the point of the wave */
+	uint32_t step;
+	uint8_t rates[4];
+	uint8_t stage;
+	int16_t sustain;
+	int16_t level;          /* the envelope */
+	uint16_t total_level;   /* in the envelope's steps, the note's attenuation in it */
+} fm_operator;
+
 static struct
 {
-	const uint8_t *data;    /* the sample: signed bytes; NULL: the voice has had none */
-	uint32_t length;        /* its last 'loop' values repeat */
-	uint32_t loop;
-	uint32_t position;      /* 16 bits of fraction */
-	uint32_t step;
-	uint16_t gain;
-	uint8_t period_log;
-	uint8_t total_level;    /* 0.75 dB a step */
-	uint8_t rates[4];
-	uint16_t sustain;
-	int16_t level;          /* the envelope */
-	uint8_t stage;
-	uint32_t counter;
-	uint32_t due;           /* envelope steps to take, in 1/65536 */
-	uint8_t attenuation;    /* 0.75 dB a step */
+	const uint8_t *patch;   /* NULL: the voice has had none */
+	fm_operator operators[OPERATORS];
+	int32_t last, before;   /* the first operator's last values, which it feeds back */
 	uint8_t sides_and_depth;
 	bool on;
 	/* a note asked for, which starts in 'wait' samples (0: none); until then the voice goes on with the one before */
@@ -108,15 +96,22 @@ static struct
 	uint8_t next_sides_and_depth;
 } synth[SAMPLER_SYNTH];
 
-static uint32_t strikes_end;    /* samples until the last of the notes asked for has started */
+static uint32_t strikes_end;    /* samples until the last of the notes asked for has started, sampled ones too */
 
-static const uint8_t *bank;
+static const uint8_t *patch_places, *patch_data;
+static int32_t halving_ring[2][HALVING_RING];    /* the synthesizer's last values, a side each */
+static uint32_t halving_at;
+static uint32_t envelope_counter;
+static uint32_t envelope_due;    /* envelope steps to take, in 1/65536 */
 static uint32_t lfo;
 
 void sampler_power_on(void)
 {
 	memset(sampled, 0, sizeof sampled);
 	memset(synth, 0, sizeof synth);
+	memset(halving_ring, 0, sizeof halving_ring);
+	halving_at = 0;
+	envelope_counter = envelope_due = 0;
 	lfo = 0;
 	strikes_end = 0;
 }
@@ -156,6 +151,8 @@ void sampler_sounding(uint8_t sounding)
 			sampled[voice].position = 0;
 			sampled[voice].stop = 0;
 			sampled[voice].done = false;
+			strikes_end += LOAD_SAMPLES;
+			sampled[voice].wait = strikes_end;
 		}
 		sampled[voice].sounding = on;
 	}
@@ -164,15 +161,6 @@ void sampler_sounding(uint8_t sounding)
 void sampler_release(unsigned voice)
 {
 	sampled[voice].stop = ((sampled[voice].position >> 11) | (RING_VALUES - 1u)) + 1u;
-}
-
-static uint32_t little(const uint8_t *bytes, int count)
-{
-	uint32_t value = 0;
-
-	for (int index = 0; index < count; index++)
-		value |= (uint32_t)bytes[index] << (8 * index);
-	return value;
 }
 
 /* a pitch's frequency in its own units: the low 11 bits times 2 to the octave */
@@ -187,17 +175,65 @@ static unsigned key_code_of(uint16_t pitch)
 	return (unsigned)(pitch >> 10 & 15u) << 1 | (0xFE80u >> (pitch >> 7 & 15u) & 1u);
 }
 
-void sampler_synth_bank(const uint8_t *samples)
+void sampler_synth_patches(const uint8_t *places, const uint8_t *data)
 {
-	bank = samples;
+	patch_places = places;
+	patch_data = data;
 }
 
-static void set_step(unsigned voice, uint16_t pitch)
+/* where the patch has operator 'number' (0-3) among each four: it has them in the order 1, 3, 2, 4 */
+static unsigned slot_of(unsigned number)
 {
-	/* frequency * 8053975 / 144 / 2^21 Hz, 2^period_log values a period, 16 bits of fraction */
-	const uint64_t step = (uint64_t)frequency_of(pitch) * 8053975u * 1536u / 1800000000u;
+	static const uint8_t slots[OPERATORS] = { 0, 2, 1, 3 };
 
-	synth[voice].step = (uint32_t)(step << synth[voice].period_log >> 7);
+	return slots[number];
+}
+
+static uint8_t scaled_rate(unsigned rate, unsigned scaling)
+{
+	return (uint8_t)(!rate ? 0u : (rate + scaling < 63u ? rate + scaling : 63u));
+}
+
+/* The operators' steps and their envelopes' rates, which go with the pitch */
+static void set_pitch(unsigned voice, uint16_t pitch)
+{
+	const uint8_t *const patch = synth[voice].patch;
+	const unsigned code = key_code_of(pitch);
+
+	if (!patch)
+		return;
+	for (unsigned number = 0; number < OPERATORS; number++)
+	{
+		const uint8_t *const settings = patch + slot_of(number);
+		fm_operator *const each = &synth[voice].operators[number];
+		const unsigned detune = settings[0] >> 4 & 7u, multiple = settings[0] & 15u;
+		const unsigned scaling = code >> (settings[4] >> 6 ^ 3u);
+		const uint32_t drift = fm_detune_steps[code][detune & 3u];
+		const uint32_t half = frequency_of(pitch) >> 1;
+		/* (the chip's step, a cycle 2^20 of them, on 17 bits before it is multiplied) */
+		const uint32_t step = (((detune & 4u) != 0u ? half - drift : half + drift) & 0x1FFFFu) * (multiple ? 2u * multiple : 1u) >> 1;
+
+		/* its 8053975 / 144 a second at this rate's 2 * 50000000 / 1536, a cycle 2^32 */
+		each->step = (uint32_t)((uint64_t)step * 8053975u * 512u / 1171875u);
+		each->rates[ATTACK] = scaled_rate((settings[4] & 31u) * 2u, scaling);
+		each->rates[DECAY] = scaled_rate((settings[8] & 31u) * 2u, scaling);
+		each->rates[SUSTAIN] = scaled_rate((settings[12] & 31u) * 2u, scaling);
+		each->rates[RELEASE] = scaled_rate((settings[16] & 15u) * 4u + 2u, scaling);
+	}
+}
+
+static void set_attenuation(unsigned voice, uint8_t attenuation)
+{
+	if (!synth[voice].patch)
+		return;
+	for (unsigned number = 0; number < OPERATORS; number++)
+	{
+		const uint8_t level = synth[voice].patch[21u + slot_of(number)];
+
+		/* (bit 7: as it is, whatever the note's. The arcade's level is 7 bits: the sum wraps, as the original's writes) */
+		synth[voice].operators[number].total_level =
+			(uint16_t)((((level & 0x80u) != 0u ? level : level + attenuation) & 0x7Fu) << 3);
+	}
 }
 
 /* (what a voice is told goes to the note it was asked for last, started or not) */
@@ -206,7 +242,7 @@ void sampler_synth_pitch(unsigned voice, uint16_t pitch)
 	if (synth[voice].wait)
 		synth[voice].next_pitch = pitch;
 	else
-		set_step(voice, pitch);
+		set_pitch(voice, pitch);
 }
 
 void sampler_synth_level(unsigned voice, uint8_t attenuation)
@@ -214,7 +250,7 @@ void sampler_synth_level(unsigned voice, uint8_t attenuation)
 	if (synth[voice].wait)
 		synth[voice].next_attenuation = attenuation;
 	else
-		synth[voice].attenuation = attenuation;
+		set_attenuation(voice, attenuation);
 }
 
 void sampler_synth_modulation(unsigned voice, uint8_t sides_and_depth)
@@ -227,43 +263,30 @@ void sampler_synth_modulation(unsigned voice, uint8_t sides_and_depth)
 
 static void strike(unsigned voice, uint8_t patch, uint16_t pitch, uint8_t attenuation, uint8_t sides_and_depth)
 {
-	const uint32_t place = bank ? little(bank + patch * 4u, 4) : 0u;
-
-	if (!place)
+	if (!patch_places)
 		return;
-	const uint8_t *const record = bank + place;
-	const uint8_t *zone = record + 8;
-	for (unsigned left = record[7]; left > 1u && frequency_of(pitch) > little(zone, 4); left--)
-		zone += 16;
-
-	if (!synth[voice].data)
-		synth[voice].level = SILENT;
-	synth[voice].data = bank + little(zone + 8, 4);
-	synth[voice].length = little(zone + 12, 4);
-	synth[voice].gain = (uint16_t)little(zone + 4, 2);
-	synth[voice].period_log = zone[6];
-	synth[voice].loop = 2u << zone[6];
-	synth[voice].total_level = record[0];
-
-	/* the rates with the note's key scaling; the release's 4 bits are a rate of 5, with its lowest one set */
-	const unsigned scaling = key_code_of(pitch) >> (record[6] ^ 3u);
-	const unsigned rates[4] = { record[1] * 2u, record[2] * 2u, record[4] * 2u, record[5] * 4u + 2u };
-	for (int stage = 0; stage < 4; stage++)
-		synth[voice].rates[stage] = (uint8_t)(!rates[stage] ? 0u : (rates[stage] + scaling < 63u ? rates[stage] + scaling : 63u));
-	synth[voice].sustain = (uint16_t)((record[3] | ((record[3] + 1u) & 0x10u)) << 5);
-
-	set_step(voice, pitch);
-	synth[voice].attenuation = attenuation;
+	/* (a voice's first note comes up from silence) */
+	for (unsigned number = 0; !synth[voice].patch && number < OPERATORS; number++)
+		synth[voice].operators[number].level = SILENT;
+	synth[voice].patch = patch_data + (patch_places[patch * 2u] | (uint32_t)patch_places[patch * 2u + 1u] << 8);
+	set_pitch(voice, pitch);
+	set_attenuation(voice, attenuation);
 	synth[voice].sides_and_depth = sides_and_depth;
-	/* (a key already on is not struck again, as the arcade's) */
-	if (!synth[voice].on)
+	for (unsigned number = 0; number < OPERATORS; number++)
 	{
-		synth[voice].on = true;
-		synth[voice].position = 0;
-		synth[voice].stage = ATTACK;
-		if (synth[voice].rates[ATTACK] >= 62u)
-			synth[voice].level = 0;
+		const unsigned sustain = synth[voice].patch[16u + slot_of(number)] >> 4;
+		fm_operator *const each = &synth[voice].operators[number];
+
+		each->sustain = (int16_t)((sustain | ((sustain + 1u) & 0x10u)) << 5);
+		/* (a key already on is not struck again, as the arcade's) */
+		if (synth[voice].on)
+			continue;
+		each->phase = 0;
+		each->stage = ATTACK;
+		if (each->rates[ATTACK] >= 62u)
+			each->level = 0;
 	}
+	synth[voice].on = true;
 }
 
 static void strike_next(unsigned voice)
@@ -288,44 +311,101 @@ void sampler_synth_off(unsigned voice)
 	if (synth[voice].wait)
 		strike_next(voice);    /* (over before it started: its release is heard) */
 	synth[voice].on = false;
-	synth[voice].stage = RELEASE;
+	for (unsigned number = 0; number < OPERATORS; number++)
+		synth[voice].operators[number].stage = RELEASE;
 }
 
-/* one step of a voice's envelope */
-static void envelope_step(unsigned voice)
+/* one step of an operator's envelope */
+static void envelope_step(fm_operator *each)
 {
-	const int level = synth[voice].level;
+	const int level = each->level;
 
-	synth[voice].counter++;
-	if (synth[voice].stage == ATTACK && level == 0)
-		synth[voice].stage = DECAY;
-	if (synth[voice].stage == DECAY && level >= synth[voice].sustain)
-		synth[voice].stage = SUSTAIN;
-	const unsigned rate = synth[voice].rates[synth[voice].stage];
+	if (each->stage == ATTACK && level == 0)
+		each->stage = DECAY;
+	if (each->stage == DECAY && level >= each->sustain)
+		each->stage = SUSTAIN;
+	const unsigned rate = each->rates[each->stage];
 	const unsigned shift = rate >> 2;
-	const uint32_t shifted = synth[voice].counter << shift;
+	const uint32_t shifted = envelope_counter << shift;
 	if (shifted & 0x7FFu)
 		return;
-	const int increment = (int)(envelope_steps[rate] >> (4u * (shifted >> (shift > 11u ? shift : 11u) & 7u)) & 15u);
-	if (synth[voice].stage == ATTACK)
+	const int increment = (int)(fm_envelope_steps[rate] >> (4u * (shifted >> (shift > 11u ? shift : 11u) & 7u)) & 15u);
+	if (each->stage == ATTACK)
 	{
 		/* (the rates 62 and 63 move only at the key on) */
 		if (rate < 62u)
-			synth[voice].level = (int16_t)(level - (((level + 1) * increment + 15) >> 4));
+			each->level = (int16_t)(level - (((level + 1) * increment + 15) >> 4));
 	}
 	else
-		synth[voice].level = (int16_t)(level + increment < SILENT ? level + increment : SILENT);
+		each->level = (int16_t)(level + increment < SILENT ? level + increment : SILENT);
 }
 
-/* 'value' attenuated by 'attenuation' (64 of its steps are 6 dB) */
-static int32_t attenuated(int32_t value, uint32_t attenuation)
+static void envelope_steps_due(void)
 {
-	const uint32_t shift = attenuation >> 6;
+	for (envelope_due += ENVELOPE_STEPS; envelope_due >= 0x10000u; envelope_due -= 0x10000u)
+	{
+		envelope_counter++;
+		for (unsigned voice = 0; voice < SAMPLER_SYNTH; voice++)
+			for (unsigned number = 0; synth[voice].patch && number < OPERATORS; number++)
+				envelope_step(&synth[voice].operators[number]);
+	}
+}
 
-	if (shift >= 16u)
+/* An operator's output: 14 bits, signed */
+static int32_t operator_value(const fm_operator *each, int32_t modulation)
+{
+	const uint32_t point = (each->phase >> 22) + (uint32_t)modulation;
+	uint32_t attenuation = (uint32_t)each->level + each->total_level;
+
+	if (each->level > QUIET)
 		return 0;
-	const int32_t magnitude = (int32_t)(((uint32_t)(value < 0 ? -value : value) * power_of_half[attenuation & 63u]) >> (15u + shift));
-	return value < 0 ? -magnitude : magnitude;
+	if (attenuation > SILENT)
+		attenuation = SILENT;
+	attenuation = fm_sine[((point & 0x100u) != 0u ? ~point : point) & 0xFFu] + (attenuation << 2);
+	const int32_t value = (int32_t)(((fm_mantissa[attenuation & 0xFFu] | 0x400u) << 2) >> (attenuation >> 8));
+	return (point & 0x200u) != 0u ? -value : value;
+}
+
+/* Whether any operator heard of a voice still is */
+static bool synth_sounds(unsigned voice)
+{
+	if (!synth[voice].patch)
+		return false;
+	for (unsigned number = 0; number < OPERATORS; number++)
+		if ((fm_carriers[synth[voice].patch[20] & 7u] >> number & 1u) != 0u && synth[voice].operators[number].level <= QUIET)
+			return true;
+	return false;
+}
+
+/* A voice's next value; 'bend': the vibrato's part of a step, in 1/2^32 */
+static int32_t synth_value(unsigned voice, int64_t bend)
+{
+	const unsigned algorithm = synth[voice].patch[20] & 7u, feedback = synth[voice].patch[20] >> 3 & 7u;
+	int32_t values[OPERATORS], mixed = 0;
+
+	for (unsigned number = 0; number < OPERATORS; number++)
+	{
+		fm_operator *const each = &synth[voice].operators[number];
+		int32_t modulation = 0;
+
+		if (number == 0u)
+			modulation = feedback ? (synth[voice].last + synth[voice].before) >> (10u - feedback) : 0;
+		else
+		{
+			for (unsigned source = 0; source < number; source++)
+				if ((fm_modulators[algorithm][number] >> source & 1u) != 0u)
+					modulation += values[source];
+			modulation >>= 1;
+		}
+		values[number] = operator_value(each, modulation);
+		if ((fm_carriers[algorithm] >> number & 1u) != 0u)
+			mixed += values[number] >> 5;
+		each->phase += each->step + (uint32_t)((int64_t)each->step * bend >> 32);
+	}
+	synth[voice].before = synth[voice].last;
+	synth[voice].last = values[0];
+	/* 9 bits, then six channels a chip averaged into 16 */
+	return (mixed < -256 ? -256 : (mixed > 255 ? 255 : mixed)) * 128 / 6;
 }
 
 static int32_t clamp16(int32_t value)
@@ -338,6 +418,8 @@ static void sampled_mix(int32_t out[2])
 	for (unsigned voice = 0; voice < SAMPLER_SAMPLED; voice++)
 	{
 		if (!sampled[voice].sounding || sampled[voice].done || !sampled[voice].data)
+			continue;
+		if (sampled[voice].wait && --sampled[voice].wait)
 			continue;
 		const uint32_t at = sampled[voice].position >> 11;
 		if ((sampled[voice].stop && at >= sampled[voice].stop) || sampled[voice].data + at >= sampled[voice].limit
@@ -356,8 +438,20 @@ static void sampled_mix(int32_t out[2])
 	}
 }
 
+/* a side's sample out of its last values at twice the rate */
+static int32_t halved(const int32_t *ring)
+{
+	const uint32_t first = halving_at - HALVING_TAPS, last = halving_at - 1u;
+	int64_t sum = (int64_t)ring[(first + HALVING_TAPS / 2u) % HALVING_RING] * 16384;
+
+	for (uint32_t tap = 0; tap < 8u; tap++)
+		sum += (int64_t)(ring[(first + 2u * tap) % HALVING_RING] + ring[(last - 2u * tap) % HALVING_RING]) * halving[tap];
+	return (int32_t)(sum / 32768);
+}
+
 static void synth_mix(int32_t out[2])
 {
+	int32_t mixed[2][2] = { { 0, 0 }, { 0, 0 } };    /* (the sample's two halves, left and right) */
 	/* the vibrato's triangle, -65536 to 65536 */
 	const uint32_t quarter = LFO_PERIOD / 4u;
 	const int32_t at = (int32_t)((lfo + quarter) % LFO_PERIOD);
@@ -372,39 +466,28 @@ static void synth_mix(int32_t out[2])
 			if (synth[voice].wait && --synth[voice].wait == 0)
 				strike_next(voice);
 	}
+	envelope_steps_due();
 	for (unsigned voice = 0; voice < SAMPLER_SYNTH; voice++)
 	{
-		const uint8_t *const data = synth[voice].data;
-
-		if (!data || (!synth[voice].on && synth[voice].level >= QUIET))
+		if (!synth_sounds(voice))
 			continue;
-		for (synth[voice].due += ENVELOPE_STEPS; synth[voice].due >= 0x10000u; synth[voice].due -= 0x10000u)
-			envelope_step(voice);
+		const int64_t bend = (int64_t)vibrato_depths[synth[voice].sides_and_depth & 7u] * wave;
 
-		/* between two values of the sample: the last one's next is the loop's first */
-		const uint32_t at = synth[voice].position >> 16;
-		const uint32_t next = at + 1u < synth[voice].length ? at + 1u : synth[voice].length - synth[voice].loop;
-		const int32_t here = (int8_t)data[at];
-		const int32_t there = (int8_t)data[next];
-		const int32_t between = here * 256 + (there - here) * (int32_t)(synth[voice].position >> 8 & 0xFFu);
-		const uint32_t attenuation = (uint32_t)synth[voice].level
-			/* (the arcade's level is 7 bits: the sum wraps, as the original's writes) */
-			+ ((synth[voice].attenuation + synth[voice].total_level) & 0x7Fu) * 8u;
-		int32_t value = attenuated((int32_t)(((int64_t)between * synth[voice].gain) >> 8), attenuation) >> 8;
-		/* 9 bits, then six channels a chip averaged into 16 */
-		value = (value < -256 ? -256 : (value > 255 ? 255 : value)) * 128 / 6;
+		for (unsigned half = 0; half < 2u; half++)
+		{
+			const int32_t value = synth_value(voice, bend);
 
-		if (synth[voice].sides_and_depth & 0x80u)
-			out[0] += value;
-		if (synth[voice].sides_and_depth & 0x40u)
-			out[1] += value;
-
-		const int32_t bend = (int32_t)((int64_t)synth[voice].step * vibrato_depths[synth[voice].sides_and_depth & 7u]
-			* wave >> 32);
-		synth[voice].position += synth[voice].step + (uint32_t)bend;
-		while (synth[voice].position >> 16 >= synth[voice].length)
-			synth[voice].position -= synth[voice].loop << 16;
+			if (synth[voice].sides_and_depth & 0x80u)
+				mixed[half][0] += value;
+			if (synth[voice].sides_and_depth & 0x40u)
+				mixed[half][1] += value;
+		}
 	}
+	for (unsigned half = 0; half < 2u; half++, halving_at++)
+		for (int side = 0; side < 2; side++)
+			halving_ring[side][halving_at % HALVING_RING] = mixed[half][side];
+	for (int side = 0; side < 2; side++)
+		out[side] = halved(halving_ring[side]);
 }
 
 void sampler_render(int16_t *samples, size_t count)

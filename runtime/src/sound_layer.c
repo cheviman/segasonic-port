@@ -4,7 +4,7 @@
  *                 sample's end
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    26-12-2026
+ *    Modified:    30-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -115,7 +115,7 @@ void sound_tick_connect(void)
 void sound_layer_open(void)
 {
 	SOUND_EVENT_NONE();
-	sampler_synth_bank(game_synth);
+	sampler_synth_patches(game_sound_named("fm_patches"), game_sound);
 	all_notes_off();
 	sampler_sounding(0);
 }

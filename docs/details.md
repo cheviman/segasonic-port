@@ -199,6 +199,9 @@ draw it into a 320 or 416 x 224 picture. What a port can ask of the picture is i
 the 320 one drawn 416 wide with the planes and the sprites going on at both sides, cells of its own in the place of the
 game's, and the rows drawn on several threads (`picture_workers.c`). None of it changes the original's picture: the
 scenarios' frames are the same with any number of threads, and are the middle of the wider ones. The sound program says what each voice plays to `runtime/include/sound/layer.h`,
-and `runtime/src/sound_layer.c` and `sampler.c` play it with the PCM samples and with the synthesizer's patches made into
-looped samples from the player's ROM set. That mixer comes close to the chips by design: its level is within about 0.5 dB
-of theirs, up to 2.4 dB in one band of the highs in the scenarios measured.
+and `runtime/src/sound_layer.c` and `sampler.c` play it with the PCM samples and with the synthesizer's patches, whose four
+operators a voice are worked out as the arcade's chip does. That mixer comes close to the chips by design, not bit for bit:
+in a song on the original's own chips (`how_to_play_intro`, 15 s), its synthesizer is 1.5 dB from theirs in the mean of
+the bands, where the original is 1.0 dB from itself with its sound processor timed another way. (Up to 2.0.0 each patch
+was a looped sample, 2.6 dB from them and out of tune to the ear; `fm_samples.py` and the pack's `synth` are from then,
+kept so that nobody has to make the pack again.)

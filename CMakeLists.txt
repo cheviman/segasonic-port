@@ -2,7 +2,7 @@
 # Description: build of the SegaSonic runtime and its development tools
 # Version:     0.1.0
 # Created:     11-10-2026
-# Modified:    27-12-2026
+# Modified:    30-12-2026
 # Author:      Sebastian Toyos
 cmake_minimum_required(VERSION 3.20)
 project(segasonic VERSION 2.0.0 LANGUAGES C CXX)    # (the port's release: OPTIONS shows it, the executables carry it)
@@ -103,7 +103,8 @@ elseif(EXISTS ${SONIC_ROM})
 	set(SONIC_ROM_FILES ${SONIC_ROM})
 endif()
 add_library(sonic_data STATIC runtime/src/game_data.c runtime/src/rom_set.c runtime/src/inflate.c
-	runtime/src/extract.c runtime/src/pack_layout.c runtime/src/extract_synth.c runtime/src/synth_designs.c)
+	runtime/src/extract.c runtime/src/pack_layout.c runtime/src/extract_synth.c runtime/src/synth_designs.c
+	runtime/src/fm_tables.c)
 target_include_directories(sonic_data PUBLIC runtime/include)
 if(SONIC_ROM_FILES AND Python3_FOUND)
 	file(GLOB_RECURSE SONIC_ASSET_FILES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/*)

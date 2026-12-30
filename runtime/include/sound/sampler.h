@@ -1,9 +1,9 @@
 /**
  *    Name:        sampler.h
- *    Description: the game's sampler: 8 voices of one-shot samples and 12 of looped ones with an envelope, in stereo
+ *    Description: the game's sampler: 8 voices of one-shot samples and 12 of the arcade synthesizer's kind, in stereo
  *    Version:     0.1.0
  *    Created:     22-12-2026
- *    Modified:    22-12-2026
+ *    Modified:    30-12-2026
  *    Author:      Sebastian Toyos
  *
  *    license:BSD-3-Clause
@@ -39,8 +39,8 @@ void sampler_release(unsigned voice);
 
 /* ---- the synthesizer's voices, 0-11 ---- */
 
-/* The bank of the patches' samples (tools/fm_samples.py's format), before any note */
-void sampler_synth_bank(const uint8_t *samples);
+/* The program's patches, before any note: its table of their places, two bytes each, in 'data' */
+void sampler_synth_patches(const uint8_t *places, const uint8_t *data);
 
 /* 'patch' is a number of the program's table of patches; 'pitch' as sound/layer.h's */
 void sampler_synth_on(unsigned voice, uint8_t patch, uint16_t pitch, uint8_t attenuation, uint8_t sides_and_depth);

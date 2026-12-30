@@ -156,7 +156,9 @@ community's mappings, which the games carry (on the computers and Android). Anot
 wrong, takes its line in `gamecontrollerdb.txt` where the game keeps its files (below): the line a gamepad
 tool makes for it, which goes over the game's own. The game reads the file when it starts. A TV's remote
 (Android TV's) never takes player 1 from a game controller. Steam Input also works, as Steam shows the
-game an Xbox controller.
+game an Xbox controller. A generic USB joystick (the "Generic USB Joystick" of many arcade sticks) joins in at its
+first button: buttons 1 to 4 are A, B, X and Y, 5 and 6 the shoulders, 7 and 8 the triggers, 9 Back, 10 Start, and
+CONTROLS puts them in their place where the board wires them another way.
 
 ### The arcade version: SegaSonic Arcade
 

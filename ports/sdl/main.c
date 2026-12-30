@@ -93,6 +93,7 @@ static bool mouse_click_taken;      /* that click, until its buttons are let go 
 #endif
 
 #include "port_sdl.h"           /* SDL 3; or its names over a device's own SDL 2 (sdl2_layer.h) */
+#include "generic_joystick.h"   /* the joysticks SDL has no mapping for: game controllers too */
 #ifndef SEGASONIC_SDL2_LAYER
 #include <SDL3/SDL_main.h> /* (the program's start as each platform has it: WinMain, Android's activity) */
 #endif
@@ -1127,6 +1128,7 @@ static void read_events(void)
 	{
 		pointer_event(&event);
 		log_press(&event);
+		generic_joystick_event(&event);
 #ifdef SEPARATE_MICE
 		mouse_to_mice(&event);
 #endif

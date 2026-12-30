@@ -300,8 +300,8 @@ the SDK's tools) and [Anbernic's handhelds](ports/anbernic/README.md) (Zig).
 
 ## How it is checked
 
-The arcade version is the decompilation unchanged. Its 98 scenarios (`tests/controls/`: the attract mode,
-games for one to three players, every stage, the ending, the test mode; 1,511,437 frames) run on the game, and the
+The arcade version is the decompilation unchanged. Its 99 scenarios (`tests/controls/`: the attract mode,
+games for one to three players, every stage, the ending, the test mode; 1,524,438 frames) run on the game, and the
 state, the picture and the sound of every frame have to be the reference's (`tests/reference.txt`), which was written
 by the game while its state and picture matched the original program on MAME's V60 core frame by frame (the sound is
 the game's own synthesizer, close to the board's chips, not bit for bit theirs):

@@ -5,13 +5,13 @@ How the decompilation is verified, how its C reads, the assets and the tools. Th
 
 ## How it is verified
 
-**Scenarios.** `tests/controls/` holds 98 control scripts: every stage walked, the players one by one and together, the
+**Scenarios.** `tests/controls/` holds 99 control scripts: every stage walked, the players one by one and together, the
 attract mode, the ending, the ranking, every page of the operator's menu, and the states and objects the game's own data
 never reaches (`docs/unreachable.txt` says what no script runs, and why). A script presses, rolls and, where a rare
 situation has to be made, sets a variable by its name (`3300 set game_mode = 0x8`).
 
 **Against the original.** `s32ref` runs the original program on MAME's V60 and Z80 cores against a model of the board
-(`tools/board/`), with MAME's System 32 video. While the C was the board's, every frame of the 98 scripts was compared
+(`tools/board/`), with MAME's System 32 video. While the C was the board's, every frame of the 98 scripts there were was compared
 with it: the work RAM, the picture and the sound chips' writes. When the state became the host's own structures, each
 step of the C ran frame by frame beside the step before, both saying their state by its members' names.
 
@@ -35,7 +35,7 @@ python tools/check_scenarios.py
 whole state of a frame as text.
 
 **A big-endian processor.** The same C runs on PowerPC under `qemu-ppc` (`cmake/powerpc-linux-gnu.cmake`): the state of
-the 98 scripts in step with the PC's, and the same picture and sound.
+the 98 scripts there were in step with the PC's, and the same picture and sound.
 
 ```bash
 python tools/check_scenarios.py --bin build/ppc/bin --runner qemu-ppc --no-state
@@ -51,7 +51,7 @@ makes a wrong loop with it at `/O2`, so the game's C is built with `/O1`), `-DSO
 
 ## What differs from the original
 
-The picture, nothing: every frame of the 98 scripts is the original's.
+The picture, nothing: every frame of the 99 scripts is the original's.
 
 That includes two things the original shows because of a bug, kept here. When Eggman's machine flies off in the ending,
 its palette can start past the end of its table, and for 6 frames the colours are what the program has after it. And with

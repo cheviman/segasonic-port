@@ -3,7 +3,7 @@
  *    Description: the player's states while the stage carries or holds them: thrown, carried off, trapped, riding, the final stage, tripped, swept away, climbing an object, pulled, held still, stuck on an object, caught, sinking, knocked off
  *    Version:     0.1.0
  *    Created:     12-10-2026
- *    Modified:    26-12-2026
+ *    Modified:    30-12-2026
  *    Author:      Sebastian Toyos
  *
  *    SegaSonic The Hedgehog (arcade, 1993): the game in C.
@@ -512,9 +512,12 @@ static void trapped_struggle(void)
 	if (struggle >= 4)
 		struggle = 4;
 	struggle_animations = character_table(sonic_trap_struggle_animations, ray_trap_struggle_animations, mighty_trap_struggle_animations);
-	/* the original's bug: entry 4 is past the table's end; it is the next table's first and, for Mighty, none */
+	/* the original's bug: entry 4 is past the table's end; it is the next table's first and, for Mighty, none. Nothing of
+	   it is seen, as the jump out below writes all that its step would: it is not animated, which ended the game when
+	   Mighty's step was due that very frame */
 	current_object->animation = struggle_animations[struggle];
-	animate();
+	if (current_player->escape_progress_int < 4)
+		animate();
 	project_object();
 	if (current_player->escape_progress_int < 4)
 	{
